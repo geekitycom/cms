@@ -1,7 +1,8 @@
 import path from 'node:path';
 
 import { readFileIfPresentSync, updateFileAtomically } from '../files/atomic.ts';
-import { photoAlt } from './photo.ts';
+import { PHOTO_FRONT_MATTER_KEY, photoAlt, withLibraryAlt } from './photo.ts';
+import { ITEM_FRONT_MATTER_KEY } from './review.ts';
 import type { Photo } from './photo.ts';
 import { isRecord } from '../util/guards.ts';
 import { imagesIn, uploadPath } from './image-tags.ts';
@@ -91,6 +92,25 @@ export async function fillAltTexts(
     }
     return `${JSON.stringify(all, null, 2)}\n`;
   });
+}
+
+/** `extra` with the library's alt text in each `photo` and `item.photo` entry that has none. */
+export function withLibraryAltText(
+  extra: Record<string, unknown>,
+  library: AltTextLibrary,
+): Record<string, unknown> {
+  const described = { ...extra };
+  const photos = extra[PHOTO_FRONT_MATTER_KEY];
+  if (photos !== undefined) {
+    described[PHOTO_FRONT_MATTER_KEY] = Array.isArray(photos)
+      ? photos.map((entry) => withLibraryAlt(entry, library))
+      : withLibraryAlt(photos, library);
+  }
+  const item = extra[ITEM_FRONT_MATTER_KEY];
+  if (isRecord(item) && item['photo'] !== undefined) {
+    described[ITEM_FRONT_MATTER_KEY] = { ...item, photo: withLibraryAlt(item['photo'], library) };
+  }
+  return described;
 }
 
 /** An image in a document that tells a reader who cannot see it nothing. */

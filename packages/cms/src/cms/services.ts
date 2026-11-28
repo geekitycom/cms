@@ -105,6 +105,7 @@ import { foundOriginals } from '../webmention/cited-context.ts';
 import { heldReplyContext } from '../webmention/reply-context.ts';
 import { heldFeed } from '../web/conversation-feed.ts';
 import type { Booted } from './boot.ts';
+import { holdsOldContexts, moveIntoSelfContainedPosts } from './self-contained-posts.ts';
 import type { PluginRegistry } from '../plugins/registry.ts';
 import type { Ending, Service } from './lifecycle.ts';
 import { siteRecords } from './site-records.ts';
@@ -149,6 +150,8 @@ export interface Services {
   readonly maintenance: MaintenanceSwitch;
   readonly indieauth: IndieAuthState;
   readonly jobs: JobQueue;
+  /** Move what posts showed from the old files into the posts; run after a scan. */
+  readonly selfContainedPosts: () => Promise<void>;
   readonly lifecycle: readonly Service[];
 }
 
@@ -215,7 +218,15 @@ export function createServices({
     users: () => listUsers(resolved.dataDir),
   });
 
+  // Until the posts hold what replyContexts.json held, a bare citation looks
+  // unread, so no page is read before the move: a first scan of a cold index
+  // would otherwise fetch every page the file describes.
+  let postsSelfContained = (): void => undefined;
+  const selfContained = new Promise<void>((resolve) => {
+    postsSelfContained = resolve;
+  });
   const replyContexts = createReplyContextService({
+    startAfter: holdsOldContexts(resolved.contentDir) ? selfContained : undefined,
     store,
     config: resolved,
     lookup: resolved.hostLookup,
@@ -492,6 +503,20 @@ export function createServices({
     now: resolved.now,
   });
 
+  async function selfContainedPosts(): Promise<void> {
+    try {
+      await moveIntoSelfContainedPosts({
+        contentDir: resolved.contentDir,
+        dataDir: resolved.dataDir,
+        store,
+        admin,
+        isHeld: async (url) => replyContexts.held(url, await settings.values(SITE)) !== undefined,
+      });
+    } finally {
+      postsSelfContained();
+    }
+  }
+
   const changeSubscribers: readonly ContentEventListener[] = [
     // First, so it judges whether a post is public no later than the
     // subscribers that act on it: one that saw the post still held must never
@@ -573,6 +598,9 @@ export function createServices({
       },
       stop: () => content.stop(),
     },
+    // Before anything reads the posts' citations, copies or photos, and
+    // before the catch-up, which would fetch every page the old file holds.
+    { name: 'self-contained posts', start: selfContainedPosts, stop: postsSelfContained },
     // After the scan, because the catch-up reads the index: a post whose
     // date passed while nothing was running is published here, once.
     {
@@ -690,6 +718,7 @@ export function createServices({
     maintenance: createMaintenanceSwitch({ settings, now: resolved.now }),
     indieauth: createIndieAuthState(resolved.now),
     jobs,
+    selfContainedPosts,
     lifecycle,
   };
 }

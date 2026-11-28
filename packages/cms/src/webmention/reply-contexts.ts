@@ -55,6 +55,8 @@ export interface CreateReplyContextServiceOptions {
   readonly held?: HeldReplies | undefined;
   /** Told each time a post's file is filled with what a page said. */
   readonly onFilled?: ((previous: Document, next: Document) => void) | undefined;
+  /** Nothing queued starts before this resolves: the posts may not hold what they cite yet. */
+  readonly startAfter?: Promise<void> | undefined;
 }
 
 export interface HeldReplies {
@@ -198,7 +200,8 @@ export function createReplyContextService(
     const kept = new Set<string>();
     const contexts = [
       ...unsaved.values(),
-      ...store.listAll().flatMap((document) =>
+      // A post in the trash keeps its pictures, for when it is restored.
+      ...[...store.listAll(), ...store.listAll({ trashed: true })].flatMap((document) =>
         targetsOf(document).flatMap((target) => {
           const cite = citeIn(document, target);
           return cite === undefined ? [] : [replyContextOf(cite)];
@@ -253,9 +256,14 @@ export function createReplyContextService(
 
   const work = createSerialQueue();
   function enqueue(task: () => Promise<void>): Promise<void> {
-    return work.run(task).catch((thrown: unknown) => {
-      logger.warn(`A reply context failed: ${messageOf(thrown)}`);
-    });
+    return work
+      .run(async () => {
+        await options.startAfter;
+        await task();
+      })
+      .catch((thrown: unknown) => {
+        logger.warn(`A reply context failed: ${messageOf(thrown)}`);
+      });
   }
 
   // A read not started yet takes in every post that asks for it; one asked

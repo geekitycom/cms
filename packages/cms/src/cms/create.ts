@@ -449,8 +449,10 @@ export function createCms(
       return services.notifier.notify(urls);
     },
 
-    sync() {
-      return content.sync();
+    async sync() {
+      const result = await content.sync();
+      await services.selfContainedPosts();
+      return result;
     },
 
     async serve() {

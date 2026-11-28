@@ -1,9 +1,14 @@
 import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 
-import { fillAltTexts, readAltTexts, undescribedImages, undescribedPhotos } from './alt-text.ts';
-import type { AltTextLibrary, UndescribedImage } from './alt-text.ts';
-import { isRecord } from '../util/guards.ts';
+import {
+  fillAltTexts,
+  readAltTexts,
+  undescribedImages,
+  undescribedPhotos,
+  withLibraryAltText,
+} from './alt-text.ts';
+import type { UndescribedImage } from './alt-text.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { authorNames, userForAuthor } from './authors.ts';
 import type { AuthorUser } from './authors.ts';
@@ -32,11 +37,10 @@ import { resolveLocation } from './location-form.ts';
 import { postLocations } from './locations.ts';
 import { renderMarkdown } from './markdown.ts';
 import { hashDocument, parseDocument, slugForPermalink } from './parser.ts';
-import { PHOTO_FRONT_MATTER_KEY, photosOf, withLibraryAlt } from './photo.ts';
+import { photosOf } from './photo.ts';
 import { documentContent } from './writer.ts';
 import type { Photo } from './photo.ts';
 import { resolvePhotos } from './photo-form.ts';
-import { ITEM_FRONT_MATTER_KEY } from './review.ts';
 import { resolveReview } from './review-form.ts';
 import { PINNED_POST_LIMIT, pinnedAt } from './pinned.ts';
 import { discoverPostType, replyTarget } from './post-type.ts';
@@ -567,24 +571,6 @@ function withCitedMaps(
 }
 
 /** The front matter with the media library's alt text in each photo that gives none. */
-function withLibraryAltText(
-  extra: Record<string, unknown>,
-  library: AltTextLibrary,
-): Record<string, unknown> {
-  const described = { ...extra };
-  const photos = extra[PHOTO_FRONT_MATTER_KEY];
-  if (photos !== undefined) {
-    described[PHOTO_FRONT_MATTER_KEY] = Array.isArray(photos)
-      ? photos.map((entry) => withLibraryAlt(entry, library))
-      : withLibraryAlt(photos, library);
-  }
-  const item = extra[ITEM_FRONT_MATTER_KEY];
-  if (isRecord(item) && item['photo'] !== undefined) {
-    described[ITEM_FRONT_MATTER_KEY] = { ...item, photo: withLibraryAlt(item['photo'], library) };
-  }
-  return described;
-}
-
 export function releasePermalink(store: IndexWriter, row: Document): () => void {
   store.remove(row.path);
   return () => {

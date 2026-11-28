@@ -1160,12 +1160,14 @@ describe('photos in the post editor (TASK-166 AC #5, #7)', () => {
       await writeFile(path.join(uploads, name), new Uint8Array(8));
     }
     await writeFile(path.join(uploads, 'episode.mp3'), new Uint8Array(8));
+    const cms = await box.site({ contentDir, ...config });
+    // Described once the site is running, so the post still holds no alt
+    // text of its own: a start writes the library's into it.
     await mkdir(path.join(contentDir, '_data'), { recursive: true });
     await writeFile(
       path.join(contentDir, '_data', 'media.json'),
       JSON.stringify({ '2026/10/dog.jpg': { alt: 'A dog asleep on a rug' } }),
     );
-    const cms = await box.site({ contentDir, ...config });
     return { contentDir, agent: await signedIn(cms) };
   }
 
