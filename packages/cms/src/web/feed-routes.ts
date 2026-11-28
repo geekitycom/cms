@@ -64,7 +64,7 @@ export function feed(
       ? { commentCounts: c.var.conversation.counts(documents, c.var.siteAtRequestStart) }
       : {}),
     altTexts: readAltTexts(config.contentDir),
-    replyContext: (target) => c.var.replyContexts.read(target, c.var.siteAtRequestStart),
+    replyContext: (target) => c.var.replyContexts.held(target, c.var.siteAtRequestStart),
   };
 
   return feedResponse({ format, source, conditional: conditionalHeaders(c) });
@@ -95,7 +95,7 @@ export function comments(c: Context<GeekityEnv>, document: Document | undefined)
       title: site.title,
       baseUrl: config.baseUrl,
       limit,
-      cited: (url) => c.var.replyContexts.read(url, c.var.siteAtRequestStart),
+      cited: (url) => c.var.replyContexts.held(url, c.var.siteAtRequestStart),
       post: document,
     },
   );
@@ -106,7 +106,7 @@ export function comments(c: Context<GeekityEnv>, document: Document | undefined)
     title:
       document === undefined
         ? `${site.title}: comments`
-        : `${COMMENTS_TITLE_PREFIX}${postLabel(document, (url) => c.var.replyContexts.read(url, c.var.siteAtRequestStart))}`,
+        : `${COMMENTS_TITLE_PREFIX}${postLabel(document, (url) => c.var.replyContexts.held(url, c.var.siteAtRequestStart))}`,
     href: document?.permalink ?? '/',
     feedHref: commentsFeedHref(document),
     baseUrl: config.baseUrl,
@@ -127,7 +127,7 @@ export function repliesFeed(c: Context<GeekityEnv>, segment: string): Response {
   if (found === undefined) return notFound(c);
 
   const site = renderer.site();
-  const cited = (url: string) => c.var.replyContexts.read(url, c.var.siteAtRequestStart);
+  const cited = (url: string) => c.var.replyContexts.held(url, c.var.siteAtRequestStart);
   const label = postLabel(found.post, cited);
   const source: CommentFeedSource = {
     site,

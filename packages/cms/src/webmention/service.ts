@@ -47,6 +47,7 @@ import {
 import type { SyndicationTarget } from '../content/syndicate-to.ts';
 import { isWithheld } from '../comments/conversation.ts';
 import type { ConversationReader, ThreadReply, Upstream } from '../comments/conversation.ts';
+import { originalIn } from './cited-context.ts';
 
 /**
  * Telling the pages a post links to that it links to them.
@@ -147,11 +148,6 @@ export interface CreateWebmentionServiceOptions {
    */
   notifications?: CommentNotices | undefined;
   /**
-   * The original a cited silo copy is of, from the stored reply contexts.
-   * A reply to the copy tells the original too.
-   */
-  originalOf?: ((url: string) => string | undefined) | undefined;
-  /**
    * What says which reply on a post an incoming webmention answers,
    * and which pages a salmention goes from.
    */
@@ -248,7 +244,6 @@ export function createWebmentionService(
   const sends = createSerialQueue();
 
   const targets = syndicationTargetsReader(config.contentDir);
-  const originalOf = options.originalOf ?? (() => undefined);
   const copies = syndicationCopies(config.contentDir);
 
   /**
@@ -379,7 +374,7 @@ export function createWebmentionService(
     const at = config.now();
     const fingerprint = fingerprintOf(upstream.replies);
     const targets = new Set(
-      [upstream.target, originalOf(upstream.target)].flatMap((url) => {
+      [upstream.target, originalIn(upstream.post, upstream.target)].flatMap((url) => {
         const target = externalTarget(url, config.baseUrl);
         return target === undefined ? [] : [target];
       }),
@@ -427,13 +422,7 @@ export function createWebmentionService(
     // it was showing. That is how a webmention is withdrawn — there is no
     // other way to say it.
     const source = absoluteUrl(document.permalink, config.baseUrl);
-    const links = targetsOf(
-      [change.previous, change.next],
-      targets(),
-      config.baseUrl,
-      language,
-      originalOf,
-    );
+    const links = targetsOf([change.previous, change.next], targets(), config.baseUrl, language);
     if (links.length === 0) return;
 
     // A post that moved is a new source to its targets, which answer with
@@ -645,7 +634,7 @@ export function createWebmentionService(
       const site = await settings.values(SITE);
       if (!site.webmentions_send) return { slug, source, sent: [] };
 
-      const links = targetsOf([document], targets(), config.baseUrl, site.language, originalOf);
+      const links = targetsOf([document], targets(), config.baseUrl, site.language);
 
       return await sends.run(async () => {
         const outcomes = await tellAll(slug, source, links);
@@ -773,7 +762,6 @@ function targetsOf(
   declared: readonly SyndicationTarget[],
   baseUrl: string,
   siteLanguage: string,
-  originalOf: (url: string) => string | undefined,
 ): string[] {
   const targets = new Set<string>();
 
@@ -782,7 +770,7 @@ function targetsOf(
     const reply = externalTarget(replyTarget(document), baseUrl);
     if (reply !== undefined) {
       targets.add(reply);
-      const original = externalTarget(originalOf(reply), baseUrl);
+      const original = externalTarget(originalIn(document, replyTarget(document) ?? ''), baseUrl);
       if (original !== undefined) targets.add(original);
     }
     const item = reviewOf(document.extra)?.item;

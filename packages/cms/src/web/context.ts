@@ -5,6 +5,7 @@ import { photoAlt, photosOf } from '../content/photo.ts';
 import type { SharedLocation } from '../content/location.ts';
 import { citationsOf, shownInFull } from '../content/citation.ts';
 import { originalOf } from '../content/original.ts';
+import { sizeAttributes } from '../webmention/cited-picture.ts';
 import type { CitedImage, CitedPicture } from '../webmention/cited-picture.ts';
 import type { Citation, CitedPageReader } from '../content/citation.ts';
 import { eventOf } from '../content/event.ts';
@@ -388,7 +389,7 @@ export interface CitedPhotoContext extends CitedImage {
 export function citedPhotoContext(photo: CitedImage, images: ImageConfig): CitedPhotoContext {
   const tag =
     `<img class="u-photo cite-avatar" src="${escapeAttribute(photo.src)}" alt=""` +
-    ` width="${String(photo.width)}" height="${String(photo.height)}" loading="lazy" decoding="async">`;
+    `${sizeAttributes(photo)} loading="lazy" decoding="async">`;
   return { ...photo, imgHtml: siteImageMarkup(images, tag) };
 }
 
@@ -405,7 +406,7 @@ export function citedPictureContext(
 ): CitedPictureContext {
   const tag =
     `<img class="u-photo" src="${escapeAttribute(picture.src)}" alt="${escapeAttribute(alt)}"` +
-    ` width="${String(picture.width)}" height="${String(picture.height)}" loading="lazy" decoding="async">`;
+    `${sizeAttributes(picture)} loading="lazy" decoding="async">`;
   return {
     ...picture,
     shownInFull: shownInFull(property, picture),

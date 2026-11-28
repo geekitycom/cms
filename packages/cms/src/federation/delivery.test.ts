@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { watch } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, afterEach, before, describe, it } from 'node:test';
@@ -27,6 +27,7 @@ import { seedActorKeys, testKeyPair } from './__testing__/keys.ts';
 import { signedInAs } from './__testing__/session.ts';
 import { addFollower, removeFollower } from './records.ts';
 import { handleDirectory } from '../content/handles.ts';
+import { fillCitation } from '../content/save.ts';
 import { resendJob } from './resend-job.ts';
 import { retryDeliveriesJob } from './retry-job.ts';
 import { SITE } from '../site/namespace.ts';
@@ -3642,10 +3643,18 @@ describe('a user’s own profile', () => {
 describe('a cited page in a delivered note (TASK-262)', () => {
   const GIF = `${REMOTE_ORIGIN}/gifs/no-nope/`;
   const UNFETCHED = `${REMOTE_ORIGIN}/gifs/never-read/`;
-  const CONTEXTS = JSON.stringify({ [GIF]: { url: GIF, name: 'No No No GIF' } });
+  const DESCRIBED = [
+    '---',
+    'draft: true',
+    "date: '2026-01-01T00:00:00Z'",
+    'permalink: /2026/01/described/',
+    `bookmark-of: ${JSON.stringify({ url: GIF, name: 'No No No GIF' })}`,
+    '---',
+    '',
+  ].join('\n');
 
   async function bookmark(target: string): Promise<Site & { agent: Browser }> {
-    const published = await site({ files: { '_data/replyContexts.json': CONTEXTS } });
+    const published = await site({ files: { 'posts/2026-01-01-described.md': DESCRIBED } });
     const agent = signedInAs(published.cms, ADA);
     const response = await publishNewPost(agent, {
       title: '',
@@ -3684,6 +3693,21 @@ describe('a cited page in a delivered note (TASK-262)', () => {
     );
   });
 });
+
+/** A draft that already describes the slow page, so a post citing it is filled at once. */
+function describing(fields: Record<string, string>): Record<string, string> {
+  return {
+    'posts/2026-01-01-described.md': [
+      '---',
+      'draft: true',
+      "date: '2026-01-01T00:00:00Z'",
+      'permalink: /2026/01/described/',
+      `bookmark-of: ${JSON.stringify({ url: SLOW_PAGE, ...fields })}`,
+      '---',
+      '',
+    ].join('\n'),
+  };
+}
 
 const line = (name: string): string =>
   `<p>Bookmarked <a href="${SLOW_PAGE}">${name}</a></p>\n<p>Worth keeping</p>`;
@@ -3767,23 +3791,16 @@ describe('a new post citing a page still being read', () => {
     await storeContext(cms, open);
   });
 
-  it(
-    'does not wait for a page already stored while it is read again',
-    { timeout: 10_000 },
-    async () => {
-      const contexts = { [SLOW_PAGE]: { url: SLOW_PAGE, name: 'A stored name' } };
-      const { cms } = await site({
-        files: { '_data/replyContexts.json': JSON.stringify(contexts) },
-      });
-      const agent = signedInAs(cms, ADA);
-      const open = holdSlowPage();
-      await bookmarkSlowPage(agent);
-      await cms.delivery.settled();
+  it('does not wait for a page another post already describes', { timeout: 10_000 }, async () => {
+    const { cms } = await site({ files: describing({ name: 'A stored name' }) });
+    const agent = signedInAs(cms, ADA);
+    const open = holdSlowPage();
+    await bookmarkSlowPage(agent);
+    await cms.delivery.settled();
 
-      assert.equal(contentOf(delivered('Create')[0]), line('A stored name'));
-      await storeContext(cms, open);
-    },
-  );
+    assert.equal(contentOf(delivered('Create')[0]), line('A stored name'));
+    await storeContext(cms, open);
+  });
 
   it(
     'does not hold a post citing nothing behind another post’s read',
@@ -3838,31 +3855,28 @@ describe('a cited page whose context is stored after the Create (TASK-263)', () 
     );
   });
 
-  it('sends nothing when the stored context changes nothing in the Note (AC #2)', async () => {
-    const contexts = { [SLOW_PAGE]: { url: SLOW_PAGE, name: 'A slow page', text: 'Old words.' } };
-    const { cms, contentDir } = await site({
-      files: { '_data/replyContexts.json': JSON.stringify(contexts) },
-    });
+  it('sends nothing when the filled context changes nothing in the Note (AC #2)', async () => {
+    const { cms, contentDir } = await site({ files: describing({ name: 'A slow page' }) });
     const agent = signedInAs(cms, ADA);
     await bookmarkSlowPage(agent);
     await cms.delivery.settled();
     assert.equal(contentOf(delivered('Create')[0]), line('A slow page'));
 
     deliveries.length = 0;
-    const open = holdSlowPage();
-    const response = await publishNewPost(agent, {
-      title: 'Also worth keeping',
-      slug: 'cited-again',
-      body: '',
-      'bookmark-of': SLOW_PAGE,
+    const [file] = (await readdir(path.join(contentDir, 'posts'))).filter((name) =>
+      name.endsWith('-cited.md'),
+    );
+    const filled = await fillCitation({
+      contentDir,
+      store: cms.store,
+      path: `posts/${String(file)}`,
+      url: SLOW_PAGE,
+      fill: (value) => ({ ...(value as Record<string, unknown>), text: 'Words no Note shows.' }),
     });
-    assert.equal(response.status, 303, await response.text());
-    await storeContext(cms, open);
+    assert.ok(filled !== undefined, 'the post was filled');
+    cms.delivery.citedPageFilled(filled.previous, filled.next);
+    await cms.delivery.settled();
 
-    const stored = JSON.parse(
-      await readFile(path.join(contentDir, '_data', 'replyContexts.json'), 'utf8'),
-    ) as Record<string, Record<string, unknown>>;
-    assert.equal(stored[SLOW_PAGE]?.['text'], undefined, 'the context was stored again');
     assert.deepEqual(delivered('Update'), [], `saw ${JSON.stringify(deliveries)}`);
   });
 
@@ -3903,7 +3917,7 @@ bookmark-of: ${SLOW_PAGE}
     await storeContext(cms, open);
 
     assert.equal(
-      cms.replyContexts.read(SLOW_PAGE, await cms.settings.values(SITE))?.name,
+      cms.replyContexts.known(SLOW_PAGE, await cms.settings.values(SITE))?.name,
       'A slow page',
     );
     assert.deepEqual(deliveries, [], `saw ${JSON.stringify(deliveries)}`);
@@ -3960,7 +3974,7 @@ Agreed.
     await cms.delivery.settled();
 
     assert.equal(
-      cms.replyContexts.read(PLAIN_PAGE, await cms.settings.values(SITE))?.name,
+      cms.replyContexts.known(PLAIN_PAGE, await cms.settings.values(SITE))?.name,
       'A page',
       'the context was stored',
     );

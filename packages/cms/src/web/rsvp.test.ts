@@ -4,6 +4,9 @@ import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
 import { sandbox } from '../admin/__testing__/harness.ts';
+import { citeOf } from '../content/citation.ts';
+import type { Cite } from '../content/citation.ts';
+import { parseDocument } from '../content/parser.ts';
 import type { Cms } from '../index.ts';
 import type { HostLookup } from '../util/public-address.ts';
 
@@ -75,10 +78,11 @@ describe('an RSVP in the default theme', () => {
       '_data/site.json': JSON.stringify({ title: 'A Site', timezone: ZONE_WEST_OF_UTC }),
       'posts/2026-09-10-camp.md': rsvp('camp', CAMP, 'yes', 'See you there.'),
       'posts/2026-09-10-club.md': rsvp('club', CLUB, 'interested'),
-      'posts/2026-09-10-copy.md': rsvp('copy', COPY, 'yes'),
-      '_data/replyContexts.json': JSON.stringify({
-        [COPY]: { original: ORIGINAL, name: 'The party' },
-      }),
+      'posts/2026-09-10-copy.md': rsvp(
+        'copy',
+        JSON.stringify({ url: COPY, original: ORIGINAL, name: 'The party' }),
+        'yes',
+      ),
     };
     for (const [relative, contents] of Object.entries(files)) {
       const file = path.join(contentDir, ...relative.split('/'));
@@ -99,18 +103,20 @@ describe('an RSVP in the default theme', () => {
     }
   });
 
-  it('keeps the event’s start and place in the reply contexts file', async () => {
-    const stored = JSON.parse(
-      await readFile(path.join(contentDir, '_data', 'replyContexts.json'), 'utf8'),
-    ) as Record<string, Record<string, unknown>>;
-    const { storedAt: _, ...camp } = stored[CAMP] ?? {};
-    assert.deepEqual(camp, {
+  async function citedBy(name: string): Promise<Cite | undefined> {
+    const relative = `posts/2026-09-10-${name}.md`;
+    const source = await readFile(path.join(contentDir, ...relative.split('/')), 'utf8');
+    return citeOf(parseDocument(source, { path: relative }).inReplyTo);
+  }
+
+  it('keeps the event’s start and place in the RSVP’s map of it', async () => {
+    assert.deepEqual(await citedBy('camp'), {
       url: CAMP,
       name: 'IndieWeb Camp Chicago',
       start: '2026-10-10T14:00:00.000Z',
       location: 'Chicago Public Library',
     });
-    assert.equal(stored[CLUB]?.['start'], '2026-10-14T00:30');
+    assert.equal((await citedBy('club'))?.start, '2026-10-14T00:30');
   });
 
   it('carries a p-rsvp in its content and cites the event with its name, start and place', async () => {

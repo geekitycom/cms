@@ -343,7 +343,7 @@ export function federationContextData(
     settings: vars.settings,
     actorProfiles: vars.actorProfiles,
     site: vars.siteAtRequestStart,
-    cited: (url) => vars.replyContexts.read(url, vars.siteAtRequestStart),
+    cited: (url) => vars.replyContexts.held(url, vars.siteAtRequestStart),
     replies: vars.replyReview,
     notices: vars.activityNotices,
   };

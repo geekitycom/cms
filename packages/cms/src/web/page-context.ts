@@ -8,6 +8,7 @@ import { authorContext } from '../site/authors.ts';
 import type { User } from '../site/users.ts';
 import { frontPageSlugs, siteLocale, siteTimezone } from '../theme/site-data.ts';
 import { absoluteUrl } from '../util/url.ts';
+import { citedContextIn } from '../webmention/cited-context.ts';
 import { citedPictureAlt } from '../webmention/cited-picture.ts';
 import { readCitedStart } from '../webmention/cited-start.ts';
 import type { ReplyContext } from '../webmention/reply-context.ts';
@@ -123,7 +124,7 @@ function citedContext(
 ): CitedContext {
   const shown = previewShown(document.extra);
   const contextOf = (target: string, property: string): Record<string, unknown> | undefined => {
-    const cited = citedPage?.(target);
+    const cited = citedContextIn(document, target, citedPage);
     if (cited === undefined) return undefined;
     const { picture, author, ...rest } = cited;
     const image = citesAnImage(cited);

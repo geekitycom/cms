@@ -6,7 +6,14 @@ import type { UndescribedImage } from './alt-text.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { authorNames, userForAuthor } from './authors.ts';
 import type { AuthorUser } from './authors.ts';
-import { CITATION_PROPERTIES, citesAnImage, shownInFull } from './citation.ts';
+import {
+  CITATION_PROPERTIES,
+  citationText,
+  citedPageIn,
+  citesAnImage,
+  isBareCitation,
+  shownInFull,
+} from './citation.ts';
 import type { CitationProperty, CitedPage } from './citation.ts';
 import type { Document, DocumentContent } from './document.ts';
 import { CITATION_FIELDS, extraFromForm, formInReplyTo, splitTags } from './document-form.ts';
@@ -81,8 +88,12 @@ export interface DocumentSite extends SiteRecords {
   readonly writer: string | undefined;
   readonly timezone: string;
   readonly wikiBase?: string | undefined;
+  /** What a new post can be named after: what is known of a page, else one quick read. */
   readonly citedContext: (target: string) => Promise<CitedPage | undefined>;
+  /** What is known of a page without reading it. */
   readonly storedContext: (target: string) => CitedPage | undefined;
+  /** The map a save writes for a page it cites by its bare URL, when one is known. */
+  readonly citedMap: (target: string) => Readonly<Record<string, unknown>> | undefined;
   readonly learnHandles: (body: string) => Promise<void>;
 }
 
@@ -450,7 +461,12 @@ async function persist(
 
     await site.learnHandles(content.body);
 
-    const saved = await replaceFile(site, { previous: document, target, content, timezone });
+    const saved = await replaceFile(site, {
+      previous: document,
+      target,
+      content: withCitedMaps(content, site.citedMap),
+      timezone,
+    });
     if ('outcome' in saved) return saved;
     return { outcome: 'written' as const, saved, respelled: tags.respelled };
   });
@@ -528,6 +544,23 @@ async function replaceFile(
   return saved;
 }
 
+/** The content with each page it cites by its bare URL described, when that is known. */
+function withCitedMaps(
+  content: DocumentContent,
+  citedMap: DocumentSite['citedMap'],
+): DocumentContent {
+  const described = (value: unknown): unknown =>
+    value === undefined || !isBareCitation(value)
+      ? value
+      : (citedMap(citationText(value).trim()) ?? value);
+  const extra = { ...content.extra };
+  for (const property of CITATION_PROPERTIES) {
+    if (property in extra) extra[property] = described(extra[property]);
+  }
+  const inReplyTo = described(content.inReplyTo) as DocumentContent['inReplyTo'];
+  return { ...content, ...(inReplyTo === undefined ? {} : { inReplyTo }), extra };
+}
+
 export function releasePermalink(store: IndexWriter, row: Document): () => void {
   store.remove(row.path);
   return () => {
@@ -544,7 +577,10 @@ async function citesUndescribedImage(
   for (const property of CITATION_PROPERTIES) {
     const url = form[CITATION_FIELDS[property]];
     if (url === '' || !shownInFull(property, { kind: 'photo' })) continue;
-    const context = document === undefined ? await site.citedContext(url) : site.storedContext(url);
+    const context =
+      document === undefined
+        ? await site.citedContext(url)
+        : (citedPageIn(document, url) ?? site.storedContext(url));
     if (context !== undefined && citesAnImage(context)) return true;
   }
   return false;

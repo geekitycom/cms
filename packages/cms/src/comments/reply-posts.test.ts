@@ -352,7 +352,7 @@ describe('a reply post written in the editor or over Micropub (AC #7)', () => {
     const cms = await site({ 'posts/2026-09-19-answer.md': ANSWER });
     await cms.replyContexts.settled();
 
-    const context = cms.replyContexts.read(
+    const context = cms.replyContexts.known(
       `${BASE_URL}/comment/${NATIVE}/`,
       await cms.settings.values(SITE),
     );

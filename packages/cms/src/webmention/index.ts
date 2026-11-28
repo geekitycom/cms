@@ -51,7 +51,7 @@ export {
   REPLY_CONTEXT_TIMEOUT_MS,
 } from './reply-context.ts';
 export type { FetchReplyContextOptions, ReplyContext, ReplyContextFetch } from './reply-context.ts';
-export { createReplyContextService, REPLY_CONTEXTS_FILE } from './reply-contexts.ts';
+export { createReplyContextService } from './reply-contexts.ts';
 export type {
   CreateReplyContextServiceOptions,
   ReplyContextLogger,

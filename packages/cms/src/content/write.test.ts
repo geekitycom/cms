@@ -63,6 +63,7 @@ async function scratch(
     timezone: 'UTC',
     citedContext: () => Promise.resolve(undefined),
     storedContext: () => undefined,
+    citedMap: () => undefined,
     learnHandles,
   };
   return { site, store, contentDir, announced, config: site.config };

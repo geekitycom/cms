@@ -3,6 +3,7 @@ import {
   citationOf,
   citationsOf,
   citationText,
+  citedPageIn,
   citedPageName,
 } from './citation.ts';
 import type { CitationProperty, CitedPageReader } from './citation.ts';
@@ -148,7 +149,7 @@ function wordlessLabel(document: PostDocument, cited: CitedPageReader | undefine
     return alt === '' ? 'Photo' : firstWords(alt);
   }
   const citing = (verb: string, url: string): string => {
-    const context = cited?.(url);
+    const context = citedPageIn(document, url) ?? cited?.(url);
     const name = citedPageName(url, context);
     const author = context?.name === undefined ? context?.author?.name : undefined;
     return author === undefined ? `${verb} ${name}` : `${verb} ${name} by ${author}`;

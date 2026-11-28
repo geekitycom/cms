@@ -51,7 +51,7 @@ export function mountPreview(app: Hono<GeekityEnv>): void {
             c.var.config,
             authorContext(listUsers(c.var.config.dataDir), document.author),
             { lead: true },
-            (url) => c.var.replyContexts.read(url, c.var.siteAtRequestStart),
+            (url) => c.var.replyContexts.held(url, c.var.siteAtRequestStart),
           ),
           editorPreview: true,
           cspNonce: c.var.cspNonce,

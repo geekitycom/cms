@@ -1,48 +1,34 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-
 import type { ConversationSite } from '../comments/conversation.ts';
+import { CITATION_PROPERTIES, citeIn, citeOf, isBareCitation } from '../content/citation.ts';
 import type { Document } from '../content/document.ts';
-import { citationsOf } from '../content/citation.ts';
 import { replyTarget } from '../content/post-type.ts';
-import type { CatalogReader, IndexClock } from '../content/store.ts';
+import { fillCitation, withDocumentWrites } from '../content/save.ts';
+import type { CatalogReader, IndexWriter } from '../content/store.ts';
 import type { DocumentChange } from '../content/sync.ts';
-import { updateFileAtomically } from '../files/atomic.ts';
 import type { SettingsRegistry } from '../settings/types.ts';
 import { SITE } from '../site/namespace.ts';
 import { messageOf } from '../util/errors.ts';
-import { createSerialQueue } from '../util/queue.ts';
 import { isRecord } from '../util/guards.ts';
+import type { HostLookup } from '../util/public-address.ts';
+import { createSerialQueue } from '../util/queue.ts';
+import { citeMapOf, filledCitation, replyContextOf } from './cited-context.ts';
 import {
+  CITED_PICTURE_PREFIX,
   copyCitedImage,
   copyCitedPicture,
-  parseCitedImage,
-  parseCitedPicture,
   sweepCitedPictures,
 } from './cited-picture.ts';
 import type { CitedPictureConfig, PictureSource } from './cited-picture.ts';
-import type { HostLookup } from '../util/public-address.ts';
 import { fetchReplyContext } from './reply-context.ts';
 import type { FediverseLookup, ReplyContext } from './reply-context.ts';
-
-/**
- * Where the fetched contexts are kept, relative to the content directory: one
- * JSON object keyed by the URL a post replies to, likes, reposts or bookmarks.
- * Eleventy reads it as the `replyContexts` global.
- */
-export const REPLY_CONTEXTS_FILE = '_data/replyContexts.json';
 
 export const CITED_SLUG_TIMEOUT_MS = 3_000;
 
 /**
- * How long a stored context no post cites is kept: long enough for a page
- * read from the editor to wait on a draft that has not been saved yet.
+ * How many pages read for a post not saved yet are remembered: the editor
+ * reads a page when its address is typed, before there is a post to keep it.
  */
-export const UNCITED_CONTEXT_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
-
-const STORED_BEFORE_STAMPS_MS = 0;
-
-const STORED_AT = 'storedAt';
+const UNSAVED_READS_KEPT = 50;
 
 /** Where the service reports a target it could not read. */
 export interface ReplyContextLogger {
@@ -51,9 +37,9 @@ export interface ReplyContextLogger {
 
 /** What {@link createReplyContextService} needs. */
 export interface CreateReplyContextServiceOptions {
-  /** The index, asked which targets are still cited, and the clock entries are stamped by. */
-  readonly store: CatalogReader & IndexClock;
-  /** Where the file and the copied pictures live, and the limit a picture is held to. */
+  /** The index: which posts cite a page, and the rows a filled post replaces. */
+  readonly store: CatalogReader & IndexWriter;
+  /** Where the posts and the copied pictures live, and the limit a picture is held to. */
   readonly config: CitedPictureConfig;
   /** How host names are resolved before a target is fetched. */
   readonly lookup: HostLookup;
@@ -63,12 +49,12 @@ export interface CreateReplyContextServiceOptions {
   readonly logger?: ReplyContextLogger | undefined;
   /**
    * The context of a target that is a reply this site holds, read
-   * from the index rather than fetched or stored: a reply post answering a
+   * from the index rather than fetched or written: a reply post answering a
    * comment cites the comment, not the post page it is on.
    */
   readonly held?: HeldReplies | undefined;
-  /** Told each time a target's context is stored, with the one it replaced. */
-  readonly onStored?: ((target: string, previous: ReplyContext | undefined) => void) | undefined;
+  /** Told each time a post's file is filled with what a page said. */
+  readonly onFilled?: ((previous: Document, next: Document) => void) | undefined;
 }
 
 export interface HeldReplies {
@@ -77,49 +63,47 @@ export interface HeldReplies {
 }
 
 /**
- * Keeps the stored contexts in step with the posts that cite: a reply's
- * `in-reply-to`, and a like's, repost's or bookmark's target.
+ * Fills each citing post's map of the page it cites — a reply's
+ * `in-reply-to`, a like's, repost's or bookmark's target — from what that
+ * page says about itself. The post file is the only store: a map holding only
+ * `url` is filled, and a field already in a map is never replaced.
  */
 export interface ReplyContextService {
   /**
-   * Consider one index change. A target that is new to the post, or has
-   * nothing stored, is fetched; a target no post cites any more is forgotten.
+   * Consider one index change: read each page the post cites by its bare URL.
    * Returns at once: the work is queued, so a save never waits on a
    * stranger's server.
    */
   handle(change: DocumentChange): void;
   /**
-   * Fetch every target a live post cites that the file holds nothing for. Run
-   * when the site starts serving, because a scan of an index that is already
-   * up to date reports no change: a site upgraded to reply contexts, or one
-   * whose file was removed, would otherwise wait for each reply to be edited.
-   * Queued like {@link ReplyContextService.handle}.
+   * Read every page a post cites by its bare URL, and sweep the cited
+   * pictures no post names. Run when the site starts serving, because a scan
+   * of an index that is already up to date reports no change.
    */
   catchUp(): void;
   /**
-   * The context a new post can be named after: the stored one, else one fetch
-   * within {@link CITED_SLUG_TIMEOUT_MS} that is stored, so the save's own
-   * {@link ReplyContextService.handle} does not fetch it again.
-   * `undefined` when the target could not be read in time.
+   * The context a new post can be named after: one known, else one fetch
+   * within {@link CITED_SLUG_TIMEOUT_MS}, kept for the save to write into the
+   * new post. `undefined` when the target could not be read in time.
    */
   describe(target: string): Promise<ReplyContext | undefined>;
   /**
-   * The stored context for a target, or the one a read queued now stores,
-   * as the editor asks before a save. The save that follows does not read it
-   * again. `undefined` when the page could not be read.
+   * The context the editor shows for a target: one known, else one read
+   * now. `undefined` when the page could not be read.
    */
   readNow(target: string): Promise<ReplyContext | undefined>;
+  /** The reply this site holds at a target, named with `site`. */
+  held(target: string, site: ConversationSite): ReplyContext | undefined;
   /**
-   * The stored context for a target, from the file, or the reply this site
-   * holds there, named with `site`. Never touches the network.
+   * What is known of a target without reading it: the reply this site holds
+   * there, a read waiting for its post's save, or a post's map of it.
    */
-  read(target: string, site: ConversationSite): ReplyContext | undefined;
-  /** The context the file holds for a target, leaving out the replies this site holds. */
-  stored(target: string): ReplyContext | undefined;
+  known(target: string, site: ConversationSite): ReplyContext | undefined;
+  /** The map a save writes for a target it cites by its bare URL, when one is known. */
+  citedMap(target: string): Readonly<Record<string, unknown>> | undefined;
   /**
-   * Resolve once each page the document cites that has nothing stored yet
-   * has been read, queuing the read when none is queued, and stored a
-   * context or given up.
+   * Resolve once each page the document cites by its bare URL has been read,
+   * queuing the read when none is queued, and written or given up.
    */
   whenRead(document: Document): Promise<void>;
   /** Resolve once everything queued has finished, however it finished. */
@@ -130,48 +114,60 @@ export interface ReplyContextService {
 export function createReplyContextService(
   options: CreateReplyContextServiceOptions,
 ): ReplyContextService {
-  const { store, lookup, config, fediverse } = options;
-  const { held } = options;
-  const isHeld = async (target: string): Promise<ReplyContext | undefined> =>
-    held === undefined ? undefined : held.at(target, await held.settings.values(SITE));
+  const { store, lookup, config, fediverse, held } = options;
+  const isHeld = async (target: string): Promise<boolean> =>
+    held !== undefined && held.at(target, await held.settings.values(SITE)) !== undefined;
   const logger = options.logger ?? console;
-  const file = path.join(config.contentDir, ...REPLY_CONTEXTS_FILE.split('/'));
 
-  let cachedText: string | undefined;
-  let cached: Record<string, ReplyContext> = {};
-
-  /** The whole file, parsed only when its bytes changed since the last read. */
-  function readAll(): Record<string, ReplyContext> {
-    let text: string;
-    try {
-      text = readFileSync(file, 'utf8');
-    } catch {
-      cachedText = undefined;
-      cached = {};
-      return cached;
+  const unsaved = new Map<string, ReplyContext>();
+  function remember(target: string, context: ReplyContext): void {
+    unsaved.delete(target);
+    unsaved.set(target, context);
+    for (const oldest of unsaved.keys()) {
+      if (unsaved.size <= UNSAVED_READS_KEPT) break;
+      unsaved.delete(oldest);
     }
-    if (text !== cachedText) {
-      cachedText = text;
-      cached = parseContexts(text);
-    }
-    return cached;
   }
 
-  /** Rewrite the file with one target's entry set, or removed when `undefined`. */
-  async function write(target: string, context: ReplyContext | undefined): Promise<void> {
-    let previous: ReplyContext | undefined;
-    await updateFileAtomically(file, (current) => {
-      const all = current === undefined ? {} : parseContexts(current);
-      const times = current === undefined ? {} : storedTimes(current);
-      previous = all[target];
-      if (context === undefined) delete all[target];
-      else {
-        all[target] = context;
-        times[target] = store.now().toISOString();
-      }
-      return serialize(all, times);
-    });
-    if (context !== undefined) options.onStored?.(target, previous);
+  function posted(target: string): ReplyContext | undefined {
+    for (const document of store.listAll()) {
+      const cite = citeIn(document, target);
+      if (cite !== undefined) return replyContextOf(cite);
+    }
+    return undefined;
+  }
+
+  const knownUnheld = (target: string): ReplyContext | undefined =>
+    unsaved.get(target) ?? posted(target);
+
+  /** Fill each post citing `target`, and say how many cite it. */
+  async function writeBack(
+    target: string,
+    fill: (value: unknown) => Readonly<Record<string, unknown>> | undefined,
+  ): Promise<number> {
+    const citing = store.listAll().filter((document) => targetsOf(document).includes(target));
+    for (const document of citing) {
+      const written = await withDocumentWrites(config.contentDir, () =>
+        fillCitation({
+          contentDir: config.contentDir,
+          store,
+          path: document.path,
+          url: target,
+          fill,
+        }),
+      );
+      if (written !== undefined) options.onFilled?.(written.previous, written.next);
+    }
+    return citing.length;
+  }
+
+  async function keep(target: string, context: ReplyContext): Promise<void> {
+    const map = citeMapOf(target, context);
+    const citing = await writeBack(target, (value) =>
+      isBareCitation(value) ? filledCitation(value, map) : undefined,
+    );
+    if (citing > 0) unsaved.delete(target);
+    else remember(target, context);
   }
 
   async function withImages(context: ReplyContext, images: Images): Promise<ReplyContext> {
@@ -198,39 +194,32 @@ export function createReplyContextService(
     };
   }
 
-  async function forgetUncited(): Promise<void> {
-    const cited = new Set(store.listAll().flatMap(targetsOf));
-    const cutoff = store.now().getTime() - UNCITED_CONTEXT_GRACE_MS;
-    const stale = (target: string, times: Record<string, string>): boolean => {
-      const storedAt = times[target];
-      const storedMs = storedAt === undefined ? STORED_BEFORE_STAMPS_MS : Date.parse(storedAt);
-      return !cited.has(target) && storedMs <= cutoff;
-    };
-    const contexts = readAll();
-    const times = cachedText === undefined ? {} : storedTimes(cachedText);
-    if (!Object.keys(contexts).some((target) => stale(target, times))) return;
-    await updateFileAtomically(file, (current) => {
-      const all = current === undefined ? {} : parseContexts(current);
-      const latest = current === undefined ? {} : storedTimes(current);
-      for (const target of Object.keys(all)) {
-        if (stale(target, latest)) delete all[target];
-      }
-      return serialize(all, latest);
-    });
-  }
-
   async function sweep(): Promise<void> {
-    await forgetUncited();
     const kept = new Set<string>();
-    for (const context of Object.values(readAll())) {
-      if (context.picture !== undefined) kept.add(context.picture.src);
-      if (context.author?.photo !== undefined) kept.add(context.author.photo.src);
+    const contexts = [
+      ...unsaved.values(),
+      ...store.listAll().flatMap((document) =>
+        targetsOf(document).flatMap((target) => {
+          const cite = citeIn(document, target);
+          return cite === undefined ? [] : [replyContextOf(cite)];
+        }),
+      ),
+    ];
+    for (const context of contexts) {
+      for (const src of [context.picture?.src, context.author?.photo?.src]) {
+        if (src?.startsWith(CITED_PICTURE_PREFIX) === true) kept.add(src);
+      }
     }
     await sweepCitedPictures(config, kept);
   }
 
   async function refresh(target: string): Promise<void> {
-    if ((await isHeld(target)) !== undefined) return;
+    if (await isHeld(target)) return;
+    const known = knownUnheld(target);
+    if (known !== undefined) {
+      await keep(target, known);
+      return;
+    }
     const fetched = await fetchReplyContext(target, { lookup, fediverse });
     if (!fetched.ok) {
       logger.warn(`Could not read ${target} for a citation's context: ${fetched.reason}`);
@@ -238,31 +227,29 @@ export function createReplyContextService(
     }
     const context = await withImages(fetched.context, fetched);
     if (hasNoPictureOrWords(context)) return;
-    await write(target, context);
+    await keep(target, context);
     await sweep();
   }
 
-  async function attachImages(target: string, images: Images): Promise<void> {
-    const held = readAll()[target];
-    if (held === undefined) return;
-    const context = await withImages(held, images);
-    if (
-      (context.picture !== held.picture || context.author?.photo !== held.author?.photo) &&
-      readAll()[target] !== undefined
-    ) {
-      await write(target, context);
-    }
+  /** Add the pictures a quick read for a new post's name left out. */
+  async function attachImages(
+    target: string,
+    context: ReplyContext,
+    images: Images,
+  ): Promise<void> {
+    const pictured = await withImages(context, images);
+    if (unsaved.get(target) === context) remember(target, pictured);
+    const map = citeMapOf(target, pictured);
+    const photos = {
+      ...(map['photo'] === undefined ? {} : { photo: map['photo'] }),
+      ...(isRecord(map['author']) && map['author']['photo'] !== undefined
+        ? { author: { photo: map['author']['photo'] } }
+        : {}),
+    };
+    await writeBack(target, (value) =>
+      isBareCitation(value) ? filledCitation(value, map) : filledCitation(value, photos),
+    );
   }
-
-  async function forget(target: string): Promise<void> {
-    if (!(target in readAll())) return;
-    const stillCited = store.listAll().some((document) => targetsOf(document).includes(target));
-    if (stillCited) return;
-    await write(target, undefined);
-    await sweep();
-  }
-
-  const describedForSave = new Set<string>();
 
   const work = createSerialQueue();
   function enqueue(task: () => Promise<void>): Promise<void> {
@@ -271,48 +258,41 @@ export function createReplyContextService(
     });
   }
 
-  const reading = new Map<string, Promise<void>>();
-  function queueRead(target: string): void {
-    if (reading.has(target)) return;
-    const read = enqueue(() => refresh(target)).finally(() => {
-      if (reading.get(target) === read) reading.delete(target);
+  // A read not started yet takes in every post that asks for it; one asked
+  // for once a read has started is queued again, and finds the page known.
+  const waiting = new Map<string, Promise<void>>();
+  function queueRead(target: string): Promise<void> {
+    const queued = waiting.get(target);
+    if (queued !== undefined) return queued;
+    const read = enqueue(() => {
+      waiting.delete(target);
+      return refresh(target);
     });
-    reading.set(target, read);
+    waiting.set(target, read);
+    return read;
   }
 
   return {
     handle(change) {
-      const before = targetsOf(change.previous);
+      for (const target of bareTargetsOf(change.next)) void queueRead(target);
       const after = targetsOf(change.next);
-      const stored = readAll();
-
-      // A scan rebuilds the index from files the contexts file sits beside, so
-      // it only fetches what that file has never held; an edit fetches a
-      // target that changed as well.
-      for (const target of after) {
-        const changed = !before.includes(target) && change.origin !== 'scan';
-        if (describedForSave.delete(target) && target in stored) continue;
-        if (!(target in stored) || changed) queueRead(target);
-      }
-      for (const target of before) {
-        if (!after.includes(target)) void enqueue(() => forget(target));
+      if (targetsOf(change.previous).some((target) => !after.includes(target))) {
+        void enqueue(sweep);
       }
     },
 
     catchUp() {
-      const stored = readAll();
-      const missing = new Set<string>();
-      for (const document of store.listAll()) {
-        for (const target of targetsOf(document)) {
-          if (!(target in stored)) missing.add(target);
-        }
-      }
-      for (const target of missing) queueRead(target);
+      const bare = new Set(store.listAll().flatMap(bareTargetsOf));
+      for (const target of bare) void queueRead(target);
       void enqueue(sweep);
     },
 
     async describe(target) {
-      const known = (await isHeld(target)) ?? readAll()[target];
+      if (held !== undefined) {
+        const found = held.at(target, await held.settings.values(SITE));
+        if (found !== undefined) return found;
+      }
+      const known = knownUnheld(target);
       if (known !== undefined) return known;
       const deadline = Date.now() + CITED_SLUG_TIMEOUT_MS;
       const fetched = await fetchReplyContext(target, {
@@ -330,41 +310,39 @@ export function createReplyContextService(
             : await copyCitedPicture(picture, { lookup, config, timeoutMs });
         if (copied === undefined) return undefined;
         const context = { ...fetched.context, picture: copied };
-        await write(target, context);
-        describedForSave.add(target);
+        remember(target, context);
         return context;
       }
-      await write(target, fetched.context);
-      describedForSave.add(target);
+      const { context } = fetched;
+      remember(target, context);
       if (picture !== undefined || fetched.authorPhoto !== undefined) {
-        void enqueue(() => attachImages(target, fetched));
+        void enqueue(() => attachImages(target, context, fetched));
       }
-      return fetched.context;
-    },
-
-    async readNow(target) {
-      if (!(target in readAll())) {
-        queueRead(target);
-        await reading.get(target);
-      }
-      const context = readAll()[target];
-      if (context !== undefined) describedForSave.add(target);
       return context;
     },
 
-    read(target, site) {
-      return held?.at(target, site) ?? readAll()[target];
+    async readNow(target) {
+      const known = knownUnheld(target);
+      if (known !== undefined) return known;
+      await queueRead(target);
+      return knownUnheld(target);
     },
 
-    stored(target) {
-      return readAll()[target];
+    held(target, site) {
+      return held?.at(target, site);
+    },
+
+    known(target, site) {
+      return held?.at(target, site) ?? knownUnheld(target);
+    },
+
+    citedMap(target) {
+      const known = knownUnheld(target);
+      return known === undefined ? undefined : citeMapOf(target, known);
     },
 
     async whenRead(document) {
-      const stored = readAll();
-      const unstored = targetsOf(document).filter((target) => !(target in stored));
-      for (const target of unstored) queueRead(target);
-      await Promise.all(unstored.flatMap((target) => reading.get(target) ?? []));
+      await Promise.all(bareTargetsOf(document).map(queueRead));
     },
 
     settled() {
@@ -392,106 +370,24 @@ function hasNoPictureOrWords(context: ReplyContext): boolean {
 
 function targetsOf(document: Document | undefined): string[] {
   if (document === undefined) return [];
+  return [...new Set(citingValues(document).map(([target]) => target))];
+}
+
+/** The pages a document cites by their bare URL, which a read fills. */
+function bareTargetsOf(document: Document | undefined): string[] {
+  if (document === undefined) return [];
+  const bare = citingValues(document).filter(([, value]) => isBareCitation(value));
+  return [...new Set(bare.map(([target]) => target))];
+}
+
+function citingValues(document: Document): [string, unknown][] {
   const answered = replyTarget(document);
-  const targets = [
-    ...(answered === undefined ? [] : [answered]),
-    ...citationsOf(document.extra).map((citation) => citation.url),
+  return [
+    ...(answered === undefined ? [] : [[answered, document.inReplyTo] as [string, unknown]]),
+    ...CITATION_PROPERTIES.flatMap((property): [string, unknown][] => {
+      const value = document.extra[property];
+      const url = citeOf(value)?.url;
+      return url === undefined ? [] : [[url, value]];
+    }),
   ];
-  return [...new Set(targets)];
-}
-
-/**
- * The file's entries, each checked, since a person may have edited it by hand.
- * An entry that is not a context is dropped rather than failing a render.
- */
-function parseContexts(text: string): Record<string, ReplyContext> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return {};
-  }
-  if (!isRecord(parsed)) return {};
-
-  const contexts: Record<string, ReplyContext> = {};
-  for (const [target, value] of Object.entries(parsed)) {
-    if (!isRecord(value)) continue;
-    const author = isRecord(value['author']) ? value['author'] : undefined;
-    const authorName = stringOf(author?.['name']);
-    const authorUrl = webUrlOf(author?.['url']);
-    const handle = stringOf(author?.['handle']);
-    const photo = parseCitedImage(author?.['photo']);
-    const picture = parseCitedPicture(value['picture']);
-    const feed = isRecord(value['feed']) ? value['feed'] : undefined;
-    const feedUrl = webUrlOf(feed?.['url']);
-    contexts[target] = {
-      url: target,
-      ...optional('original', webUrlOf(value['original'])),
-      ...optional('name', stringOf(value['name'])),
-      ...optional('text', stringOf(value['text'])),
-      ...(authorName === undefined
-        ? {}
-        : {
-            author: {
-              name: authorName,
-              ...optional('url', authorUrl),
-              ...optional('handle', handle),
-              ...(photo === undefined ? {} : { photo }),
-            },
-          }),
-      ...optional('published', stringOf(value['published'])),
-      ...optional('site', stringOf(value['site'])),
-      ...optional('start', stringOf(value['start'])),
-      ...optional('location', stringOf(value['location'])),
-      ...(picture === undefined ? {} : { picture }),
-      ...(feedUrl === undefined
-        ? {}
-        : { feed: { url: feedUrl, ...optional('title', stringOf(feed?.['title'])) } }),
-    };
-  }
-  return contexts;
-}
-
-function storedTimes(text: string): Record<string, string> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return {};
-  }
-  if (!isRecord(parsed)) return {};
-  const times: Record<string, string> = {};
-  for (const [target, value] of Object.entries(parsed)) {
-    const storedAt = isRecord(value) ? stringOf(value[STORED_AT]) : undefined;
-    if (storedAt !== undefined && !Number.isNaN(Date.parse(storedAt))) times[target] = storedAt;
-  }
-  return times;
-}
-
-function serialize(contexts: Record<string, ReplyContext>, times: Record<string, string>): string {
-  const entries = Object.fromEntries(
-    Object.entries(contexts).map(([target, context]) => [
-      target,
-      times[target] === undefined ? context : { ...context, [STORED_AT]: times[target] },
-    ]),
-  );
-  return `${JSON.stringify(entries, null, 2)}\n`;
-}
-
-function stringOf(value: unknown): string | undefined {
-  return typeof value === 'string' && value !== '' ? value : undefined;
-}
-
-function webUrlOf(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function optional<K extends string>(key: K, value: string | undefined): Partial<Record<K, string>> {
-  return value === undefined ? {} : ({ [key]: value } as Record<K, string>);
 }

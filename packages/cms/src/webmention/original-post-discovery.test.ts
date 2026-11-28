@@ -9,6 +9,8 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { remoteHostsDoNotExist } from '../__testing__/offline.ts';
 import { csrfField, FIRST_ADMIN } from '../admin/__testing__/harness.ts';
 import { updateComment } from '../comments/records.ts';
+import { citeOf } from '../content/citation.ts';
+import { parseDocument } from '../content/parser.ts';
 import { seedActorKeys } from '../federation/__testing__/keys.ts';
 import { signedInAs } from '../federation/__testing__/session.ts';
 import { createCms } from '../index.ts';
@@ -264,11 +266,12 @@ describe('replying to a silo copy that links to its original (TASK-197)', () => 
       new RegExp(`<a class="u-in-reply-to" href="${SILO}">`),
       'the copy is still what the post replies to, so the silo can thread it',
     );
-    assert.match(
-      await postFile(cms),
-      new RegExp(`in-reply-to: '?${SILO}'?`),
-      'the file is as written',
+    const cite = citeOf(
+      parseDocument(await postFile(cms), { path: 'posts/re-beans.md' }).inReplyTo,
     );
+    assert.equal(cite?.url, SILO, 'the file still replies to the copy');
+    assert.equal(cite?.original, ORIGINAL, 'and its map names the original');
+    assert.equal(cite?.name, 'Growing beans');
   });
 
   it('tells the original nothing when it does not claim the copy', async () => {

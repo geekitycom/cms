@@ -11,6 +11,7 @@ import {
   signedIn,
 } from './admin/__testing__/harness.ts';
 import type { Browser } from './admin/__testing__/harness.ts';
+import { fillCitation } from './content/save.ts';
 import { addFollower } from './federation/records.ts';
 import type { Cms } from './index.ts';
 import { DEFAULT_SITE_SETTINGS } from './site/settings.ts';
@@ -49,6 +50,7 @@ before(() => {
       sent.push({ url: request.url, body: await request.text() });
       return new Response('', { status: 202 });
     }
+    if (url.href === BOOKMARKED_PAGE) return new Response('', { status: 404 });
     if (url.href === LINKED_PAGE) {
       return new Response(`<link rel="webmention" href="${WEBMENTION_ENDPOINT}"><p>A page.</p>`, {
         headers: { 'content-type': 'text/html; charset=utf-8' },
@@ -389,17 +391,24 @@ describe('a reply context arriving for migrated posts (TASK-296 AC #2, #6)', () 
   it('revises the announced post that cites it and leaves the quiet one alone', async () => {
     const bookmarking = (source: string) =>
       source.replace('migrated: true', `migrated: true\nbookmark-of: ${BOOKMARKED_PAGE}`);
-    const { cms } = await site({
+    const { cms, contentDir } = await site({
       files: {
         [ANNOUNCED_FILE]: bookmarking(migratedFederatedPost('')),
         [QUIET_FILE]: bookmarking(migratedUnfederatedPost('')),
-        '_data/replyContexts.json': JSON.stringify({
-          [BOOKMARKED_PAGE]: { url: BOOKMARKED_PAGE, name: 'An unread essay' },
-        }),
       },
     });
 
-    cms.delivery.citedPageStored(BOOKMARKED_PAGE, undefined);
+    for (const file of [ANNOUNCED_FILE, QUIET_FILE]) {
+      const filled = await fillCitation({
+        contentDir,
+        store: cms.store,
+        path: file,
+        url: BOOKMARKED_PAGE,
+        fill: () => ({ url: BOOKMARKED_PAGE, name: 'An unread essay' }),
+      });
+      assert.ok(filled !== undefined, `${file} was not filled`);
+      cms.delivery.citedPageFilled(filled.previous, filled.next);
+    }
     await settle(cms);
 
     assert.deepEqual(activities(), [`Update ${ANNOUNCED_ID}`]);

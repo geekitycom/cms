@@ -101,6 +101,7 @@ import {
   followMovedWebmentions,
 } from '../webmention/index.ts';
 import type { ReplyContextService, WebmentionService } from '../webmention/index.ts';
+import { foundOriginals } from '../webmention/cited-context.ts';
 import { heldReplyContext } from '../webmention/reply-context.ts';
 import { heldFeed } from '../web/conversation-feed.ts';
 import type { Booted } from './boot.ts';
@@ -224,27 +225,25 @@ export function createServices({
       at: (target, site) => {
         const found = conversation.heldAt(target, site);
         if (found === undefined) return undefined;
-        const storedOnlyNoHeldRecursion = (url: string) => replyContexts.stored(url);
         const feeds = {
           title: site.title,
           baseUrl: resolved.baseUrl,
-          cited: storedOnlyNoHeldRecursion,
+          cited: () => undefined,
         };
         return heldReplyContext(target, found, heldFeed(found, feeds));
       },
     },
-    onStored: (target, previous) => {
-      delivery.citedPageStored(target, previous);
-      const original = replyContexts.stored(target)?.original;
-      if (original !== undefined && original !== previous?.original) {
-        webmentions.originalFound(target, original);
+    onFilled: (previous, next) => {
+      delivery.citedPageFilled(previous, next);
+      for (const [copy, original] of foundOriginals(previous, next)) {
+        webmentions.originalFound(copy, original);
       }
     },
   });
   const citedWith =
     (site: ConversationSite): CitedPageReader =>
     (url) =>
-      replyContexts.read(url, site);
+      replyContexts.held(url, site);
   const cited = async (): Promise<CitedPageReader> => citedWith(await settings.values(SITE));
 
   plugins.provideCore({
@@ -289,9 +288,9 @@ export function createServices({
       jobStatus: (id) => jobs.status(id),
       now: resolved.now,
     }),
-    // The stored context of a reply's target: a file read, never a fetch, so
-    // a page is drawn without waiting on anybody's server.
-    replyContext: (target, site) => replyContexts.read(target, site),
+    // A reply this site holds, for a citation whose post says nothing of it:
+    // an index read, never a fetch.
+    replyContext: (target, site) => replyContexts.held(target, site),
     // What has been said about a post, from the very reader the comments
     // feeds are published from, so the page and the feed cannot disagree.
     conversation: conversation.thread,
@@ -420,7 +419,6 @@ export function createServices({
     redirects,
     homePage: () => frontPages(store, renderer.frontPageSlugs()).home,
     notifications,
-    originalOf: (url) => replyContexts.stored(url)?.original,
     conversation,
   });
 

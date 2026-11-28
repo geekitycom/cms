@@ -150,6 +150,7 @@ async function scratch() {
     timezone: 'UTC',
     citedContext: () => Promise.resolve(undefined),
     storedContext: () => undefined,
+    citedMap: () => undefined,
     learnHandles: () => Promise.resolve(),
   };
   return { site, store, contentDir };

@@ -168,7 +168,7 @@ export const postFederation = defineTool({
       summary: `${document.slug} is ${peer.state} to peers as ${objectId}; ${String(activities.length)} ${activities.length === 1 ? 'activity' : 'activities'} sent, ${String(failed)} failed ${failed === 1 ? 'delivery' : 'deliveries'}.`,
       structured: {
         slug: document.slug,
-        title: postLabel(document, (url) => site.replyContexts.read(url, site.siteAtRequestStart)),
+        title: postLabel(document, (url) => site.replyContexts.held(url, site.siteAtRequestStart)),
         permalink: absoluteUrl(document.permalink, baseUrl),
         objectId,
         objectIds,

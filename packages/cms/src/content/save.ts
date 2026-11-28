@@ -5,6 +5,7 @@ import { dump } from 'js-yaml';
 
 import { withFileLock, writeFileAtomically } from '../files/atomic.ts';
 import { exists, isNotFound } from '../util/files.ts';
+import { CITATION_PROPERTIES, citationText } from './citation.ts';
 import { KNOWN_FRONT_MATTER_KEYS } from './document.ts';
 import type { Document, DocumentContent, DocumentType } from './document.ts';
 import { handleDirectory } from './handles.ts';
@@ -269,6 +270,81 @@ export async function setUpdatedStamp(
 
   options.store.upsert(next);
   return { previous, next };
+}
+
+/** What {@link fillCitation} writes, and where. */
+export interface FillCitationOptions {
+  contentDir: string;
+  store: IndexWriter;
+  /** The file's path relative to {@link FillCitationOptions.contentDir}. */
+  path: string;
+  /** The cited URL whose map is filled. */
+  url: string;
+  /** The map to write in place of a citing key's value, or `undefined` to leave it. */
+  fill: (value: unknown) => Readonly<Record<string, unknown>> | undefined;
+}
+
+/**
+ * Write what is known of a cited page into each key of a post that cites it,
+ * by rewriting that key's lines alone, like {@link setUpdatedStamp}, then
+ * update the index from the bytes written. `updated` is left as it was: the
+ * author did not change the post.
+ *
+ * The file is read here, so the caller runs this inside
+ * {@link withDocumentWrites} and an edit saved meanwhile is filled rather
+ * than lost. A key whose URL changed is left alone. Answers the document as
+ * the file read before and after, or `undefined` when nothing was written.
+ */
+export async function fillCitation(
+  options: FillCitationOptions,
+): Promise<{ previous: Document; next: Document } | undefined> {
+  const relative = options.path.replace(/\\/g, '/');
+  const file = path.join(options.contentDir, ...relative.split('/'));
+  const written = await readFile(file, 'utf8').catch((error: unknown) => {
+    if (isNotFound(error)) return undefined;
+    throw error;
+  });
+  if (written === undefined) return undefined;
+
+  const handles = handleDirectory(options.contentDir);
+  const previous = parseDocument(written, { path: relative, handles });
+  let source = written;
+  for (const key of ['in-reply-to', ...CITATION_PROPERTIES]) {
+    const value = key === 'in-reply-to' ? previous.inReplyTo : previous.extra[key];
+    if (citationText(value).trim() !== options.url) continue;
+    const filled = options.fill(value);
+    if (filled !== undefined) source = withKeyValue(source, key, filled, relative);
+  }
+  if (source === written) return undefined;
+
+  const next = parseDocument(source, { path: relative, handles });
+  if (next.updated !== previous.updated) {
+    throw new TypeError(`${relative} changed its updated date while a citation was filled.`);
+  }
+
+  await writeFileAtomically(file, source);
+
+  options.store.upsert(next);
+  return { previous, next };
+}
+
+/** The file's text with one top-level key's lines replaced by `value`. */
+function withKeyValue(source: string, key: string, value: unknown, path: string): string {
+  const eol = source.includes('\r\n') ? '\r\n' : '\n';
+  const lines = source.split(eol);
+  const end = lines.findIndex((line, index) => index > 0 && /^---\s*$/.test(line));
+  if (lines[0] !== '---' || end === -1) {
+    throw new TypeError(`${path} has no YAML front matter to fill.`);
+  }
+  const at = lines.findIndex((line, index) => index < end && line.startsWith(`${key}:`));
+  if (at === -1) throw new TypeError(`${path} has no ${key} to fill.`);
+  let next = at + 1;
+  while (next < end && /^[ \t-]/.test(lines[next] ?? '')) next += 1;
+  const block = dump({ [key]: value }, { lineWidth: -1, noRefs: true })
+    .trimEnd()
+    .split('\n');
+  lines.splice(at, next - at, ...block);
+  return lines.join(eol);
 }
 
 /**

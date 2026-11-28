@@ -14,7 +14,7 @@ export const SCHEDULED_WIDGET: CoreWidget = {
     const posts = vars.store.listScheduledPosts(SCHEDULED_POSTS);
     if (posts.length === 0) return [];
     const timezone = vars.siteAtRequestStart.timezone;
-    const cited = (url: string) => vars.replyContexts.read(url, vars.siteAtRequestStart);
+    const cited = (url: string) => vars.replyContexts.held(url, vars.siteAtRequestStart);
     return [
       {
         table: {

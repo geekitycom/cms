@@ -20,7 +20,8 @@ import { resolveLicense } from '../content/license.ts';
 import type { ContentLicense } from '../content/license.ts';
 import { canonicalLocale, documentLanguage } from '../content/locale.ts';
 import { lastModifiedOf } from './negotiate.ts';
-import { citedPictureAlt } from '../webmention/cited-picture.ts';
+import { citedContextIn } from '../webmention/cited-context.ts';
+import { citedPictureAlt, sizeAttributes } from '../webmention/cited-picture.ts';
 import type { AnsweredFeed, ReplyContext } from '../webmention/reply-context.ts';
 import { feedExcerpt } from '../content/excerpt.ts';
 import { feedMarkdown } from './feed-markdown.ts';
@@ -265,7 +266,7 @@ export function feedItem(document: Document, context: FeedItemContext): FeedItem
   const inReplyTo = replyTarget(document);
   if (inReplyTo !== undefined) {
     item.inReplyTo = inReplyTo;
-    const feed = context.replyContext?.(inReplyTo)?.feed;
+    const feed = citedContextIn(document, inReplyTo, context.replyContext)?.feed;
     if (feed !== undefined) item.inReplyToFeed = feed;
   }
 
@@ -312,7 +313,7 @@ function citationLines(
   ];
   return cited
     .map(({ property, url }) => {
-      const context = replyContext?.(url);
+      const context = citedContextIn(document, url, replyContext);
       const shown = (property === 'in-reply-to' ? context?.original : undefined) ?? url;
       const href = escapeXml(shown);
       const name = citedPageName(shown, context);
@@ -332,7 +333,7 @@ function citationLines(
       return (
         line +
         `<p><a href="${href}"><img src="${escapeXml(absoluteUrl(picture.src, baseUrl))}"` +
-        ` alt="${escapeXml(alt)}" width="${String(picture.width)}" height="${String(picture.height)}"></a></p>\n`
+        ` alt="${escapeXml(alt)}"${sizeAttributes(picture)}></a></p>\n`
       );
     })
     .join('');

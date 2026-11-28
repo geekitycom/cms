@@ -40,7 +40,7 @@ export const INTERACTIONS_WIDGET: CoreWidget = {
   load(vars) {
     const { admin, store } = vars;
     const timezone = vars.siteAtRequestStart.timezone;
-    const cited = (url: string) => vars.replyContexts.read(url, vars.siteAtRequestStart);
+    const cited = (url: string) => vars.replyContexts.held(url, vars.siteAtRequestStart);
     const followers = admin.listFollowers();
     const names = new Map(
       followers.map((follower) => [follower.actorId, follower.name ?? follower.handle]),

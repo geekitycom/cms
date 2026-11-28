@@ -86,14 +86,25 @@ export type CitationProperty = (typeof CITATION_PROPERTIES)[number];
 export interface CiteAuthor {
   readonly name?: string;
   readonly url?: string;
-  /** The address of their avatar. */
-  readonly photo?: string;
+  /** Their fediverse handle, `user@host`. */
+  readonly handle?: string;
+  /** Their avatar. A bare address in the file reads as `{ url }`. */
+  readonly photo?: CitePhoto;
 }
 
-/** A picture of a cited page, the shape of a post photo. */
+/**
+ * A picture of a cited page, the shape of a post photo: a web address or a
+ * path on this site. A fetch adds what it measured of a copy it keeps.
+ */
 export interface CitePhoto {
   readonly url: string;
   readonly alt?: string;
+  readonly width?: number;
+  readonly height?: number;
+  /** `photo` when the cited page is the picture, else a `thumbnail` of it. */
+  readonly kind?: 'photo' | 'thumbnail';
+  /** Set when it is a video's thumbnail. */
+  readonly video?: true;
 }
 
 /** The RSS feed a cited page is published in. */
@@ -109,6 +120,8 @@ export interface CiteFeed {
 export interface Cite {
   /** An absolute `http` or `https` URL. */
   readonly url: string;
+  /** The page `url` is a copy of, when the copy names it and it names the copy back. */
+  readonly original?: string;
   readonly name?: string;
   readonly author?: CiteAuthor;
   /** The site it is on. */
@@ -151,6 +164,42 @@ export function citationOf(
 }
 
 /**
+ * What a document's own front matter says about a page it cites, when it says
+ * more than the page's URL: `undefined` for a bare URL, so a citation nobody
+ * has described reads as one with nothing known.
+ */
+export function citeIn(
+  document: Pick<Document, 'inReplyTo' | 'extra'>,
+  url: string,
+): Cite | undefined {
+  const values = [document.inReplyTo, ...CITATION_PROPERTIES.map((key) => document.extra[key])];
+  const found = values.map(citeOf).find((cite) => cite?.url === url);
+  return found === undefined || Object.keys(found).length === 1 ? undefined : found;
+}
+
+/** {@link citeIn} as a post's label reads it. */
+export function citedPageIn(
+  document: Pick<Document, 'inReplyTo' | 'extra'>,
+  url: string,
+): CitedPage | undefined {
+  const cite = citeIn(document, url);
+  if (cite === undefined) return undefined;
+  const name = cite.author?.name;
+  return {
+    ...optional('name', cite.name),
+    ...(name === undefined ? {} : { author: { name } }),
+    ...(cite.photo === undefined ? {} : { picture: { kind: cite.photo.kind ?? 'thumbnail' } }),
+  };
+}
+
+/** Whether a citing key holds nothing but the URL it cites. */
+export function isBareCitation(value: unknown): boolean {
+  const first: unknown = Array.isArray(value) && value.length === 1 ? value[0] : value;
+  if (typeof first === 'string') return true;
+  return isRecord(first) && Object.keys(first).length === 1 && typeof first['url'] === 'string';
+}
+
+/**
  * The URL a citing key names as the file spells it, valid or not: the text,
  * a map's `url`, or either as the one entry of a list, which mf2 allows.
  * Anything else is its JSON, which is no URL, so the editor shows it and
@@ -172,6 +221,7 @@ export function citeOf(value: unknown): Cite | undefined {
   if (!isRecord(first)) return { url };
   return {
     url,
+    ...optional('original', webUrl(first['original'])),
     ...optional('name', text(first['name'])),
     ...optional('author', authorOf(first['author'])),
     ...optional('site', text(first['site'])),
@@ -220,15 +270,36 @@ function authorOf(value: unknown): CiteAuthor | undefined {
   const author = {
     ...optional('name', text(value['name'])),
     ...optional('url', webUrl(value['url'])),
-    ...optional('photo', webUrl(value['photo'])),
+    ...optional('handle', text(value['handle'])),
+    ...optional('photo', photoOf(value['photo'])),
   };
   return Object.keys(author).length === 0 ? undefined : author;
 }
 
 function photoOf(value: unknown): CitePhoto | undefined {
-  const url = webUrl(isRecord(value) ? value['url'] : value);
+  const url = imageUrl(isRecord(value) ? value['url'] : value);
   if (url === undefined) return undefined;
-  return { url, ...optional('alt', isRecord(value) ? text(value['alt']) : undefined) };
+  if (!isRecord(value)) return { url };
+  const kind = value['kind'];
+  return {
+    url,
+    ...optional('alt', text(value['alt'])),
+    ...optional('width', dimension(value['width'])),
+    ...optional('height', dimension(value['height'])),
+    ...(kind === 'photo' || kind === 'thumbnail' ? { kind } : {}),
+    ...(value['video'] === true ? { video: true as const } : {}),
+  };
+}
+
+/** A web address, or a path on this site such as a copied picture's. */
+function imageUrl(value: unknown): string | undefined {
+  const url = text(value);
+  if (url === undefined) return undefined;
+  return isWebUrl(url) || (url.startsWith('/') && !url.startsWith('//')) ? url : undefined;
+}
+
+function dimension(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
 function feedOf(value: unknown): CiteFeed | undefined {

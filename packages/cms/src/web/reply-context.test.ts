@@ -5,12 +5,15 @@
  * Asserted over HTTP against both themes, because the markup is the behaviour.
  */
 import assert from 'node:assert/strict';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 
 import { remoteHostsDoNotExist } from '../__testing__/offline.ts';
 import { csrfField, sandbox, signedIn } from '../admin/__testing__/harness.ts';
+import { citeOf } from '../content/citation.ts';
+import type { Cite } from '../content/citation.ts';
+import { parseDocument } from '../content/parser.ts';
 import type { Cms } from '../index.ts';
 import type { HostLookup } from '../util/public-address.ts';
 import { saveUrlOf } from '../admin/__testing__/editor-form.ts';
@@ -27,6 +30,7 @@ const HOSTILE = 'https://hostile.example/post';
 const MOVED = 'https://other.example/2026/09/beans/';
 const SLOW = 'https://slow.example/post';
 const BYLINE = 'https://sound.example/forss/flickermood';
+const LATE = 'https://late.example/post';
 
 const PAGES: Record<string, string> = {
   [ENTRY]: `<article class="h-entry">
@@ -145,9 +149,11 @@ function cite(html: string): string | undefined {
   return /<div class="[^"]*\bu-in-reply-to h-cite\b[^"]*">[\s\S]*?<\/div>/.exec(html)?.[0];
 }
 
-async function stored(contentDir: string): Promise<Record<string, unknown>> {
-  const text = await readFile(path.join(contentDir, '_data', 'replyContexts.json'), 'utf8');
-  return JSON.parse(text) as Record<string, unknown>;
+/** What the reply called `name` says about the page it answers. */
+async function mapOf(contentDir: string, name: string): Promise<Cite | undefined> {
+  const relative = `posts/2026-09-10-${name}.md`;
+  const text = await readFile(path.join(contentDir, ...relative.split('/')), 'utf8');
+  return citeOf(parseDocument(text, { path: relative }).inReplyTo);
 }
 
 describe('a reply’s preview of the post it answers, in the default theme', () => {
@@ -227,7 +233,7 @@ describe('a reply’s preview of the post it answers, in the default theme', () 
     assert.ok(citation !== undefined);
     assert.match(citation, /<a class="u-url" href="http:\/\/127\.0\.0\.1:8080\/secret">/);
     assert.equal(everFetched.has(PRIVATE), false, 'the private address was never fetched');
-    assert.equal(PRIVATE in (await stored(contentDir)), false);
+    assert.deepEqual(await mapOf(contentDir, 'private'), { url: PRIVATE });
   });
 
   it('prints the target’s words as text, so its markup cannot reach the page', async () => {
@@ -241,8 +247,12 @@ describe('a reply’s preview of the post it answers, in the default theme', () 
     assert.match(citation, /&quot;&gt;&lt;img src=x onerror=alert\(3\)&gt;/);
   });
 
-  it('keeps what it read in a file beside site.json, keyed by the target', async () => {
-    assert.deepEqual(Object.keys(await stored(contentDir)).sort(), [HOSTILE, PLAIN, ENTRY].sort());
+  it('keeps what it read in each reply’s own map, and nothing for a page it could not read', async () => {
+    assert.equal((await mapOf(contentDir, 'entry'))?.name, 'Growing tomatoes');
+    assert.equal((await mapOf(contentDir, 'plain'))?.name, 'Just a page');
+    assert.equal((await mapOf(contentDir, 'hostile'))?.name, '<script>alert(1)</script>');
+    assert.deepEqual(await mapOf(contentDir, 'down'), { url: DOWN });
+    assert.deepEqual(await mapOf(contentDir, 'private'), { url: PRIVATE });
   });
 
   it('serves every reply without a lookup or a fetch', async () => {
@@ -270,7 +280,9 @@ describe('a reply whose target changes', () => {
     assert.ok(citation !== undefined);
     assert.match(citation, new RegExp(`href="${MOVED}">Growing beans</a>`));
     assert.doesNotMatch(citation, /tomatoes/i);
-    assert.deepEqual(Object.keys(await stored(contentDir)), [MOVED]);
+    const moved = await mapOf(contentDir, 'entry');
+    assert.equal(moved?.url, MOVED);
+    assert.equal(moved?.name, 'Growing beans');
 
     await writeFile(file, post('entry', undefined), 'utf8');
     await cms.sync();
@@ -279,7 +291,7 @@ describe('a reply whose target changes', () => {
     const page = await get(cms, '/2026/09/entry/');
     assert.equal(cite(page), undefined, 'no preview once in-reply-to is cleared');
     assert.doesNotMatch(page, /Growing beans/);
-    assert.deepEqual(await stored(contentDir), {});
+    assert.equal(await mapOf(contentDir, 'entry'), undefined);
   });
 
   it('keeps a target another reply still answers', async () => {
@@ -292,7 +304,8 @@ describe('a reply whose target changes', () => {
     await cms.sync();
     await cms.replyContexts.settled();
 
-    assert.deepEqual(Object.keys(await stored(contentDir)), [ENTRY]);
+    assert.equal(await mapOf(contentDir, 'one'), undefined);
+    assert.equal((await mapOf(contentDir, 'two'))?.name, 'Growing tomatoes');
     assert.match(cite(await get(cms, '/2026/09/two/')) ?? '', /Growing tomatoes/);
   });
 
@@ -309,10 +322,11 @@ describe('a reply whose target changes', () => {
   });
 });
 
-describe('a site that starts with replies the file knows nothing about', () => {
+describe('a site that starts with replies their maps know nothing about', () => {
   it('fetches them when it catches up, and not on a scan that finds nothing changed', async () => {
-    const { cms, contentDir } = await site({ 'posts/2026-09-10-entry.md': post('entry', ENTRY) });
-    await rm(path.join(contentDir, '_data', 'replyContexts.json'));
+    const { cms, contentDir } = await site({ 'posts/2026-09-10-late.md': post('late', LATE) });
+    assert.deepEqual(await mapOf(contentDir, 'late'), { url: LATE }, 'the first read failed');
+    PAGES[LATE] = `<title>Late page</title>`;
     fetched.length = 0;
 
     await cms.sync();
@@ -322,8 +336,8 @@ describe('a site that starts with replies the file knows nothing about', () => {
     cms.replyContexts.catchUp();
     await cms.replyContexts.settled();
 
-    assert.deepEqual(fetched, [ENTRY]);
-    assert.deepEqual(Object.keys(await stored(contentDir)), [ENTRY]);
+    assert.deepEqual(fetched, [LATE]);
+    assert.equal((await mapOf(contentDir, 'late'))?.name, 'Late page');
   });
 });
 

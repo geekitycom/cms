@@ -1,4 +1,5 @@
 import { citationsOf } from '../content/citation.ts';
+import { citedContextIn } from '../webmention/cited-context.ts';
 import { photoAlt, photosOf } from '../content/photo.ts';
 import { replyTarget } from '../content/post-type.ts';
 import { absoluteUrl } from '../util/url.ts';
@@ -253,7 +254,9 @@ function feedFingerprint(source: FeedSource): string {
         ),
         ...[replyTarget(document), ...citationsOf(document.extra).map(({ url }) => url)]
           .filter((target) => target !== undefined)
-          .map((target) => JSON.stringify(source.replyContext?.(target) ?? null)),
+          .map((target) =>
+            JSON.stringify(citedContextIn(document, target, source.replyContext) ?? null),
+          ),
       ].join(' '),
     ),
   ].join('\n');

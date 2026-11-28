@@ -137,7 +137,7 @@ export function mountFederationScreen(
     const failuresSince = new Date(c.var.config.now().getTime() - FAILURE_WINDOW_MS).toISOString();
     const admin = c.var.admin;
     const baseUrl = c.var.config.baseUrl;
-    const cited: CitedPageReader = (url) => c.var.replyContexts.read(url, c.var.siteAtRequestStart);
+    const cited: CitedPageReader = (url) => c.var.replyContexts.held(url, c.var.siteAtRequestStart);
     const objectIds = readObjectIds(c.var.config.contentDir);
     const post = localPosts(c.var.store, baseUrl, objectIds, cited, (url) =>
       c.var.conversation.documentOf(url),

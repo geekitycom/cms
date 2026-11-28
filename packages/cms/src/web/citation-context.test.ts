@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 
 import { mf2 } from 'microformats-parser';
 
 import { sandbox } from '../admin/__testing__/harness.ts';
+import { CITATION_PROPERTIES, citeOf } from '../content/citation.ts';
+import type { Cite } from '../content/citation.ts';
+import { parseDocument } from '../content/parser.ts';
 import type { Cms } from '../index.ts';
 import type { HostLookup } from '../util/public-address.ts';
 
@@ -168,9 +171,22 @@ function entry(html: string, name: string): string {
   return found;
 }
 
-async function stored(contentDir: string): Promise<Record<string, unknown>> {
-  const text = await readFile(path.join(contentDir, '_data', 'replyContexts.json'), 'utf8');
-  return JSON.parse(text) as Record<string, unknown>;
+/** Each page the posts describe in their maps, keyed by its URL; a bare citation describes nothing. */
+async function stored(contentDir: string): Promise<Record<string, Cite>> {
+  const described: Record<string, Cite> = {};
+  for (const file of (await readdir(path.join(contentDir, 'posts'))).sort()) {
+    const relative = `posts/${file}`;
+    const source = await readFile(path.join(contentDir, ...relative.split('/')), 'utf8');
+    const document = parseDocument(source, { path: relative });
+    for (const value of [
+      document.inReplyTo,
+      ...CITATION_PROPERTIES.map((key) => document.extra[key]),
+    ]) {
+      const cite = citeOf(value);
+      if (cite !== undefined && Object.keys(cite).length > 1) described[cite.url] = cite;
+    }
+  }
+  return described;
 }
 
 const POSTS = {
@@ -280,17 +296,15 @@ describe('a like, a repost or a bookmark names what it cites', () => {
     assert.doesNotMatch(JSON.stringify(await stored(contentDir)), /iframe|embed\/1/);
   });
 
-  it('keeps what it read in the reply contexts file, keyed by the target', async () => {
+  it('keeps what it read in each citing post’s map of the target', async () => {
     const contexts = await stored(contentDir);
 
     assert.deepEqual(Object.keys(contexts).sort(), [ENTRY, HOSTILE, OG, TITLED, VIDEO].sort());
-    const { storedAt, ...video } = (contexts[VIDEO] ?? {}) as Record<string, unknown>;
-    assert.deepEqual(video, {
+    assert.deepEqual(contexts[VIDEO], {
       url: VIDEO,
       name: 'How to grow beans',
       author: { name: 'Sam Video', url: 'https://video.example/@sam' },
     });
-    assert.ok(!Number.isNaN(Date.parse(String(storedAt))), 'stamped with when it was read');
   });
 
   it('serves every citation without a fetch', async () => {
@@ -339,10 +353,16 @@ describe('a citation whose target changes', () => {
   });
 
   it('fetches a cited target the file lacks when the site catches up', async () => {
-    const { cms, contentDir } = await site({
-      'posts/2026-09-10-saved.md': post('saved', 'bookmark-of', TITLED),
-    });
-    await rm(path.join(contentDir, '_data', 'replyContexts.json'));
+    const page = PAGES[TITLED];
+    delete PAGES[TITLED];
+    let cms: Cms;
+    try {
+      ({ cms } = await site({
+        'posts/2026-09-10-saved.md': post('saved', 'bookmark-of', TITLED),
+      }));
+    } finally {
+      if (page !== undefined) PAGES[TITLED] = page;
+    }
     fetched.length = 0;
 
     await cms.sync();

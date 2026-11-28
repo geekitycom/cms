@@ -150,7 +150,7 @@ function unlinkedMentions(c: Context<GeekityEnv>, page: Document): Found[] {
 }
 
 function label(c: Context<GeekityEnv>, document: Document): string {
-  return postLabel(document, (url) => c.var.replyContexts.read(url, c.var.siteAtRequestStart));
+  return postLabel(document, (url) => c.var.replyContexts.held(url, c.var.siteAtRequestStart));
 }
 
 const CONTEXT = 60;

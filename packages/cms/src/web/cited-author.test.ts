@@ -9,6 +9,9 @@ import { mf2 } from 'microformats-parser';
 import { jpegWithMetadata } from '../__testing__/metadata.ts';
 import { FIRST_ADMIN, sandbox } from '../admin/__testing__/harness.ts';
 import { writeUsers } from '../admin/__testing__/users.ts';
+import { citeOf } from '../content/citation.ts';
+import type { Cite } from '../content/citation.ts';
+import { parseDocument } from '../content/parser.ts';
 import type { Cms } from '../index.ts';
 import type { HostLookup } from '../util/public-address.ts';
 import { SITE } from '../site/namespace.ts';
@@ -223,16 +226,19 @@ describe('the author of what a reply answers', () => {
     }
   });
 
-  it('keeps the photos in the contexts file and the files under uploads/cited', async () => {
-    const stored = JSON.parse(
-      await readFile(path.join(contentDir, '_data', 'replyContexts.json'), 'utf8'),
-    ) as Record<string, { author?: { handle?: string; photo?: { src: string } } }>;
+  async function citedBy(name: string): Promise<Cite | undefined> {
+    const relative = `posts/2026-10-05-${name}.md`;
+    const source = await readFile(path.join(contentDir, ...relative.split('/')), 'utf8');
+    return citeOf(parseDocument(source, { path: relative }).inReplyTo);
+  }
+
+  it('keeps the photos in each reply’s map and the files under uploads/cited', async () => {
     const copied = await readdir(path.join(contentDir, 'uploads', 'cited'));
 
-    assert.equal(stored[MASTODON]?.author?.handle, 'Gargron@mastodon.social');
-    for (const target of [AARON, MASTODON]) {
-      const src = stored[target]?.author?.photo?.src ?? '';
-      assert.ok(copied.includes(path.basename(src)), `${target}: ${src}`);
+    assert.equal((await citedBy('to-mastodon'))?.author?.handle, 'Gargron@mastodon.social');
+    for (const name of ['to-aaron', 'to-mastodon']) {
+      const url = (await citedBy(name))?.author?.photo?.url ?? '';
+      assert.ok(copied.includes(path.basename(url)), `${name}: ${url}`);
     }
   });
 
@@ -248,7 +254,7 @@ describe('the author of what a reply answers', () => {
 
     assert.equal(described?.author?.name, 'Aaron Parecki');
     assert.match(
-      cms.replyContexts.read(target, await cms.settings.values(SITE))?.author?.photo?.src ?? '',
+      cms.replyContexts.known(target, await cms.settings.values(SITE))?.author?.photo?.src ?? '',
       /^\/uploads\/cited\//,
     );
   });

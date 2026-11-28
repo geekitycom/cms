@@ -7,12 +7,7 @@ import { after, afterEach, describe, it } from 'node:test';
 import sharp from 'sharp';
 
 import { gifWithMetadata, jpegWithMetadata, leakedSecrets } from '../__testing__/metadata.ts';
-import {
-  copyCitedPicture,
-  parseCitedPicture,
-  sweepCitedPictures,
-  CITED_PICTURE_PREFIX,
-} from './cited-picture.ts';
+import { copyCitedPicture, sweepCitedPictures } from './cited-picture.ts';
 import type { CitedPictureConfig } from './cited-picture.ts';
 import type { HostLookup } from '../util/public-address.ts';
 
@@ -248,37 +243,5 @@ describe('sweepCitedPictures', () => {
     await sweepCitedPictures(config, new Set());
 
     assert.deepEqual(await readdir(own), ['mine.gif']);
-  });
-});
-
-describe('parseCitedPicture', () => {
-  const PICTURE = {
-    src: `${CITED_PICTURE_PREFIX}0123456789abcdef.gif`,
-    width: 480,
-    height: 270,
-    kind: 'photo',
-  };
-
-  it('reads a picture the file holds', () => {
-    assert.deepEqual(parseCitedPicture(PICTURE), PICTURE);
-    assert.deepEqual(parseCitedPicture({ ...PICTURE, kind: 'thumbnail', video: true }), {
-      ...PICTURE,
-      kind: 'thumbnail',
-      video: true,
-    });
-  });
-
-  it('drops a picture that is not a copy the CMS made', () => {
-    for (const broken of [
-      { ...PICTURE, src: 'https://media.giphy.com/media/abc/giphy.gif' },
-      { ...PICTURE, src: '/uploads/2026/10/mine.gif' },
-      { ...PICTURE, src: `${CITED_PICTURE_PREFIX}../../secret.gif` },
-      { ...PICTURE, width: 0 },
-      { ...PICTURE, height: '270' },
-      { ...PICTURE, kind: 'rich' },
-      'a picture',
-    ]) {
-      assert.equal(parseCitedPicture(broken), undefined, JSON.stringify(broken));
-    }
   });
 });
