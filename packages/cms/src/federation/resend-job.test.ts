@@ -189,6 +189,7 @@ describe('the resend job', () => {
       status,
       error: null,
       attemptedAt: '2026-10-14T09:00:00.000Z',
+      copy: null,
     });
     const site = services(
       {},

@@ -272,6 +272,60 @@ export async function setUpdatedStamp(
   return { previous, next };
 }
 
+/** Which file {@link rewriteFrontMatter} rewrites, and what it changes. */
+export interface RewriteFrontMatterOptions {
+  contentDir: string;
+  store: IndexWriter;
+  /** The file's path relative to {@link RewriteFrontMatterOptions.contentDir}. */
+  path: string;
+  /**
+   * The keys to write, each with its new value, given the document as the
+   * file now reads; a key whose value is `undefined` is taken out.
+   */
+  keys: (document: Document) => Readonly<Record<string, unknown>>;
+}
+
+/**
+ * Write what the CMS learned about a post into its front matter, by
+ * rewriting the named keys' lines alone, like {@link setUpdatedStamp}, then
+ * update the index from the bytes written. `updated` is left as it was: the
+ * author did not change the post.
+ *
+ * The file is read here, so the caller runs this inside
+ * {@link withDocumentWrites} and an edit saved meanwhile is kept rather than
+ * lost. Answers the document as the file read before and after, or
+ * `undefined` when nothing was written.
+ */
+export async function rewriteFrontMatter(
+  options: RewriteFrontMatterOptions,
+): Promise<{ previous: Document; next: Document } | undefined> {
+  const relative = options.path.replace(/\\/g, '/');
+  const file = path.join(options.contentDir, ...relative.split('/'));
+  const written = await readFile(file, 'utf8').catch((error: unknown) => {
+    if (isNotFound(error)) return undefined;
+    throw error;
+  });
+  if (written === undefined) return undefined;
+
+  const handles = handleDirectory(options.contentDir);
+  const previous = parseDocument(written, { path: relative, handles });
+  let source = written;
+  for (const [key, value] of Object.entries(options.keys(previous))) {
+    source = withKeyValue(source, key, value, relative);
+  }
+  if (source === written) return undefined;
+
+  const next = parseDocument(source, { path: relative, handles });
+  if (next.updated !== previous.updated) {
+    throw new TypeError(`${relative} changed its updated date while its front matter was filled.`);
+  }
+
+  await writeFileAtomically(file, source);
+
+  options.store.upsert(next);
+  return { previous, next };
+}
+
 /** What {@link fillCitation} writes, and where. */
 export interface FillCitationOptions {
   contentDir: string;
@@ -286,49 +340,31 @@ export interface FillCitationOptions {
 
 /**
  * Write what is known of a cited page into each key of a post that cites it,
- * by rewriting that key's lines alone, like {@link setUpdatedStamp}, then
- * update the index from the bytes written. `updated` is left as it was: the
- * author did not change the post.
- *
- * The file is read here, so the caller runs this inside
- * {@link withDocumentWrites} and an edit saved meanwhile is filled rather
- * than lost. A key whose URL changed is left alone. Answers the document as
- * the file read before and after, or `undefined` when nothing was written.
+ * with {@link rewriteFrontMatter}. A key whose URL changed is left alone.
  */
-export async function fillCitation(
+export function fillCitation(
   options: FillCitationOptions,
 ): Promise<{ previous: Document; next: Document } | undefined> {
-  const relative = options.path.replace(/\\/g, '/');
-  const file = path.join(options.contentDir, ...relative.split('/'));
-  const written = await readFile(file, 'utf8').catch((error: unknown) => {
-    if (isNotFound(error)) return undefined;
-    throw error;
+  return rewriteFrontMatter({
+    ...options,
+    keys: (previous) => {
+      const keys: Record<string, unknown> = {};
+      for (const key of ['in-reply-to', ...CITATION_PROPERTIES]) {
+        const value = key === 'in-reply-to' ? previous.inReplyTo : previous.extra[key];
+        if (citationText(value).trim() !== options.url) continue;
+        const filled = options.fill(value);
+        if (filled !== undefined) keys[key] = filled;
+      }
+      return keys;
+    },
   });
-  if (written === undefined) return undefined;
-
-  const handles = handleDirectory(options.contentDir);
-  const previous = parseDocument(written, { path: relative, handles });
-  let source = written;
-  for (const key of ['in-reply-to', ...CITATION_PROPERTIES]) {
-    const value = key === 'in-reply-to' ? previous.inReplyTo : previous.extra[key];
-    if (citationText(value).trim() !== options.url) continue;
-    const filled = options.fill(value);
-    if (filled !== undefined) source = withKeyValue(source, key, filled, relative);
-  }
-  if (source === written) return undefined;
-
-  const next = parseDocument(source, { path: relative, handles });
-  if (next.updated !== previous.updated) {
-    throw new TypeError(`${relative} changed its updated date while a citation was filled.`);
-  }
-
-  await writeFileAtomically(file, source);
-
-  options.store.upsert(next);
-  return { previous, next };
 }
 
-/** The file's text with one top-level key's lines replaced by `value`. */
+/**
+ * The file's text with one top-level key's lines replaced by `value`, added at
+ * the end of the front matter when the key is not there, or taken out when
+ * `value` is `undefined`.
+ */
 function withKeyValue(source: string, key: string, value: unknown, path: string): string {
   const eol = source.includes('\r\n') ? '\r\n' : '\n';
   const lines = source.split(eol);
@@ -336,13 +372,19 @@ function withKeyValue(source: string, key: string, value: unknown, path: string)
   if (lines[0] !== '---' || end === -1) {
     throw new TypeError(`${path} has no YAML front matter to fill.`);
   }
+  const block =
+    value === undefined
+      ? []
+      : dump({ [key]: value }, { lineWidth: -1, noRefs: true })
+          .trimEnd()
+          .split('\n');
   const at = lines.findIndex((line, index) => index < end && line.startsWith(`${key}:`));
-  if (at === -1) throw new TypeError(`${path} has no ${key} to fill.`);
+  if (at === -1) {
+    lines.splice(end, 0, ...block);
+    return lines.join(eol);
+  }
   let next = at + 1;
   while (next < end && /^[ \t-]/.test(lines[next] ?? '')) next += 1;
-  const block = dump({ [key]: value }, { lineWidth: -1, noRefs: true })
-    .trimEnd()
-    .split('\n');
   lines.splice(at, next - at, ...block);
   return lines.join(eol);
 }

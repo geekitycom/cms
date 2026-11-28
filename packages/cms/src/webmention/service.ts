@@ -19,7 +19,9 @@ import { citationsOf } from '../content/citation.ts';
 import { isMigrated, isMigratedArrival } from '../content/migrated.ts';
 import { replyTarget } from '../content/post-type.ts';
 import { reviewOf } from '../content/review.ts';
-import type { CatalogReader, DocumentLookup, IndexClock } from '../content/store.ts';
+import type { CatalogReader, DocumentLookup, IndexClock, IndexWriter } from '../content/store.ts';
+import { rewriteFrontMatter, withDocumentWrites } from '../content/save.ts';
+import { nonEmptyStrings } from '../util/guards.ts';
 import type { DocumentChange } from '../content/sync.ts';
 import { isFederatedDocument } from '../content/served.ts';
 import { messageOf } from '../util/errors.ts';
@@ -38,12 +40,8 @@ import { requestPublic } from './fetch-public.ts';
 import { externalLinks, externalTarget } from './links.ts';
 import { checkWebmentionRequest, verifyWebmention } from './receive.ts';
 import type { WebmentionOutcome } from './receive.ts';
-import {
-  postSyndicatedAt,
-  selectedTargets,
-  syndicationCopies,
-  syndicationTargetsReader,
-} from './syndication.ts';
+import { postSyndicatedAt, selectedTargets, syndicationTargetsReader } from './syndication.ts';
+import { SYNDICATION_FRONT_MATTER_KEY } from '../content/syndicate-to.ts';
 import type { SyndicationTarget } from '../content/syndicate-to.ts';
 import { isWithheld } from '../comments/conversation.ts';
 import type { ConversationReader, ThreadReply, Upstream } from '../comments/conversation.ts';
@@ -122,7 +120,7 @@ export interface CreateWebmentionServiceOptions {
   /** Where the outcomes are recorded, and where the comment index lives. */
   admin: AdminStore;
   /** The content index, which a resend reads the post out of. */
-  store: DocumentLookup & CatalogReader & IndexClock;
+  store: DocumentLookup & CatalogReader & IndexClock & IndexWriter;
   /**
    * Config after defaults: the base URL, the content and data directories, the
    * clock, the checker an incoming webmention is put through, and how one
@@ -244,7 +242,6 @@ export function createWebmentionService(
   const sends = createSerialQueue();
 
   const targets = syndicationTargetsReader(config.contentDir);
-  const copies = syndicationCopies(config.contentDir);
 
   /**
    * Tell one page about one post, and answer with what happened and, when the
@@ -317,25 +314,62 @@ export function createWebmentionService(
   }
 
   /**
-   * Bring the post's recorded copies in line with what was just sent:
-   * a target the post selects keeps the copy it answered with,
-   * and one only an earlier version selected, or any of a post nobody can
-   * read, claims none. A target's URL is the one it had for the version that
-   * selected it, since it can follow the post's language.
+   * Bring the post's `syndication` list in line with what was just sent: a
+   * target the post selects has the copy it answered with listed in place of
+   * the one it made before, and the copy of a target only an earlier version
+   * selected, of a post nobody can read, or of a post's old permalink is
+   * taken out. Which target made a copy is what its sent webmention records,
+   * since a copy may live on another host than the target, as Bridgy
+   * Publish's do. A copy no target made, such as one listed by hand, is left
+   * alone. A target's URL is the one it had for the version that selected
+   * it, since it can follow the post's language.
+   *
+   * The list is written without touching `updated`, and the index is updated
+   * from the bytes written, so the change is no news and nothing is sent
+   * again for it.
    */
   async function keepCopies(
-    permalink: string,
+    document: Document,
     versions: readonly (Document | undefined)[],
     current: Document | undefined,
     outcomes: readonly Told[],
     language: string,
+    moved = false,
   ): Promise<void> {
     const targeted = new Set(versions.flatMap((version) => selectedUrls(version, language)));
     const selected = new Set(selectedUrls(current, language));
+    const made = new Map(
+      admin.listSentWebmentions(document.slug).map((sent) => [sent.target, sent.copy]),
+    );
+    const gone = new Set<string>();
+    const added: string[] = [];
+    const recorded = new Map<string, string | null>();
     for (const { sent, copy } of outcomes) {
       if (!targeted.has(sent.target)) continue;
-      if (!selected.has(sent.target)) await copies.write(permalink, sent.target, undefined);
-      else if (copy !== undefined) await copies.write(permalink, sent.target, copy);
+      const earlier = moved ? null : (made.get(sent.target) ?? null);
+      const kept = selected.has(sent.target) ? (copy ?? earlier) : null;
+      const before = made.get(sent.target) ?? null;
+      if (kept === before) continue;
+      if (before !== null) gone.add(before);
+      if (kept !== null) added.push(kept);
+      recorded.set(sent.target, kept);
+    }
+    if (recorded.size === 0) return;
+
+    await withDocumentWrites(config.contentDir, () =>
+      rewriteFrontMatter({
+        contentDir: config.contentDir,
+        store,
+        path: document.path,
+        keys: (written) => {
+          const listed = nonEmptyStrings(written.extra[SYNDICATION_FRONT_MATTER_KEY]);
+          const copies = [...new Set([...listed.filter((url) => !gone.has(url)), ...added])];
+          return { [SYNDICATION_FRONT_MATTER_KEY]: copies.length === 0 ? undefined : copies };
+        },
+      }),
+    );
+    for (const [target, copy] of recorded) {
+      admin.recordSyndicationCopy(document.slug, target, copy);
     }
   }
 
@@ -430,24 +464,18 @@ export function createWebmentionService(
     const moved =
       change.previous !== undefined &&
       change.next !== undefined &&
-      change.previous.permalink !== change.next.permalink
-        ? change.previous.permalink
-        : undefined;
+      change.previous.permalink !== change.next.permalink;
     const current = isNowPublic ? change.next : undefined;
 
     sends
       .run(async () => {
-        if (moved !== undefined) {
-          await copies.forget(moved).catch((thrown: unknown) => {
-            logger.warn(`Syndication copies of ${moved} not forgotten: ${messageOf(thrown)}`);
-          });
-        }
         await keepCopies(
-          document.permalink,
+          document,
           [change.previous, change.next],
           current,
           await tellAll(document.slug, source, links),
           language,
+          moved,
         );
       })
       .catch((thrown: unknown) => {
@@ -565,7 +593,7 @@ export function createWebmentionService(
     const request = checkWebmentionRequest(check.source, check.target, {
       ...pages,
       baseUrl: config.baseUrl,
-      syndicatedAt: (url) => postSyndicatedAt(url, store, copies),
+      syndicatedAt: (url) => postSyndicatedAt(url, store),
     });
     if (!request.ok) return { kind: 'refused', problem: request.problem, message: request.message };
     return await verifyWebmention({
@@ -639,7 +667,7 @@ export function createWebmentionService(
       return await sends.run(async () => {
         const outcomes = await tellAll(slug, source, links);
         const current = isPublic(document, config.now()) ? document : undefined;
-        await keepCopies(document.permalink, [document], current, outcomes, site.language);
+        await keepCopies(document, [document], current, outcomes, site.language);
         return { slug, source, sent: outcomes.map((one) => one.sent) };
       });
     },

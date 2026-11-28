@@ -7,9 +7,11 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { remoteHostsDoNotExist } from '../__testing__/offline.ts';
 import { csrfField, FIRST_ADMIN } from '../admin/__testing__/harness.ts';
 import type { Browser } from '../admin/__testing__/harness.ts';
+import { fieldsOf } from '../admin/__testing__/editor-form.ts';
 import { seedActorKeys } from '../federation/__testing__/keys.ts';
 import { signedInAs } from '../federation/__testing__/session.ts';
 import { RESEND_JOB } from '../federation/resend-job.ts';
+import { parseDocument } from '../content/parser.ts';
 import { createCms } from '../index.ts';
 import type { Cms } from '../index.ts';
 import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
@@ -40,6 +42,14 @@ const NEWS_COPY = 'https://news.example/en/blog.example/2026/03/hello-world';
 /** The same service's German page, for a target that follows the post's language. */
 const NEWS_DE = 'https://news.example/de';
 const NEWS_DE_ENDPOINT = 'https://news.example/de/webmention';
+
+/** A target whose copies live on another host, as Bridgy Publish's do. */
+const SILO = 'https://publish.example/mastodon';
+const SILO_ENDPOINT = 'https://publish.example/wm';
+const SILO_COPY = 'https://social.example/@me/1';
+
+/** A copy of the post its author listed by hand. */
+const BY_HAND = 'https://elsewhere.example/notes/1';
 
 const SNEAKY = 'https://sneaky.example/page';
 const INSIDE_ENDPOINT = 'http://wm.internal.example/wm';
@@ -114,6 +124,16 @@ function routeTheWeb(): () => void {
         });
         return new Response('{}', { status: 201, headers: { location: NEWS_COPY } });
       }
+      if (url === SILO_ENDPOINT) {
+        const body = new URLSearchParams(await request.text());
+        sent.push({
+          endpoint: url,
+          source: body.get('source') ?? '',
+          target: body.get('target') ?? '',
+          contentType: request.headers.get('content-type'),
+        });
+        return new Response('{}', { status: 201, headers: { location: SILO_COPY } });
+      }
       if (url === BROKEN_ENDPOINT) return new Response('no', { status: 500 });
       if (url !== FRIENDLY_ENDPOINT) return new Response('missing', { status: 404 });
 
@@ -143,6 +163,7 @@ function routeTheWeb(): () => void {
     if (url === BOUNCE) return html(`<link rel="webmention" href="${BOUNCE_ENDPOINT}">`);
     if (url === NEWS) return html(`<link rel="webmention" href="${NEWS_ENDPOINT}">`);
     if (url === NEWS_DE) return html(`<link rel="webmention" href="${NEWS_DE_ENDPOINT}">`);
+    if (url === SILO) return html(`<link rel="webmention" href="${SILO_ENDPOINT}">`);
 
     return new Response('missing', { status: 404 });
   }) as typeof fetch;
@@ -522,16 +543,30 @@ describe('sending them again', () => {
   });
 });
 
-/** The copies a site has recorded, as its file holds them. */
-async function copiesOf(cms: Cms): Promise<unknown> {
-  try {
-    return JSON.parse(
-      await readFile(path.join(cms.config.contentDir, '_data', 'syndication.json'), 'utf8'),
-    );
-  } catch {
-    return {};
-  }
+/**
+ * The copies a post's file lists under `syndication`, and the target each was
+ * recorded from.
+ */
+async function copiesOf(
+  cms: Cms,
+  slug = 'hello-world',
+): Promise<{ listed: unknown; by: Record<string, string> }> {
+  const document = cms.store.getBySlug(slug);
+  assert.ok(document !== undefined, `${slug} is in the index`);
+  const file = await readFile(
+    path.join(cms.config.contentDir, ...document.path.split('/')),
+    'utf8',
+  );
+  const listed = parseDocument(file, { path: document.path }).extra['syndication'];
+  const by = Object.fromEntries(
+    cms.admin
+      .listSentWebmentions(slug)
+      .flatMap((sent) => (sent.copy === null ? [] : [[sent.target, sent.copy]])),
+  );
+  return { listed, by };
 }
+
+const NO_COPIES = { listed: undefined, by: {} };
 
 describe('syndicating a post to the site’s targets', () => {
   it('tells a target the post selects by tag, and keeps the copy it answers with', async () => {
@@ -547,9 +582,7 @@ describe('syndicating a post to the site’s targets', () => {
       [[`${BASE_URL}/2026/03/hello-world/`, NEWS]],
       'the target was told, though the body links nowhere',
     );
-    assert.deepEqual(await copiesOf(cms), {
-      '/2026/03/hello-world/': { [NEWS]: NEWS_COPY },
-    });
+    assert.deepEqual(await copiesOf(cms), { listed: [NEWS_COPY], by: { [NEWS]: NEWS_COPY } });
   });
 
   it('tells a target the post lists in syndicate-to', async () => {
@@ -563,7 +596,7 @@ describe('syndicating a post to the site’s targets', () => {
       sent.map((one) => one.target),
       [FRIENDLY],
     );
-    assert.deepEqual(await copiesOf(cms), {}, 'a 202 without a Location leaves no copy');
+    assert.deepEqual(await copiesOf(cms), NO_COPIES, 'a 202 without a Location leaves no copy');
   });
 
   it('tells a deselected target again and forgets its copy', async () => {
@@ -589,7 +622,7 @@ describe('syndicating a post to the site’s targets', () => {
       [NEWS],
       'the target was told the link is gone',
     );
-    assert.deepEqual(await copiesOf(cms), {}, 'and its copy is no longer claimed');
+    assert.deepEqual(await copiesOf(cms), NO_COPIES, 'and its copy is no longer claimed');
   });
 
   it('keeps a moved post’s copies under its new permalink only', async () => {
@@ -609,41 +642,7 @@ describe('syndicating a post to the site’s targets', () => {
     });
     await cms.webmentions.settled();
 
-    assert.deepEqual(await copiesOf(cms), { '/2026/03/hello-again/': { [NEWS]: NEWS_COPY } });
-  });
-
-  it('still tells its targets about a moved post when the copies file does not parse', async () => {
-    const cms = await site({ files: { '_data/syndicationTargets.json': TARGETS_FILE } });
-    const agent = signedInAs(cms, FIRST_ADMIN.username);
-    await publish(agent, 'Nothing linked.', { tags: 'news' });
-    await cms.webmentions.settled();
-    const copiesFile = path.join(cms.config.contentDir, '_data', 'syndication.json');
-    const damaged = '{ "/2026/03/hello-world/": ';
-    await writeFile(copiesFile, damaged);
-    sent.length = 0;
-
-    const before = cms.store.getBySlug('hello-world');
-    assert.ok(before !== undefined);
-    const warn = console.warn;
-    console.warn = () => undefined;
-    try {
-      cms.webmentions.handle({
-        type: 'updated',
-        origin: 'watch',
-        path: 'posts/hello-world.md',
-        previous: before,
-        next: { ...before, permalink: '/2026/03/hello-again/' },
-      });
-      await cms.webmentions.settled();
-    } finally {
-      console.warn = warn;
-    }
-
-    assert.deepEqual(
-      sent.map((one) => [one.source, one.target]),
-      [[`${BASE_URL}/2026/03/hello-again/`, NEWS]],
-    );
-    assert.equal(await readFile(copiesFile, 'utf8'), damaged);
+    assert.deepEqual(await copiesOf(cms), { listed: [NEWS_COPY], by: { [NEWS]: NEWS_COPY } });
   });
 
   it('sends to targets again on a resend', async () => {
@@ -657,8 +656,121 @@ describe('syndicating a post to the site’s targets', () => {
     const report = await cms.webmentions.send('posts/hello-world.md');
 
     assert.ok(report?.sent.some((one) => one.target === NEWS && one.status === 'sent'));
+    assert.deepEqual(await copiesOf(cms), { listed: [NEWS_COPY], by: { [NEWS]: NEWS_COPY } });
+  });
+});
+
+describe('copies written into the post', () => {
+  const TARGETS = JSON.stringify([
+    { id: 'news', name: 'News', url: NEWS, tag: 'news' },
+    { id: 'silo', name: 'Silo', url: SILO, tag: 'silo' },
+  ]);
+
+  function taggedPost(tags: string, extra: readonly string[] = []): string {
+    return [
+      '---',
+      'title: Hello world',
+      "date: '2026-03-04T09:00:00Z'",
+      "updated: '2026-03-05T09:00:00Z'",
+      'permalink: /2026/03/hello-world/',
+      `tags: [${tags}]`,
+      ...extra,
+      '---',
+      '',
+      'Nothing linked.',
+      '',
+    ].join('\n');
+  }
+
+  it('lists the copy under syndication and leaves updated and the rest of the file alone', async () => {
+    const cms = await site({
+      files: {
+        '_data/syndicationTargets.json': TARGETS,
+        'posts/hello-world.md': taggedPost('news'),
+      },
+    });
+
+    await cms.webmentions.send('posts/hello-world.md');
+
+    const file = await readFile(
+      path.join(cms.config.contentDir, 'posts', 'hello-world.md'),
+      'utf8',
+    );
+    assert.equal(file, taggedPost('news', ['syndication:', `  - ${NEWS_COPY}`]));
+    assert.equal(cms.store.getBySlug('hello-world')?.updated, '2026-03-05T09:00:00Z');
+    assert.equal((await cms.sync()).updated, 0, 'the index already holds the file as written');
+    await assert.rejects(
+      readFile(path.join(cms.config.contentDir, '_data', 'syndication.json'), 'utf8'),
+      { code: 'ENOENT' },
+      'no copies file is written',
+    );
+  });
+
+  it('tells a target once: writing its copy sends nothing, and the copy itself is never told', async () => {
+    const cms = await site({ files: { '_data/syndicationTargets.json': TARGETS } });
+    const agent = signedInAs(cms, FIRST_ADMIN.username);
+
+    await publish(agent, 'Nothing linked.', { tags: 'news' });
+    await cms.webmentions.settled();
+    await cms.sync();
+    await cms.webmentions.settled();
+
+    assert.deepEqual(
+      sent.map((one) => one.target),
+      [NEWS],
+    );
+    assert.equal(requested.includes(NEWS_COPY), false, 'the copy was never asked for an endpoint');
+    assert.deepEqual(await copiesOf(cms), { listed: [NEWS_COPY], by: { [NEWS]: NEWS_COPY } });
+  });
+
+  it('keeps the copies through a save from the editor, which has no field for them', async () => {
+    const cms = await site({ files: { '_data/syndicationTargets.json': TARGETS } });
+    const agent = signedInAs(cms, FIRST_ADMIN.username);
+    await publish(agent, 'Nothing linked.', { tags: 'news' });
+    await cms.webmentions.settled();
+
+    const fields = Object.fromEntries(
+      fieldsOf(await (await agent.get('/admin/posts/hello-world')).text()),
+    );
+    const saved = await agent.post('/admin/posts/hello-world', {
+      ...fields,
+      body: 'Edited.',
+      action: 'publish',
+    });
+    assert.equal(saved.status, 303, 'the edit was saved');
+    await cms.webmentions.settled();
+
+    assert.equal(cms.store.getBySlug('hello-world')?.body.trim(), 'Edited.');
+    assert.deepEqual(await copiesOf(cms), { listed: [NEWS_COPY], by: { [NEWS]: NEWS_COPY } });
+  });
+
+  it('knows a copy on another host is the target’s, and takes it away when the target is', async () => {
+    const cms = await site({
+      files: {
+        '_data/syndicationTargets.json': TARGETS,
+        'posts/hello-world.md': taggedPost('news, silo', ['syndication:', `  - ${BY_HAND}`]),
+      },
+    });
+    await cms.webmentions.send('posts/hello-world.md');
     assert.deepEqual(await copiesOf(cms), {
-      '/2026/03/hello-world/': { [NEWS]: NEWS_COPY },
+      listed: [BY_HAND, NEWS_COPY, SILO_COPY],
+      by: { [NEWS]: NEWS_COPY, [SILO]: SILO_COPY },
+    });
+
+    const tagged = cms.store.getBySlug('hello-world');
+    assert.ok(tagged !== undefined);
+    cms.webmentions.handle({
+      type: 'updated',
+      origin: 'watch',
+      path: 'posts/hello-world.md',
+      previous: tagged,
+      next: { ...tagged, tags: ['news'] },
+    });
+    await cms.webmentions.settled();
+
+    assert.deepEqual(await copiesOf(cms), {
+      listed: [BY_HAND, NEWS_COPY],
+      by: { [NEWS]: NEWS_COPY },
     });
   });
 });
@@ -689,7 +801,7 @@ describe('syndicating to a target per language (TASK-156)', () => {
     await cms.webmentions.settled();
 
     assert.deepEqual(toldNews(), [NEWS_DE]);
-    assert.deepEqual(await copiesOf(cms), { '/2026/03/hello-world/': { [NEWS_DE]: NEWS_COPY } });
+    assert.deepEqual(await copiesOf(cms), { listed: [NEWS_COPY], by: { [NEWS_DE]: NEWS_COPY } });
     const page = await (await cms.app.request('/2026/03/hello-world/')).text();
     assert.match(
       page,
@@ -743,7 +855,7 @@ describe('syndicating to a target per language (TASK-156)', () => {
     await cms.webmentions.settled();
 
     assert.deepEqual(toldNews().sort(), [NEWS, NEWS_DE].sort());
-    assert.deepEqual(await copiesOf(cms), { '/2026/03/hello-world/': { [NEWS]: NEWS_COPY } });
+    assert.deepEqual(await copiesOf(cms), { listed: [NEWS_COPY], by: { [NEWS]: NEWS_COPY } });
   });
 });
 

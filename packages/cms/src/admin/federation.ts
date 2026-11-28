@@ -18,7 +18,7 @@ import { federatedPostOf, RETRY_DELIVERIES_JOB } from '../federation/retry-job.t
 import { finishedResult } from '../jobs/types.ts';
 import {
   selectedTargets,
-  syndicationCopies,
+  syndicationOf,
   syndicationTargetsReader,
 } from '../webmention/syndication.ts';
 import { accountOf, authorHref, userForAuthor } from '../content/authors.ts';
@@ -149,7 +149,6 @@ export function mountFederationScreen(
     });
     const users = listUsers(c.var.config.dataDir);
     const targets = syndicationTargetsReader(c.var.config.contentDir);
-    const copies = syndicationCopies(c.var.config.contentDir);
     const siteLanguage = c.var.siteAtRequestStart.language;
 
     return render(c, ADMIN_TEMPLATES.federation, {
@@ -196,14 +195,15 @@ export function mountFederationScreen(
         webmentions: (slug) => admin.countSentWebmentionsByStatus(slug),
         syndication: (document) => {
           const outcomes = admin.listSentWebmentions(document.slug);
-          const made = copies.read(document.permalink);
+          const listed = new Set(syndicationOf(document.extra));
           return selectedTargets(document, targets(), siteLanguage).map((target) => {
             const outcome = outcomes.find((one) => one.target === target.url);
+            const copy = outcome?.copy ?? null;
             return {
               name: target.name,
               status: outcome?.status ?? null,
               error: outcome?.error ?? null,
-              copy: made[target.url] ?? null,
+              copy: copy !== null && listed.has(copy) ? copy : null,
             };
           });
         },

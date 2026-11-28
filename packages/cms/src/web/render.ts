@@ -153,11 +153,6 @@ export interface Renderer {
   readonly markdownEnvironment: Environment;
 }
 
-export interface PostSyndication {
-  readonly targets: readonly SyndicationTarget[];
-  readonly copies: readonly string[];
-}
-
 export interface CreateRendererOptions {
   config: ResolvedConfig;
   fonts?: ((site: SiteData, declared: readonly ThemeFont[]) => readonly PageFont[]) | undefined;
@@ -165,7 +160,9 @@ export interface CreateRendererOptions {
   pages?: (() => readonly Document[]) | undefined;
   conversation?: ((document: Document, site: SiteSettings) => Conversation) | undefined;
   replyContext?: ((target: string, site: SiteSettings) => ReplyContext | undefined) | undefined;
-  syndication?: ((document: Document, site: SiteSettings) => PostSyndication) | undefined;
+  /** The syndication targets a post selects, which its page links to. */
+  syndication?:
+    ((document: Document, site: SiteSettings) => readonly SyndicationTarget[]) | undefined;
   location?: ((document: Document, site: SiteSettings) => SharedLocation | undefined) | undefined;
   commentForm?:
     | ((

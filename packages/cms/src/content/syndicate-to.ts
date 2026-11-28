@@ -3,6 +3,12 @@ import { nonEmptyStrings } from '../util/guards.ts';
 /** The front matter key a post lists the ids of its targets under. */
 export const SYNDICATE_TO_FRONT_MATTER_KEY = 'syndicate-to';
 
+/**
+ * The front matter key, and mf2 and Micropub property, for the URLs of a
+ * post's copies elsewhere.
+ */
+export const SYNDICATION_FRONT_MATTER_KEY = 'syndication';
+
 /** One place a post can be syndicated to. */
 export interface SyndicationTarget {
   /** What `syndicate-to` names it by, and its Micropub uid. */

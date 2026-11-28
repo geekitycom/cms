@@ -68,11 +68,12 @@ export type {
 export {
   parseSyndicationTargets,
   selectedTargets,
-  SYNDICATION_FILE,
-  SYNDICATION_FRONT_MATTER_KEY,
   SYNDICATION_TARGETS_FILE,
   syndicationTargetsReader,
 } from './syndication.ts';
-export { SYNDICATE_TO_FRONT_MATTER_KEY } from '../content/syndicate-to.ts';
+export {
+  SYNDICATE_TO_FRONT_MATTER_KEY,
+  SYNDICATION_FRONT_MATTER_KEY,
+} from '../content/syndicate-to.ts';
 export type { ParsedSyndicationTargets, SyndicationTargetsReader } from './syndication.ts';
 export type { SyndicationTarget } from '../content/syndicate-to.ts';

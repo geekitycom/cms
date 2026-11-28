@@ -33,10 +33,7 @@ const CONTENT: Record<string, string> = {
     { id: 'indienews', name: 'IndieNews', url: INDIENEWS, tag: 'indienews' },
     { id: 'mastodon', name: 'Mastodon', url: MASTODON },
   ]),
-  '_data/syndication.json': JSON.stringify({
-    '/2026/09/tagged/': { [INDIENEWS]: INDIENEWS_COPY },
-  }),
-  'posts/tagged.md': post('tagged', ['tags: [indienews]']),
+  'posts/tagged.md': post('tagged', ['tags: [indienews]', 'syndication:', `  - ${INDIENEWS_COPY}`]),
   'posts/listed.md': post('listed', ['syndicate-to: [mastodon]']),
   'posts/by-hand.md': post('by-hand', [
     'syndication:',
@@ -44,6 +41,9 @@ const CONTENT: Record<string, string> = {
     '  - javascript:alert(1)',
   ]),
   'posts/plain.md': post('plain', ['tags: [indieweb]']),
+  '_data/syndication.json': JSON.stringify({
+    '/2026/09/plain/': { 'https://old.example/': 'https://old.example/copy-of-plain/' },
+  }),
 };
 
 let cms: Cms;
@@ -113,5 +113,9 @@ describe('a post’s copies on its page (TASK-155 AC #6, #7)', () => {
       /Also on <a class="u-syndication" href="https:\/\/www\.social\.example\/@me\/1">social\.example<\/a>/,
     );
     assert.doesNotMatch(html, /javascript:/);
+  });
+
+  it('shows nothing from the copies file a site used to keep', async () => {
+    assert.doesNotMatch(await page('plain'), /old\.example|u-syndication/);
   });
 });

@@ -143,6 +143,12 @@ export interface EditorForm {
   location: LocationForm;
   /** The ids of the declared syndication targets it selects. Posts only. */
   syndicateTo: string[];
+  /**
+   * The post's copies elsewhere, its `syndication` list, when a Micropub
+   * request sets it. The editor has no field for it, so a save from the
+   * editor leaves the list as the file has it.
+   */
+  syndication?: string[];
   body: string;
   /** The hash of the file the form was filled in from; empty for a new one. */
   hash: string;
