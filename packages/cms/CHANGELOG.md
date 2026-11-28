@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.61.0](https://github.com/geekitycom/cms/compare/v0.60.1...v0.61.0) (2026-11-28)
+
+
+### Features
+
+* **cms:** document self-contained posts and render citations in the eleventy example ([72d339d](https://github.com/geekitycom/cms/commit/72d339d24756fdec0a55e67a82eb5c30baf897e3))
+* **cms:** keep a cited page's context in the citing post ([c9cd1fa](https://github.com/geekitycom/cms/commit/c9cd1fa331c1f34f86513db7749617dc1109162a))
+* **cms:** keep syndication copies in the post's syndication list ([e5a091a](https://github.com/geekitycom/cms/commit/e5a091a1add50033043744e3e6b885875f4c8850))
+* **cms:** let citing keys take a map of the cited page ([619809c](https://github.com/geekitycom/cms/commit/619809c3fd95af6d9c811f04e086ce45ebdf1ce4))
+* **cms:** move cited contexts, syndication copies and alt text into existing posts ([aaacd0c](https://github.com/geekitycom/cms/commit/aaacd0c616fe08d277c20b4169af1b459c6c55ad))
+* **cms:** read and write cited pages as h-cite over micropub and mcp ([d4b8a1f](https://github.com/geekitycom/cms/commit/d4b8a1f67942c1ba686e2835b963be37afa77bfb))
+* **cms:** write the media library's alt text into a post's photos on save ([03585e2](https://github.com/geekitycom/cms/commit/03585e265128a399657297cb3ceea2b5710c49fa))
+
 ## [0.60.1](https://github.com/geekitycom/cms/compare/v0.60.0...v0.60.1) (2026-11-27)
 
 
