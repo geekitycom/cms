@@ -1,3 +1,4 @@
+import { citationText } from './citation.ts';
 import type { Document } from './document.ts';
 import { formFor } from './document-form.ts';
 import type { EditorForm } from './document-form.ts';
@@ -71,7 +72,7 @@ export function sourceProperties(
   text('content', document.body.trim());
   text('summary', document.description);
   if (document.tags.length > 0) properties['category'] = [...document.tags];
-  text('in-reply-to', document.inReplyTo);
+  text('in-reply-to', citationText(document.inReplyTo));
   text('published', document.date);
   properties['post-status'] = [document.draft ? 'draft' : 'published'];
   const visibility = visibilityOf(document);

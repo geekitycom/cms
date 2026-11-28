@@ -1,3 +1,4 @@
+import { citationText } from '../content/citation.ts';
 import { commentKeyAt, heldComment } from '../comments/conversation.ts';
 import type { Document } from '../content/document.ts';
 import { activityStreamsId, permalinkOfObjectId } from '../content/permalinks.ts';
@@ -57,7 +58,7 @@ export function threadRootOf(
 ): Document | undefined {
   seen.add(document.path);
   if (document.inReplyTo === undefined) return undefined;
-  const named = documentNamed(context, document.inReplyTo);
+  const named = documentNamed(context, citationText(document.inReplyTo));
   if (named === undefined || seen.has(named.path)) return undefined;
   return threadRootOf(context, named, seen) ?? named;
 }

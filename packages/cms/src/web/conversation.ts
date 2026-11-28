@@ -1,3 +1,4 @@
+import { citationText } from '../content/citation.ts';
 import type { Document } from '../content/document.ts';
 import { isListed, isServed } from '../content/served.ts';
 import { isKey, commentPageHref, feedGuid, repliesKey } from '../content/guids.ts';
@@ -271,11 +272,12 @@ function upstreamsOf(context: Reading, document: Document): Upstream[] {
     }),
   ];
   for (const post of posts) {
-    if (!elsewhere(post.inReplyTo)) continue;
+    const target = citationText(post.inReplyTo);
+    if (!elsewhere(target)) continue;
     found.push({
       post,
       source: absoluteUrl(post.permalink, context.baseUrl),
-      target: post.inReplyTo,
+      target,
       replies: postConversation(context, post).replies,
     });
   }

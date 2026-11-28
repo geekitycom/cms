@@ -239,4 +239,15 @@ export const MIGRATIONS: readonly Migration[] = [
       DELETE FROM documents;
     `,
   },
+  {
+    version: 14,
+    sql: `
+      -- \`in-reply-to\` may be a map of the page it answers, with the URL
+      -- under \`url\`. \`in_reply_to\` keeps the URL, which threads are looked
+      -- up by, and this column the map as JSON, NULL for a bare URL. A file
+      -- that held a map was read as no reply before and hashes differently
+      -- now, so the next scan writes its row again.
+      ALTER TABLE documents ADD COLUMN in_reply_to_cite TEXT;
+    `,
+  },
 ];

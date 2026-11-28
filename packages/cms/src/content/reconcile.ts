@@ -11,6 +11,7 @@ import {
   originalOf,
 } from './original.ts';
 import { ignoredWikiKeys, parseDocument } from './parser.ts';
+import { citationText } from './citation.ts';
 import { replyTarget } from './post-type.ts';
 import { withDocumentWrites } from './save.ts';
 import { DuplicatePermalinkError } from './store.ts';
@@ -123,7 +124,7 @@ function warnAboutIgnoredFields(
 ): void {
   if (document.inReplyTo !== undefined && replyTarget(document) === undefined) {
     logger.warn(
-      `${relativePath} names in-reply-to "${document.inReplyTo}", which is not an http or https URL, so it is not a reply.`,
+      `${relativePath} names in-reply-to "${citationText(document.inReplyTo)}", which is not an http or https URL, so it is not a reply.`,
     );
   }
   if (originalOf(document.extra) !== undefined) return;

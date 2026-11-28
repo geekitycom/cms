@@ -1,3 +1,5 @@
+import { isRecord } from '../../util/guards.ts';
+import { citationText } from '../citation.ts';
 import type { ActivityPubMetadata, Document, DocumentType } from '../document.ts';
 import { feedGuid, postObjectId, repliesKey } from '../guids.ts';
 import { dateSortKey, isTrashedPath } from '../store.ts';
@@ -19,7 +21,8 @@ export function toRow(document: Document): Record<string, string | number | null
     trashed: isTrashedPath(document.path) ? 1 : 0,
     description: document.description ?? null,
     author: document.author ?? null,
-    in_reply_to: document.inReplyTo ?? null,
+    in_reply_to: document.inReplyTo === undefined ? null : citationText(document.inReplyTo),
+    in_reply_to_cite: isRecord(document.inReplyTo) ? JSON.stringify(document.inReplyTo) : null,
     activitypub: document.activitypub === undefined ? null : JSON.stringify(document.activitypub),
     extra: JSON.stringify(document.extra),
     body: document.body,
@@ -48,7 +51,11 @@ export function toDocument(row: Row, tags: string[], categories: string[]): Docu
     draft: row['draft'] === 1,
     ...optional('description', stringOrUndefined(row['description'])),
     ...optional('author', stringOrUndefined(row['author'])),
-    ...optional('inReplyTo', stringOrUndefined(row['in_reply_to'])),
+    ...optional(
+      'inReplyTo',
+      json<Record<string, unknown>>(row['in_reply_to_cite']) ??
+        stringOrUndefined(row['in_reply_to']),
+    ),
     ...optional('activitypub', json<ActivityPubMetadata>(row['activitypub'])),
     extra: json<Record<string, unknown>>(row['extra']) ?? {},
     body: String(row['body']),

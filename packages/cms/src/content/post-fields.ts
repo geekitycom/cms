@@ -6,6 +6,7 @@ import {
   citationOf,
   citationText,
   CITED_ALT_FRONT_MATTER_KEY,
+  keptCitation,
   PREVIEW_FRONT_MATTER_KEY,
   previewShown,
 } from './citation.ts';
@@ -152,7 +153,7 @@ function citationField(
     read: (document) => field(citationText(document.extra[property])),
     submitted: (body) => field(trimmedField(body, property)),
     write: (extra, form) => {
-      setOrDelete(extra, property, form[key] === '' ? undefined : form[key]);
+      setOrDelete(extra, property, keptCitation(extra[property], form[key]));
     },
     micropub: {
       properties: { [property]: [key] },

@@ -2,8 +2,9 @@ import { COMMENTS_FRONT_MATTER_KEY } from './comments.ts';
 import { CONTACT_FRONT_MATTER_KEY } from './contact.ts';
 import { LANG_FRONT_MATTER_KEY } from './language.ts';
 import type { SyndicationTarget } from './syndicate-to.ts';
+import { citationText, keptCitation } from './citation.ts';
 import type { CitationProperty } from './citation.ts';
-import type { Document } from './document.ts';
+import type { CitationValue, Document } from './document.ts';
 import type { DocumentKind } from './document-kind.ts';
 import type { Enclosure } from './enclosure.ts';
 import { BLANK_ENCLOSURE_FORM } from './enclosure-form.ts';
@@ -235,7 +236,7 @@ export function formFor(
     categories: document.categories.join(', '),
     description: document.description ?? '',
     author: document.author ?? '',
-    inReplyTo: document.inReplyTo ?? '',
+    inReplyTo: citationText(document.inReplyTo),
     ...postFieldsForm(kind, (field) => field.read(document, timezone)),
     lang:
       typeof document.extra[LANG_FRONT_MATTER_KEY] === 'string'
@@ -340,7 +341,7 @@ export function formInReplyTo(
   kind: DocumentKind,
   form: EditorForm,
   document: Document | undefined,
-): string | undefined {
+): CitationValue | undefined {
   if (!kind.replies) return document?.inReplyTo;
-  return form.inReplyTo === '' ? undefined : form.inReplyTo;
+  return keptCitation(document?.inReplyTo, form.inReplyTo);
 }

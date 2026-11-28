@@ -1,16 +1,24 @@
 /**
- * What a like, a repost or a bookmark cites: the URL under the mf2
- * property of the same name, one to a post.
+ * What a post cites, under the mf2 property of the same name, one to a post:
+ * `in-reply-to`, `like-of`, `repost-of` or `bookmark-of`. Each takes the bare
+ * URL, or a map of the cited page with that URL under `url`.
  *
  * ```yaml
  * like-of: https://example.com/a-post/
+ * repost-of:
+ *   url: https://example.com/another-post/
+ *   name: Another post
+ *   author: Grace
  * ```
  *
- * Like `photo`, each stays in {@link Document.extra}: {@link citationsOf} is
- * the one reading of them, and the theme, the webmentions, the federation and
- * Post Type Discovery read only what it returns.
+ * The value is kept as the file wrote it ({@link CitationValue}), so a key
+ * the CMS does not know survives a save; {@link citeOf} is its one typed
+ * reading. `in-reply-to` is {@link Document.inReplyTo}; the others stay in
+ * {@link Document.extra}, and {@link citationsOf} reads them for the theme,
+ * the webmentions, the federation and Post Type Discovery.
  */
-import type { Document } from './document.ts';
+import { isRecord } from '../util/guards.ts';
+import type { CitationValue, Document } from './document.ts';
 import { isWebUrl } from './enclosure.ts';
 
 export const PREVIEW_FRONT_MATTER_KEY = 'preview';
@@ -74,11 +82,52 @@ export const CITATION_PROPERTIES = ['repost-of', 'like-of', 'bookmark-of'] as co
 
 export type CitationProperty = (typeof CITATION_PROPERTIES)[number];
 
-/** One page a post cites, and how. */
-export interface Citation {
-  readonly property: CitationProperty;
+/** Who wrote a cited page. A bare name in the file reads as `{ name }`. */
+export interface CiteAuthor {
+  readonly name?: string;
+  readonly url?: string;
+  /** The address of their avatar. */
+  readonly photo?: string;
+}
+
+/** A picture of a cited page, the shape of a post photo. */
+export interface CitePhoto {
+  readonly url: string;
+  readonly alt?: string;
+}
+
+/** The RSS feed a cited page is published in. */
+export interface CiteFeed {
+  readonly url: string;
+  readonly title?: string;
+}
+
+/**
+ * A cited page as the citing post describes it. Every field but `url` is
+ * absent when the file gives none, or gives one of the wrong shape.
+ */
+export interface Cite {
   /** An absolute `http` or `https` URL. */
   readonly url: string;
+  readonly name?: string;
+  readonly author?: CiteAuthor;
+  /** The site it is on. */
+  readonly site?: string;
+  /** When it was published, ISO 8601. */
+  readonly published?: string;
+  /** A short excerpt of what it says. */
+  readonly text?: string;
+  readonly photo?: CitePhoto;
+  readonly feed?: CiteFeed;
+  /** When a cited event starts. */
+  readonly start?: string;
+  /** Where a cited event takes place. */
+  readonly location?: string;
+}
+
+/** One page a post cites, and how. */
+export interface Citation extends Cite {
+  readonly property: CitationProperty;
 }
 
 /**
@@ -88,8 +137,8 @@ export interface Citation {
  */
 export function citationsOf(extra: Readonly<Record<string, unknown>>): Citation[] {
   return CITATION_PROPERTIES.flatMap((property) => {
-    const url = citedUrl(extra[property]);
-    return url === undefined ? [] : [{ property, url }];
+    const cite = citeOf(extra[property]);
+    return cite === undefined ? [] : [{ property, ...cite }];
   });
 }
 
@@ -102,15 +151,97 @@ export function citationOf(
 }
 
 /**
- * A citing property as the file spells it, valid or not: the text, or the one
- * text of a list of one, which mf2 allows. Empty for anything else.
+ * The URL a citing key names as the file spells it, valid or not: the text,
+ * a map's `url`, or either as the one entry of a list, which mf2 allows.
+ * Anything else is its JSON, which is no URL, so the editor shows it and
+ * refuses to save it rather than dropping it; nothing at all is empty.
  */
 export function citationText(value: unknown): string {
   const first: unknown = Array.isArray(value) && value.length === 1 ? value[0] : value;
-  return typeof first === 'string' ? first : '';
+  if (first === undefined || first === null) return '';
+  if (typeof first === 'string') return first;
+  if (isRecord(first) && typeof first['url'] === 'string') return first['url'];
+  return JSON.stringify(first);
 }
 
-function citedUrl(value: unknown): string | undefined {
+/** A citing key read, or `undefined` when it names no `http` or `https` URL. */
+export function citeOf(value: unknown): Cite | undefined {
   const url = citationText(value).trim();
-  return isWebUrl(url) ? url : undefined;
+  if (!isWebUrl(url)) return undefined;
+  const first: unknown = Array.isArray(value) ? value[0] : value;
+  if (!isRecord(first)) return { url };
+  return {
+    url,
+    ...optional('name', text(first['name'])),
+    ...optional('author', authorOf(first['author'])),
+    ...optional('site', text(first['site'])),
+    ...optional('published', text(first['published'])),
+    ...optional('text', text(first['text'])),
+    ...optional('photo', photoOf(first['photo'])),
+    ...optional('feed', feedOf(first['feed'])),
+    ...optional('start', text(first['start'])),
+    ...optional('location', text(first['location'])),
+  };
+}
+
+/**
+ * A citing key as a save writes it: a map that says nothing but its `url` is
+ * that URL, and every other value is kept as it is.
+ */
+export function citationFrontMatter(value: unknown): unknown {
+  if (isRecord(value) && Object.keys(value).length === 1 && typeof value['url'] === 'string') {
+    return value['url'];
+  }
+  return value;
+}
+
+/**
+ * What a save writes under a citing key the editor shows as `url`: the value
+ * the file holds while its URL stands, so the map of the cited page and the
+ * keys the CMS does not know survive, and the bare new URL once it changes.
+ */
+export function keptCitation(previous: unknown, url: string): CitationValue | undefined {
+  if (url === '') return undefined;
+  const kept = citationFrontMatter(previous);
+  return isRecord(kept) && citationText(kept).trim() === url ? kept : url;
+}
+
+function text(value: unknown): string | undefined {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed === '' ? undefined : trimmed;
+}
+
+function authorOf(value: unknown): CiteAuthor | undefined {
+  const name = text(value);
+  if (name !== undefined) return { name };
+  if (!isRecord(value)) return undefined;
+  const author = {
+    ...optional('name', text(value['name'])),
+    ...optional('url', webUrl(value['url'])),
+    ...optional('photo', webUrl(value['photo'])),
+  };
+  return Object.keys(author).length === 0 ? undefined : author;
+}
+
+function photoOf(value: unknown): CitePhoto | undefined {
+  const url = webUrl(isRecord(value) ? value['url'] : value);
+  if (url === undefined) return undefined;
+  return { url, ...optional('alt', isRecord(value) ? text(value['alt']) : undefined) };
+}
+
+function feedOf(value: unknown): CiteFeed | undefined {
+  if (!isRecord(value)) return undefined;
+  const url = webUrl(value['url']);
+  return url === undefined ? undefined : { url, ...optional('title', text(value['title'])) };
+}
+
+function webUrl(value: unknown): string | undefined {
+  const url = text(value);
+  return url !== undefined && isWebUrl(url) ? url : undefined;
+}
+
+function optional<K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> {
+  return value === undefined ? {} : ({ [key]: value } as Record<K, V>);
 }

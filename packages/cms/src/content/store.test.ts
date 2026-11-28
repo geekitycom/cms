@@ -173,14 +173,20 @@ describe('migrations', () => {
     const second = openContentStore({ dataDir: dir });
     try {
       assert.deepEqual(second.getByPermalink('/2026/09/hello-world/'), post());
-      assert.deepEqual(appliedMigrations(second.file), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+      assert.deepEqual(
+        appliedMigrations(second.file),
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+      );
     } finally {
       second.close();
     }
 
     const third = openContentStore({ dataDir: dir });
     try {
-      assert.deepEqual(appliedMigrations(third.file), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+      assert.deepEqual(
+        appliedMigrations(third.file),
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+      );
       assert.equal(third.counts().total, 1);
     } finally {
       third.close();
@@ -211,7 +217,7 @@ describe('migrations', () => {
     try {
       assert.deepEqual(
         appliedMigrations(upgraded.file),
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
       );
       // The hash of a file with no categories has not changed, so a sync would
       // leave a surviving row alone and never learn its categories. The row
@@ -243,7 +249,7 @@ describe('migrations', () => {
     try {
       assert.deepEqual(
         appliedMigrations(upgraded.file),
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
       );
       assert.equal(upgraded.counts().total, 0, 'the stale HTML survived the upgrade');
     } finally {
@@ -315,7 +321,7 @@ describe('migrations', () => {
     try {
       assert.deepEqual(
         appliedMigrations(upgraded.file),
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
       );
       assert.equal(upgraded.counts().total, 0, 'a row without tag keys survived the upgrade');
       upgraded.upsert(post({ tags: ['OpenSource'] }));
@@ -357,7 +363,7 @@ describe('a reply target', () => {
     try {
       assert.deepEqual(
         appliedMigrations(upgraded.file),
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
       );
       assert.equal(upgraded.counts().total, 0, 'a row with in-reply-to in extra survived');
     } finally {
@@ -409,7 +415,7 @@ describe('former permalinks (TASK-127)', () => {
     try {
       assert.deepEqual(
         appliedMigrations(upgraded.file),
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
       );
       assert.equal(upgraded.counts().total, 0, 'a row with redirect_from in extra survived');
     } finally {
@@ -1536,7 +1542,7 @@ describe('the permalink of a trashed document (TASK-195)', () => {
     try {
       assert.deepEqual(
         appliedMigrations(upgraded.file),
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
       );
       upgraded.upsert(again);
       assert.equal(upgraded.getByPermalink('/2026/09/hello-world/')?.title, 'Again');
@@ -1777,7 +1783,7 @@ describe('the search index migration (TASK-22 AC #2)', () => {
     try {
       assert.deepEqual(
         appliedMigrations(upgraded.file),
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
       );
       assert.equal(upgraded.counts().total, 0, 'a row survived with no words indexed for it');
 

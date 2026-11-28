@@ -29,6 +29,13 @@ export interface ActivityPubMetadata {
 }
 
 /**
+ * A citing key (`in-reply-to`, `like-of`, `repost-of`, `bookmark-of`) as the
+ * file holds it: the bare URL, or a map of the cited page with the URL under
+ * `url`. `citeOf` in citation.ts is its typed reading.
+ */
+export type CitationValue = string | Readonly<Record<string, unknown>>;
+
+/**
  * One Markdown file, parsed.
  *
  * The file on disk is the source of truth; a Document is what the rest of the
@@ -75,10 +82,11 @@ export interface Document {
   /** User login, resolved to a display name at render time. */
   author?: string | undefined;
   /**
-   * The post this one answers, from the mf2 `in-reply-to` front matter key,
-   * kept verbatim. Only a valid URL makes it a reply; see `replyTarget`.
+   * The post this one answers, from the mf2 `in-reply-to` front matter key:
+   * its URL, or a map of the page with the URL under `url`, kept verbatim.
+   * Only a valid URL makes it a reply; see `replyTarget`.
    */
-  inReplyTo?: string | undefined;
+  inReplyTo?: CitationValue | undefined;
   /** Federation identity, present once the document has been delivered. */
   activitypub?: ActivityPubMetadata | undefined;
   /** Front-matter keys the CMS does not model, preserved verbatim. */

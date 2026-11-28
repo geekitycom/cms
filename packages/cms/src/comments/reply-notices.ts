@@ -1,3 +1,4 @@
+import { citationText } from '../content/citation.ts';
 import type { AdminStore, ConversationWrite, PostComment } from '../store/admin-store.ts';
 import type { ResolvedConfig } from '../config.ts';
 import { userForAuthor, authorHref } from '../content/authors.ts';
@@ -56,7 +57,10 @@ export function createReplyNotices(options: CreateReplyNoticesOptions): ReplyNot
 
   const consider = (reply: Document, site: ConversationSite): void => {
     if (reply.inReplyTo === undefined) return;
-    const answered = conversation.heldAt(absoluteUrl(reply.inReplyTo, config.baseUrl), site);
+    const answered = conversation.heldAt(
+      absoluteUrl(citationText(reply.inReplyTo), config.baseUrl),
+      site,
+    );
     if (answered?.kind !== 'reply' || answered.reply.source !== 'comment') return;
 
     const told = `reply-notice:${answered.reply.id}:${reply.permalink}`;
