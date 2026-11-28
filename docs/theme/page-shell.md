@@ -360,8 +360,10 @@ the same style. It prints one `div.reply-context.cite.h-cite` per entry of
 `u-url`.
 
 The link text is the target's name, as in the reply context. The target's
-author follows it as a `p-author h-card`. Both come from reading the target
-when the post was saved (TASK-244). The name is the target's `h-entry` name,
+author follows it as a `p-author h-card`. Both come from the post's citing
+key. That is the map you wrote, or what the CMS read from the target after the
+post was saved and wrote into the map (TASK-244, decision-69). See
+[Cited pages](../content.md#cited-pages). The name is the target's `h-entry` name,
 its oEmbed title, or its `og:title` or `<title>`.
 
 - For a YouTube, TikTok, Reddit or Giphy target, the CMS asks that provider's
@@ -438,7 +440,8 @@ these that the page has:
 3. Its `og:image`.
 4. Its `twitter:image`.
 
-The CMS copies the picture into the site's uploads when the post is saved. A
+The CMS copies the picture into `content/uploads/cited/` when the post is
+saved, and writes its path into the citing key's `photo`. A
 visitor's browser never requests anything from the cited site or its CDN. The
 picture is `context.picture`:
 `{ src, width, height, kind, video, shownInFull, imgHtml }`. `imgHtml` is an
@@ -533,7 +536,9 @@ the recording and before the `e-content`. Each photo is in a
 photo on the entry. When the upload has resizes, the `<img>` sits in a
 `<picture>` that offers them.
 
-- The alt text is the post's own, else the media library's.
+- The alt text is the post's own. A save writes the media library's alt text
+  into each entry that has none. An entry that still has none when the page
+  renders uses the library's.
 - A listing prints the photos the same way, above each entry.
 - The JSON-LD `BlogPosting` lists each photo as an `ImageObject`, with its
   absolute `url` and its alt text as `caption`.

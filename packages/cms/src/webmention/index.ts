@@ -51,7 +51,7 @@ export {
   REPLY_CONTEXT_TIMEOUT_MS,
 } from './reply-context.ts';
 export type { FetchReplyContextOptions, ReplyContext, ReplyContextFetch } from './reply-context.ts';
-export { createReplyContextService, REPLY_CONTEXTS_FILE } from './reply-contexts.ts';
+export { createReplyContextService } from './reply-contexts.ts';
 export type {
   CreateReplyContextServiceOptions,
   ReplyContextLogger,
@@ -68,11 +68,12 @@ export type {
 export {
   parseSyndicationTargets,
   selectedTargets,
-  SYNDICATION_FILE,
-  SYNDICATION_FRONT_MATTER_KEY,
   SYNDICATION_TARGETS_FILE,
   syndicationTargetsReader,
 } from './syndication.ts';
-export { SYNDICATE_TO_FRONT_MATTER_KEY } from '../content/syndicate-to.ts';
+export {
+  SYNDICATE_TO_FRONT_MATTER_KEY,
+  SYNDICATION_FRONT_MATTER_KEY,
+} from '../content/syndicate-to.ts';
 export type { ParsedSyndicationTargets, SyndicationTargetsReader } from './syndication.ts';
 export type { SyndicationTarget } from '../content/syndicate-to.ts';

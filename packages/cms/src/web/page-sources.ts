@@ -12,11 +12,7 @@ import type {
   DocumentLookup,
 } from '../content/store.ts';
 import { listUsers } from '../site/users.ts';
-import {
-  selectedTargets,
-  syndicationCopies,
-  syndicationTargetsReader,
-} from '../webmention/syndication.ts';
+import { selectedTargets, syndicationTargetsReader } from '../webmention/syndication.ts';
 import { frontPageSlugs } from '../theme/site-data.ts';
 import type { SiteDataSource } from '../theme/site-data.ts';
 import type { CreateRendererOptions } from './render.ts';
@@ -52,14 +48,10 @@ export function pageSources({
   siteData,
 }: PageSourcesOptions): PageSources {
   const syndicationTargets = syndicationTargetsReader(config.contentDir);
-  const copies = syndicationCopies(config.contentDir);
   const locations = postLocations(config.dataDir);
 
   return {
-    syndication: (document, site) => ({
-      targets: selectedTargets(document, syndicationTargets(), site.language),
-      copies: Object.values(copies.read(document.permalink)),
-    }),
+    syndication: (document, site) => selectedTargets(document, syndicationTargets(), site.language),
     location: (document, site) =>
       shareLocation(locations.read(document.permalink), site.location_sharing),
     pages: () => store.listAll({ type: 'page', draft: false, trashed: false, scheduled: false }),

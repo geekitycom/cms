@@ -273,7 +273,7 @@ export function mountDocumentScreens(
       filters: filterTabs(kind, filter),
       documents: rows.map((document) =>
         listRow(kind, document, c.var.store.now(), pageRole(kind, document, c), (url) =>
-          c.var.replyContexts.read(url, c.var.siteAtRequestStart),
+          c.var.replyContexts.held(url, c.var.siteAtRequestStart),
         ),
       ),
       newUrl: newEditorPath(kind),
@@ -572,7 +572,7 @@ async function saveFromForm(
     c,
     'notice',
     savedMessage(document, saved, store.now(), (url) =>
-      c.var.replyContexts.read(url, c.var.siteAtRequestStart),
+      c.var.replyContexts.held(url, c.var.siteAtRequestStart),
     ),
   );
   if (respelled.length > 0) flash(c, 'notice', respelledMessage(respelled));
@@ -771,7 +771,7 @@ async function moveDocument(
   if (action === 'trash') discardAutosaves(c, [document.path]);
 
   const label = postLabel(document, (url) =>
-    c.var.replyContexts.read(url, c.var.siteAtRequestStart),
+    c.var.replyContexts.held(url, c.var.siteAtRequestStart),
   );
   const message = action === 'trash' ? `Moved to the trash: ${label}` : `Restored: ${label}`;
   flash(c, 'notice', message);
@@ -846,7 +846,7 @@ function renderUnsaved(
 ): Response {
   const userId = c.var.session?.userId;
   const copies = userId == null ? [] : autosaveCopies(c.var.config.dataDir).list(userId);
-  const cited: CitedPageReader = (url) => c.var.replyContexts.read(url, c.var.siteAtRequestStart);
+  const cited: CitedPageReader = (url) => c.var.replyContexts.held(url, c.var.siteAtRequestStart);
   const rows = copies
     .filter((copy) => copy.type === kind.type)
     .map((copy): UnsavedRow => {
@@ -1093,7 +1093,7 @@ async function editorModel(
     heading:
       document === undefined
         ? `New ${editorKind?.noun ?? kind.singular}`
-        : `Edit ${editorKind?.noun ?? kind.singular}: ${postLabel(document, (url) => c.var.replyContexts.read(url, c.var.siteAtRequestStart))}`,
+        : `Edit ${editorKind?.noun ?? kind.singular}: ${postLabel(document, (url) => c.var.replyContexts.held(url, c.var.siteAtRequestStart))}`,
     chooserUrl: newEditorPath(kind),
     saveUrl: document === undefined ? newEditorPath(kind) : documentEditorPath(kind, document),
     listUrl: kind.basePath,
@@ -1251,7 +1251,7 @@ function citedPreviews(
   const cards: Record<string, CitedCardView> = {};
   for (const [property, url] of cited) {
     if (url === '') continue;
-    const context = c.var.replyContexts.read(url, c.var.siteAtRequestStart);
+    const context = c.var.replyContexts.known(url, c.var.siteAtRequestStart);
     if (context !== undefined) cards[property] = citedCardView(property, url, context);
   }
   const shown = Object.values(cards).flatMap((card) => ('unread' in card ? [] : [card]));

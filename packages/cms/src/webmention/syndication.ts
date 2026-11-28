@@ -2,39 +2,15 @@ import path from 'node:path';
 
 import type { Document } from '../content/document.ts';
 import type { CatalogReader, DocumentLookup, IndexClock } from '../content/store.ts';
-import { syndicateToOf } from '../content/syndicate-to.ts';
+import { SYNDICATION_FRONT_MATTER_KEY, syndicateToOf } from '../content/syndicate-to.ts';
 import type { SyndicationTarget } from '../content/syndicate-to.ts';
 import { publicDocumentAt } from '../content/permalinks.ts';
-import { readFileIfPresentSync, withFileLock, writeFileAtomicallySync } from '../files/atomic.ts';
-import { messageOf } from '../util/errors.ts';
+import { readFileIfPresentSync } from '../files/atomic.ts';
 import { isRecord, nonEmptyStrings } from '../util/guards.ts';
 import { canonicalLocale, DEFAULT_LOCALE, documentLanguage } from '../content/locale.ts';
 
-/**
- * Syndication targets: services such as IndieNews and Bridgy
- * Publish that take a copy of a post when it links to them and sends them a
- * webmention, and answer with the URL of the copy they made.
- *
- * Nothing here names a service. A site declares its targets in
- * {@link SYNDICATION_TARGETS_FILE}; a post selects some with its
- * `syndicate-to` list or by carrying a target's tag; the theme links to each
- * one inside the post's h-entry; the sender notifies them as it notifies any
- * linked page; and the URL each one answers with is kept in
- * {@link SYNDICATION_FILE} and printed as `u-syndication`.
- */
-
 /** Where a site declares its targets, relative to the content directory. */
 export const SYNDICATION_TARGETS_FILE = '_data/syndicationTargets.json';
-
-/**
- * Where the copies targets answered with are kept, relative to the content
- * directory: one object keyed by a post's permalink, each mapping a target's
- * URL to the copy it made. Eleventy reads it as `syndication`.
- */
-export const SYNDICATION_FILE = '_data/syndication.json';
-
-/** The front matter key, and mf2 property, for the URLs of a post's copies. */
-export const SYNDICATION_FRONT_MATTER_KEY = 'syndication';
 
 /** What an id may be made of, so it can name a form field and a Micropub uid alike. */
 const ID_PATTERN = /^[A-Za-z0-9._-]+$/;
@@ -280,166 +256,25 @@ function fillLanguage(template: string, language: string): string {
   return template.replaceAll(LANGUAGE_PLACEHOLDER, encodeURIComponent(language));
 }
 
-/** The copies an author listed by hand under `syndication`, each an http or https URL. */
-export function handSyndicationOf(extra: Record<string, unknown>): string[] {
+/**
+ * The post's copies elsewhere, its `syndication` list, each an http or https
+ * URL: those its author listed by hand and those its targets answered with.
+ */
+export function syndicationOf(extra: Record<string, unknown>): string[] {
   return nonEmptyStrings(extra[SYNDICATION_FRONT_MATTER_KEY]).flatMap(
     (value) => webUrl(value) ?? [],
   );
 }
 
-/** The copies targets answered with, kept in {@link SYNDICATION_FILE}. */
-export interface SyndicationCopies {
-  /** The copies one post has, by the target URL that made each. Never touches the network. */
-  read(permalink: string): Readonly<Record<string, string>>;
-  /** The permalink of the post a copy is of, or `undefined`. One read of the file, like {@link read}. */
-  postAt(copy: string): string | undefined;
-  /** Set or, with `undefined`, remove one target's copy of one post. */
-  write(permalink: string, target: string, copy: string | undefined): Promise<void>;
-  /** Forget every copy of a post, as when it moves to another permalink. */
-  forget(permalink: string): Promise<void>;
-}
-
-/** The copies file of one content directory. */
-export function syndicationCopies(contentDir: string): SyndicationCopies {
-  const file = path.join(contentDir, ...SYNDICATION_FILE.split('/'));
-  let cachedText: string | undefined;
-  let cached: Record<string, Record<string, string>> = {};
-  let postsByCopy: Map<string, string> | undefined;
-
-  function readAll(): Record<string, Record<string, string>> {
-    const text = readFileIfPresentSync(file);
-    if (text === undefined) {
-      cachedText = undefined;
-      cached = {};
-      postsByCopy = undefined;
-    } else if (text !== cachedText) {
-      postsByCopy = undefined;
-      cachedText = text;
-      const parsed = parseCopies(text);
-      if ('problem' in parsed) {
-        console.warn(
-          `${file} cannot be read (${parsed.problem}), so no syndication copies are shown.`,
-        );
-        cached = {};
-      } else {
-        cached = parsed.copies;
-      }
-    }
-    return cached;
-  }
-
-  /**
-   * Change the file under its lock, and write it only when something changed:
-   * a resend that gets the same copy back must not churn a file that is in the
-   * site's git history. The change sees the file as written, so an entry this
-   * cannot read is written back as it was.
-   */
-  function update(change: (all: Record<string, unknown>) => boolean): Promise<void> {
-    return withFileLock(file, () => {
-      const current = readFileIfPresentSync(file);
-      const parsed = current === undefined ? { raw: {} } : parseObject(current);
-      if ('problem' in parsed) {
-        throw new Error(
-          `${file} cannot be read (${parsed.problem}), so nothing is written to it until it is repaired.`,
-        );
-      }
-      const all = parsed.raw;
-      if (change(all)) writeFileAtomicallySync(file, `${JSON.stringify(all, null, 2)}\n`);
-    });
-  }
-
-  return {
-    read(permalink) {
-      return readAll()[permalink] ?? {};
-    },
-
-    postAt(copy) {
-      const all = readAll();
-      if (postsByCopy === undefined) {
-        postsByCopy = new Map();
-        for (const [permalink, copies] of Object.entries(all)) {
-          for (const url of Object.values(copies)) {
-            if (!postsByCopy.has(url)) postsByCopy.set(url, permalink);
-          }
-        }
-      }
-      return postsByCopy.get(copy);
-    },
-
-    write(permalink, target, copy) {
-      return update((all) => {
-        const held = all[permalink];
-        const copies = isRecord(held) ? { ...held } : {};
-        if (isRecord(held) ? copies[target] === copy : copy === undefined) return false;
-        if (copy === undefined) delete copies[target];
-        else copies[target] = copy;
-        if (Object.keys(copies).length === 0) delete all[permalink];
-        else all[permalink] = copies;
-        return true;
-      });
-    },
-
-    forget(permalink) {
-      return update((all) => {
-        if (!(permalink in all)) return false;
-        delete all[permalink];
-        return true;
-      });
-    },
-  };
-}
-
-/**
- * The public post `url` is a copy of, as its front matter `syndication` or a
- * target's answer in the copies file says, or `undefined`.
- */
+/** The public post whose `syndication` lists `url` as a copy of it, or `undefined`. */
 export function postSyndicatedAt(
   url: string,
   store: CatalogReader & DocumentLookup & IndexClock,
-  copies: SyndicationCopies,
 ): Document | undefined {
-  const copied = copies.postAt(url);
-  const fromCopies = copied === undefined ? undefined : publicDocumentAt(store, copied);
-  if (fromCopies !== undefined) return fromCopies;
   const post = store
     .listAll({ syndicated: true })
-    .find((document) => handSyndicationOf(document.extra).includes(url));
+    .find((document) => syndicationOf(document.extra).includes(url));
   return post === undefined ? undefined : publicDocumentAt(store, post.permalink);
-}
-
-/**
- * The copies file's entries, each checked, since a person may edit it by hand.
- * An entry that is not a URL is dropped rather than failing a render.
- */
-function parseCopies(
-  text: string,
-): { readonly copies: Record<string, Record<string, string>> } | { readonly problem: string } {
-  const parsed = parseObject(text);
-  if ('problem' in parsed) return parsed;
-
-  const all: Record<string, Record<string, string>> = {};
-  for (const [permalink, value] of Object.entries(parsed.raw)) {
-    if (!isRecord(value)) continue;
-    const copies: Record<string, string> = {};
-    for (const [target, copy] of Object.entries(value)) {
-      const href = webUrl(copy);
-      if (href !== undefined) copies[target] = href;
-    }
-    if (Object.keys(copies).length > 0) all[permalink] = copies;
-  }
-  return { copies: all };
-}
-
-function parseObject(
-  text: string,
-): { readonly raw: Record<string, unknown> } | { readonly problem: string } {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (error) {
-    return { problem: messageOf(error) };
-  }
-  return isRecord(parsed) ? { raw: parsed } : { problem: 'it is not a JSON object' };
 }
 
 /** The value as an absolute http or https URL, or `undefined` when it is not one. */

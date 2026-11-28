@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, beforeEach, describe, it } from 'node:test';
 
 import { changeSiteSettings } from '../__testing__/site-settings.ts';
+import { parseDocument } from '../content/parser.ts';
 import { findUser } from '../site/users.ts';
 import { CITED_SLUG_TIMEOUT_MS } from '../webmention/reply-contexts.ts';
 import { issueTokens } from '../indieauth/tokens.ts';
@@ -143,9 +144,12 @@ async function micropubSlug(cms: Cms, fields: [string, string][]): Promise<strin
   return location.replace(`${BASE}/2026/10/`, '').replace(/\/$/, '');
 }
 
-async function stored(contentDir: string): Promise<Record<string, { name?: string }>> {
-  const text = await readFile(path.join(contentDir, '_data', 'replyContexts.json'), 'utf8');
-  return JSON.parse(text) as Record<string, { name?: string }>;
+async function likedMap(contentDir: string, slug: string): Promise<unknown> {
+  const posts = path.join(contentDir, 'posts');
+  const [file] = (await readdir(posts)).filter((name) => name.endsWith(`${slug}.md`));
+  assert.ok(file !== undefined, `no post ends in ${slug}.md`);
+  const text = await readFile(path.join(posts, file), 'utf8');
+  return parseDocument(text, { path: `posts/${file}` }).extra['like-of'];
 }
 
 describe('a new untitled post that cites a page is named after its title (TASK-250)', () => {
@@ -177,20 +181,34 @@ describe('a new untitled post that cites a page is named after its title (TASK-2
     );
     await cms.replyContexts.settled();
     assert.deepEqual(contextFetches, [VIDEO, VIDEO_OEMBED], 'the page and its oEmbed, once each');
-    assert.equal(
-      (await stored(contentDir))[VIDEO]?.name,
-      'Rick Astley - Never Gonna Give You Up (Official Video)',
-    );
+    const liked = (await likedMap(contentDir, 'liked-rick-astley-never-gonna-give')) as {
+      name?: string;
+    };
+    assert.equal(liked.name, 'Rick Astley - Never Gonna Give You Up (Official Video)');
   });
 
-  it('names a post from a context the file already holds without fetching', async () => {
+  it('names a post from a context another post already holds without fetching', async () => {
     const { cms, contentDir } = await site();
-    await mkdir(path.join(contentDir, '_data'), { recursive: true });
+    await mkdir(path.join(contentDir, 'posts'), { recursive: true });
     await writeFile(
-      path.join(contentDir, '_data', 'replyContexts.json'),
-      JSON.stringify({ [DOWN]: { name: 'Held over from before' } }),
+      path.join(contentDir, 'posts', '2026-09-01-earlier.md'),
+      [
+        '---',
+        "date: '2026-09-01T09:00:00Z'",
+        'permalink: /2026/09/earlier/',
+        'like-of:',
+        `  url: ${DOWN}`,
+        '  name: Held over from before',
+        '---',
+        '',
+      ].join('\n'),
     );
+    await cms.sync();
     assert.equal(await micropubSlug(cms, [['like-of', DOWN]]), 'liked-held-over-from-before');
+    assert.deepEqual(await likedMap(contentDir, 'liked-held-over-from-before'), {
+      url: DOWN,
+      name: 'Held over from before',
+    });
   });
 
   const fallbacks = [

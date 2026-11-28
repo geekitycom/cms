@@ -7,6 +7,10 @@ import { mf2 } from 'microformats-parser';
 
 import { gifWithMetadata, jpegWithMetadata, leakedSecrets } from '../__testing__/metadata.ts';
 import { sandbox, signedIn } from '../admin/__testing__/harness.ts';
+import { citationsOf, citeOf } from '../content/citation.ts';
+import type { Cite } from '../content/citation.ts';
+import type { Document } from '../content/document.ts';
+import { parseDocument } from '../content/parser.ts';
 import type { Cms } from '../index.ts';
 import type { HostLookup } from '../util/public-address.ts';
 
@@ -185,9 +189,20 @@ async function cited(contentDir: string): Promise<string[]> {
   }
 }
 
-async function stored(contentDir: string): Promise<Record<string, Record<string, unknown>>> {
-  const text = await readFile(path.join(contentDir, '_data', 'replyContexts.json'), 'utf8');
-  return JSON.parse(text) as Record<string, Record<string, unknown>>;
+async function stored(contentDir: string, name: string): Promise<Document> {
+  const relative = `posts/2026-09-10-${name}.md`;
+  return parseDocument(await readFile(path.join(contentDir, ...relative.split('/')), 'utf8'), {
+    path: relative,
+  });
+}
+
+async function citedBy(
+  contentDir: string,
+  name: string,
+  property: string,
+): Promise<Cite | undefined> {
+  const document = await stored(contentDir, name);
+  return citeOf(property === 'in-reply-to' ? document.inReplyTo : document.extra[property]);
 }
 
 const POSTS = {
@@ -351,7 +366,7 @@ describe('a cited page’s picture', () => {
     assert.deepEqual(fetched, []);
   });
 
-  it('keeps the copies under uploads/cited, stripped, and records them in the contexts file', async () => {
+  it('keeps the copies under uploads/cited, stripped, and records them in each citing post’s map', async () => {
     const names = await cited(contentDir);
     assert.equal(names.length, 2, names.join(', '));
     for (const name of names) {
@@ -361,23 +376,30 @@ describe('a cited page’s picture', () => {
       );
     }
 
-    const contexts = await stored(contentDir);
-    assert.deepEqual(contexts[GIPHY]?.['picture'], {
-      src: `/uploads/cited/${names.find((name) => name.endsWith('.gif')) ?? ''}`,
+    const gif = {
+      url: `/uploads/cited/${names.find((name) => name.endsWith('.gif')) ?? ''}`,
       width: 40,
       height: 20,
       kind: 'photo',
-    });
-    assert.deepEqual(contexts[YOUTUBE]?.['picture'], {
-      src: `/uploads/cited/${names.find((name) => name.endsWith('.jpg')) ?? ''}`,
+    };
+    const thumbnail = {
+      url: `/uploads/cited/${names.find((name) => name.endsWith('.jpg')) ?? ''}`,
       width: 40,
       height: 20,
       kind: 'thumbnail',
       video: true,
-    });
-    assert.equal(contexts[BROKEN]?.['picture'], undefined);
-    assert.equal(contexts[HUGE]?.['picture'], undefined);
-    assert.equal(contexts[GIPHY]?.['name'], 'Happy Dance GIF by Nette');
+    };
+    for (const name of ['reposted-gif', 'liked-gif', 'hidden-gif'] as const) {
+      const [property] = POSTS[name];
+      const map = await citedBy(contentDir, name, property);
+      assert.deepEqual(map?.photo, gif, name);
+      assert.equal(map?.name, 'Happy Dance GIF by Nette', name);
+    }
+    for (const name of ['liked-video', 'reposted-video'] as const) {
+      assert.deepEqual((await citedBy(contentDir, name, POSTS[name][0]))?.photo, thumbnail, name);
+    }
+    assert.equal((await citedBy(contentDir, 'liked-broken', 'like-of'))?.photo, undefined);
+    assert.equal((await citedBy(contentDir, 'liked-huge', 'like-of'))?.photo, undefined);
   });
 
   it('leaves the copies out of the media library', async () => {
@@ -442,6 +464,10 @@ describe('a cited picture nobody cites any more', () => {
     await cms.sync();
     await cms.replyContexts.settled();
     assert.deepEqual(await cited(contentDir), both);
+    assert.equal(
+      (await citedBy(contentDir, 'two', 'like-of'))?.photo?.url,
+      `/uploads/cited/${both.find((name) => name.endsWith('.gif')) ?? ''}`,
+    );
 
     await writeFile(path.join(contentDir, 'posts', '2026-09-10-two.md'), post('two', undefined));
     await writeFile(
@@ -451,7 +477,9 @@ describe('a cited picture nobody cites any more', () => {
     await cms.sync();
     await cms.replyContexts.settled();
 
-    assert.deepEqual(await stored(contentDir), {});
+    for (const name of ['one', 'two', 'three']) {
+      assert.deepEqual(citationsOf((await stored(contentDir, name)).extra), [], name);
+    }
     assert.deepEqual(await cited(contentDir), []);
   });
 

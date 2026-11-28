@@ -40,7 +40,8 @@ export function documentSiteFrom(
     timezone: variables.siteAtRequestStart.timezone,
     wikiBase: permalinkBasesFromSettings(variables.siteAtRequestStart).wiki,
     citedContext: (target) => variables.replyContexts.describe(target),
-    storedContext: (target) => variables.replyContexts.read(target, variables.siteAtRequestStart),
+    storedContext: (target) => variables.replyContexts.known(target, variables.siteAtRequestStart),
+    citedMap: (target) => variables.replyContexts.citedMap(target),
     learnHandles: variables.learnHandles,
   };
 }

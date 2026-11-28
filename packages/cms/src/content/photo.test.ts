@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { photoAlt, photoFrontMatter, photosOf } from './photo.ts';
+import { photoAlt, photoFrontMatter, photosOf, withLibraryAlt } from './photo.ts';
 
 describe('photosOf', () => {
   it('reads each photo with its alt text, in the order the front matter lists them', () => {
@@ -71,5 +71,45 @@ describe('photoAlt (AC #7)', () => {
     assert.equal(photoAlt({ url: '/uploads/2026/10/rule.png' }, library), '');
     assert.equal(photoAlt({ url: '/uploads/2026/10/other.jpg' }, library), undefined);
     assert.equal(photoAlt({ url: 'https://cdn.example/dog.jpg' }, library), undefined);
+  });
+});
+
+describe('withLibraryAlt', () => {
+  const library = new Map([
+    ['2026/10/beach.jpg', { kind: 'described' as const, text: 'Waves at dusk' }],
+    ['2026/10/rule.png', { kind: 'decorative' as const }],
+  ]);
+
+  it('gives an upload with no alt text the library’s, keeping the entry’s other keys', () => {
+    assert.deepEqual(withLibraryAlt({ url: '/uploads/2026/10/beach.jpg', mine: 1 }, library), {
+      url: '/uploads/2026/10/beach.jpg',
+      mine: 1,
+      alt: 'Waves at dusk',
+    });
+    assert.deepEqual(withLibraryAlt('/uploads/2026/10/beach.jpg', library), {
+      url: '/uploads/2026/10/beach.jpg',
+      alt: 'Waves at dusk',
+    });
+    assert.deepEqual(withLibraryAlt({ url: '/uploads/2026/10/beach.jpg', alt: ' ' }, library), {
+      url: '/uploads/2026/10/beach.jpg',
+      alt: 'Waves at dusk',
+    });
+  });
+
+  it('never replaces the alt text the post gives', () => {
+    const entry = { url: '/uploads/2026/10/beach.jpg', alt: 'Our beach' };
+    assert.equal(withLibraryAlt(entry, library), entry);
+  });
+
+  it('leaves what the library does not describe as it is', () => {
+    for (const entry of [
+      { url: '/uploads/2026/10/rule.png' },
+      { url: '/uploads/2026/10/other.jpg' },
+      'https://cdn.example/dog.jpg',
+      'not a photo',
+      42,
+    ]) {
+      assert.equal(withLibraryAlt(entry, library), entry);
+    }
   });
 });

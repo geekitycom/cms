@@ -1,7 +1,10 @@
 import { dump } from 'js-yaml';
 
+import { CITATION_PROPERTIES, citationFrontMatter } from './citation.ts';
 import { KNOWN_FRONT_MATTER_KEYS } from './document.ts';
 import type { DocumentContent, DocumentType } from './document.ts';
+
+const CITING_KEYS = new Set<string>(CITATION_PROPERTIES);
 
 /**
  * Turn a Document back into the text of its Markdown file.
@@ -85,7 +88,9 @@ export function documentFrontMatter(document: DocumentContent): Record<string, u
   if (document.draft) data['draft'] = true;
   if (document.description !== undefined) data['description'] = document.description;
   if (document.author !== undefined) data['author'] = document.author;
-  if (document.inReplyTo !== undefined) data['in-reply-to'] = document.inReplyTo;
+  if (document.inReplyTo !== undefined) {
+    data['in-reply-to'] = citationFrontMatter(document.inReplyTo);
+  }
 
   const activitypub = activityPubOf(document);
   if (activitypub !== undefined) data['activitypub'] = activitypub;
@@ -93,7 +98,7 @@ export function documentFrontMatter(document: DocumentContent): Record<string, u
   for (const [key, value] of Object.entries(document.extra)) {
     if ((KNOWN_FRONT_MATTER_KEYS as readonly string[]).includes(key)) continue;
     if (value === undefined) continue;
-    data[key] = value;
+    data[key] = CITING_KEYS.has(key) ? citationFrontMatter(value) : value;
   }
 
   return data;

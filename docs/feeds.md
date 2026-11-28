@@ -731,7 +731,7 @@ commentsRssFeed({
   comments: feedComments(conversation.latest(20, settings), {
     baseUrl: cms.config.baseUrl,
     limit: 20,
-    cited: (url) => cms.replyContexts.read(url, settings),
+    cited: (url) => cms.replyContexts.held(url, settings),
   }),
   title: `${site.title}: comments`,
   href: '/',

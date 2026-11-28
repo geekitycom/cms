@@ -21,7 +21,7 @@ function postResolver(site: ToolSite): (objectId: string | null) => LocalPost | 
     site.store,
     site.config.baseUrl,
     readObjectIds(site.config.contentDir),
-    (url) => site.replyContexts.read(url, site.siteAtRequestStart),
+    (url) => site.replyContexts.held(url, site.siteAtRequestStart),
     (url) => site.conversation.documentOf(url),
   );
 }

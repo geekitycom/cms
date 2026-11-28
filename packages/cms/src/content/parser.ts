@@ -2,8 +2,16 @@ import { createHash } from 'node:crypto';
 
 import matter from 'gray-matter';
 
+import { isRecord } from '../util/guards.ts';
+import { citationFrontMatter } from './citation.ts';
 import { KNOWN_FRONT_MATTER_KEYS } from './document.ts';
-import type { ActivityPubMetadata, Document, DocumentContent, DocumentType } from './document.ts';
+import type {
+  ActivityPubMetadata,
+  CitationValue,
+  Document,
+  DocumentContent,
+  DocumentType,
+} from './document.ts';
 import type { HandleDirectory } from './handles.ts';
 import { renderMarkdown } from './markdown.ts';
 import { defaultPermalink, slugify } from './slug.ts';
@@ -219,15 +227,12 @@ function asRedirectFrom(value: unknown, permalink: string): string[] | undefined
   return unique.length === 0 ? undefined : unique;
 }
 
-/**
- * `in-reply-to` as text. mf2 allows a list, so a list of one is its one URL;
- * anything else that is not a string is kept as its string, which is not a
- * URL, so it is reported and refused rather than dropped from the file.
- */
-function asReplyTarget(value: unknown): string | undefined {
+function asReplyTarget(value: unknown): CitationValue | undefined {
   if (value === undefined || value === null) return undefined;
   if (Array.isArray(value) && value.length === 1) return asReplyTarget(value[0]);
-  return asString(typeof value === 'string' ? value : JSON.stringify(value));
+  const kept = citationFrontMatter(value);
+  if (isRecord(kept)) return kept;
+  return asString(typeof kept === 'string' ? kept : JSON.stringify(kept));
 }
 
 function asActivityPub(value: unknown, path: string): ActivityPubMetadata | undefined {

@@ -64,22 +64,38 @@ const EVENT = 'https://events.example/2026/10/indieweb-camp';
 const UNKNOWN = 'https://nothing.example/stored/';
 
 const FILES: Record<string, string> = {
-  '_data/replyContexts.json': JSON.stringify({
-    [ESSAY]: {
-      name: 'The Idea of "AI Slop" Is Slop - The Philosophical Salon',
-      author: { name: "Francesco D'Isa" },
-      published: '2025-11-30T10:00:00Z',
-    },
-    [TOOT]: { name: 'Gulls are *loud*', author: { name: 'Ada' } },
-    [ARTICLE]: { name: 'On gulls', site: 'Gull Weekly' },
-    [EVENT]: { name: 'IndieWeb Camp' },
-  }),
   '_data/media.json': JSON.stringify({ '2026/10/dog.jpg': { alt: 'A dog asleep on the sand' } }),
-  ...post('repost', 1, [`repost-of: ${ESSAY}`], 'Worth reading.'),
-  ...post('reply', 2, [`in-reply-to: ${TOOT}`], 'They are.'),
-  ...post('like', 3, [`like-of: ${ARTICLE}`]),
+  ...post(
+    'repost',
+    1,
+    [
+      `repost-of: ${JSON.stringify({
+        url: ESSAY,
+        name: 'The Idea of "AI Slop" Is Slop - The Philosophical Salon',
+        author: { name: "Francesco D'Isa" },
+        published: '2025-11-30T10:00:00Z',
+      })}`,
+    ],
+    'Worth reading.',
+  ),
+  ...post(
+    'reply',
+    2,
+    [
+      `in-reply-to: ${JSON.stringify({ url: TOOT, name: 'Gulls are *loud*', author: { name: 'Ada' } })}`,
+    ],
+    'They are.',
+  ),
+  ...post('like', 3, [
+    `like-of: ${JSON.stringify({ url: ARTICLE, name: 'On gulls', site: 'Gull Weekly' })}`,
+  ]),
   ...post('bookmark', 4, [`bookmark-of: ${UNKNOWN}`]),
-  ...post('rsvp', 5, [`in-reply-to: ${EVENT}`, 'rsvp: yes'], 'See you there.'),
+  ...post(
+    'rsvp',
+    5,
+    [`in-reply-to: ${JSON.stringify({ url: EVENT, name: 'IndieWeb Camp' })}`, 'rsvp: yes'],
+    'See you there.',
+  ),
   ...post(
     'review',
     6,

@@ -5,6 +5,9 @@ import { after, before, describe, it } from 'node:test';
 
 import { leakedSecrets, pngWithMetadata } from '../__testing__/metadata.ts';
 import { sandbox } from '../admin/__testing__/harness.ts';
+import { citeOf } from '../content/citation.ts';
+import type { Cite } from '../content/citation.ts';
+import { parseDocument } from '../content/parser.ts';
 import type { Cms } from '../index.ts';
 import type { HostLookup } from '../util/public-address.ts';
 
@@ -219,7 +222,7 @@ describe('a cited URL that is an image', () => {
     });
   }
 
-  it('copies the image into uploads/cited, stripped, and keeps no entry for one it could not copy', async () => {
+  it('copies the image into uploads/cited, stripped, and leaves the citation of one it could not copy bare', async () => {
     const names = await readdir(path.join(contentDir, 'uploads', 'cited'));
     assert.equal(names.filter((name) => name.endsWith('.png')).length, 1, names.join(', '));
     const [name] = names.filter((each) => each.endsWith('.png'));
@@ -228,13 +231,16 @@ describe('a cited URL that is an image', () => {
       [],
     );
 
-    const contexts = JSON.parse(
-      await readFile(path.join(contentDir, '_data', 'replyContexts.json'), 'utf8'),
-    ) as Record<string, Record<string, unknown>>;
-    assert.deepEqual(Object.keys(contexts[IMAGE] ?? {}).sort(), ['picture', 'storedAt', 'url']);
-    assert.equal((contexts[IMAGE]?.['picture'] as { kind: string }).kind, 'photo');
-    assert.equal(contexts[BIG_IMAGE], undefined);
-    assert.equal(contexts[GONE], undefined);
+    const cited = async (name: string): Promise<Cite | undefined> => {
+      const relative = `posts/2026-09-10-${name}.md`;
+      const source = await readFile(path.join(contentDir, ...relative.split('/')), 'utf8');
+      return citeOf(parseDocument(source, { path: relative }).extra['repost-of']);
+    };
+    const image = await cited('reposted-image');
+    assert.deepEqual(Object.keys(image ?? {}).sort(), ['photo', 'url']);
+    assert.equal(image?.photo?.kind, 'photo');
+    assert.deepEqual(await cited('reposted-huge'), { url: BIG_IMAGE });
+    assert.deepEqual(await cited('reposted-gone'), { url: GONE });
   });
 
   it('never asks the image’s host for anything while serving', async () => {

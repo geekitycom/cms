@@ -114,14 +114,8 @@ async function frontMatterAt(cms: Cms, url: string): Promise<Record<string, unkn
   return matter(text).data;
 }
 
-async function copies(cms: Cms): Promise<unknown> {
-  try {
-    return JSON.parse(
-      await readFile(path.join(cms.config.contentDir, '_data', 'syndication.json'), 'utf8'),
-    );
-  } catch {
-    return {};
-  }
+async function copies(cms: Cms, url: string): Promise<unknown> {
+  return (await frontMatterAt(cms, url))['syndication'];
 }
 
 /**
@@ -210,7 +204,7 @@ describe('selecting targets on a create (AC #2)', () => {
     assert.ok(location !== null);
     assert.deepEqual((await frontMatterAt(cms, location))['syndicate-to'], ['news']);
     assert.deepEqual(news.sent, [{ source: location, target: NEWS }], 'the target was told');
-    assert.deepEqual(await copies(cms), { [new URL(location).pathname]: { [NEWS]: NEWS_COPY } });
+    assert.deepEqual(await copies(cms, location), [NEWS_COPY]);
     const html = await (await cms.app.request(new URL(location).pathname)).text();
     assert.ok(html.includes(NEWS_COPY), 'the post prints the copy the target made');
   });
@@ -371,5 +365,87 @@ describe('changing targets on an update (AC #4)', () => {
     });
     assert.equal(response.status, 204, await response.clone().text());
     assert.deepEqual((await frontMatterAt(cms, URL_OF_POST))['syndicate-to'], ['elsewhere']);
+  });
+});
+
+describe('the copies a post lists under syndication', () => {
+  const ELSEWHERE = 'https://social.example/@me/1';
+  const POST = [
+    '---',
+    'title: Copied',
+    "date: '2026-09-01T09:00:00Z'",
+    "updated: '2026-09-02T09:00:00Z'",
+    'permalink: /2026/09/copied/',
+    `author: ${FIRST_ADMIN.username}`,
+    'syndication:',
+    `  - ${NEWS_COPY}`,
+    '---',
+    '',
+    'Copied.',
+    '',
+  ].join('\n');
+  const URL_OF_POST = `${BASE}/2026/09/copied/`;
+
+  const copied = async (): Promise<Site> => await site({ 'posts/2026-09-01-copied.md': POST });
+
+  it('reports them in q=source', async () => {
+    const { cms, token } = await copied();
+    const source = (await query(cms, token, `q=source&url=${encodeURIComponent(URL_OF_POST)}`)) as {
+      properties: Record<string, unknown>;
+    };
+    assert.deepEqual(source.properties['syndication'], [NEWS_COPY]);
+  });
+
+  it('writes the ones a create sends into the post', async () => {
+    const { cms, token } = await site();
+    const response = await postJson(cms, token, {
+      type: ['h-entry'],
+      properties: { content: ['Copied by hand.'], syndication: [ELSEWHERE] },
+    });
+    assert.equal(response.status, 201, await response.clone().text());
+    const location = response.headers.get('location') ?? '';
+    assert.deepEqual((await frontMatterAt(cms, location))['syndication'], [ELSEWHERE]);
+  });
+
+  it('refuses one that is not a web address', async () => {
+    const { cms, token } = await site();
+    const response = await postJson(cms, token, {
+      type: ['h-entry'],
+      properties: { content: ['Copied.'], syndication: ['javascript:alert(1)'] },
+    });
+    assert.equal(response.status, 400);
+  });
+
+  it('adds and deletes them on an update', async () => {
+    const { cms, token } = await copied();
+    const added = await postJson(cms, token, {
+      action: 'update',
+      url: URL_OF_POST,
+      add: { syndication: [ELSEWHERE] },
+    });
+    assert.equal(added.status, 204, await added.clone().text());
+    assert.deepEqual((await frontMatterAt(cms, URL_OF_POST))['syndication'], [
+      NEWS_COPY,
+      ELSEWHERE,
+    ]);
+
+    const deleted = await postJson(cms, token, {
+      action: 'update',
+      url: URL_OF_POST,
+      delete: ['syndication'],
+    });
+    assert.equal(deleted.status, 204, await deleted.clone().text());
+    assert.equal((await frontMatterAt(cms, URL_OF_POST))['syndication'], undefined);
+  });
+
+  it('keeps them through an update that does not name them', async () => {
+    const { cms, token } = await copied();
+    const response = await postJson(cms, token, {
+      action: 'update',
+      url: URL_OF_POST,
+      replace: { content: ['Copied again.'] },
+    });
+    assert.equal(response.status, 204, await response.clone().text());
+    assert.deepEqual((await frontMatterAt(cms, URL_OF_POST))['syndication'], [NEWS_COPY]);
   });
 });

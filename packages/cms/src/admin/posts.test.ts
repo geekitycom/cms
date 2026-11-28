@@ -1160,12 +1160,12 @@ describe('photos in the post editor (TASK-166 AC #5, #7)', () => {
       await writeFile(path.join(uploads, name), new Uint8Array(8));
     }
     await writeFile(path.join(uploads, 'episode.mp3'), new Uint8Array(8));
+    const cms = await box.site({ contentDir, ...config });
     await mkdir(path.join(contentDir, '_data'), { recursive: true });
     await writeFile(
       path.join(contentDir, '_data', 'media.json'),
       JSON.stringify({ '2026/10/dog.jpg': { alt: 'A dog asleep on a rug' } }),
     );
-    const cms = await box.site({ contentDir, ...config });
     return { contentDir, agent: await signedIn(cms) };
   }
 
@@ -1225,13 +1225,26 @@ describe('photos in the post editor (TASK-166 AC #5, #7)', () => {
     ]);
   });
 
-  it('keeps an upload’s alt text in the library when the post gives none', async () => {
+  it('writes the library’s alt text into a photo the post gives none', async () => {
     const { contentDir, agent } = await beach();
 
     await submit(agent, '/admin/posts/beach', { 'photo-url-0': '/uploads/2026/10/dog.jpg' });
 
     assert.deepEqual((await frontMatter(contentDir))['photo'], [
-      { url: '/uploads/2026/10/dog.jpg' },
+      { url: '/uploads/2026/10/dog.jpg', alt: 'A dog asleep on a rug' },
+    ]);
+  });
+
+  it('keeps the alt text the post gives over the library’s', async () => {
+    const { contentDir, agent } = await beach();
+
+    await submit(agent, '/admin/posts/beach', {
+      'photo-url-0': '/uploads/2026/10/dog.jpg',
+      'photo-alt-0': 'Our dog, asleep',
+    });
+
+    assert.deepEqual((await frontMatter(contentDir))['photo'], [
+      { url: '/uploads/2026/10/dog.jpg', alt: 'Our dog, asleep' },
     ]);
   });
 
@@ -1285,7 +1298,7 @@ describe('photos in the post editor (TASK-166 AC #5, #7)', () => {
     });
     assert.equal(described.status, 303, 'the library describes dog.jpg');
     assert.deepEqual((await frontMatter(contentDir))['photo'], [
-      { url: '/uploads/2026/10/dog.jpg' },
+      { url: '/uploads/2026/10/dog.jpg', alt: 'A dog asleep on a rug' },
     ]);
   });
 });

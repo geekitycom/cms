@@ -192,6 +192,187 @@
       }
     }
   },
+  "cited created": {
+    "path": "posts/2026-09-20-cited.md",
+    "file": "---\ndate: '2026-09-20T12:00:00Z'\nupdated: '2026-09-20T12:00:00Z'\npermalink: /2026/09/cited/\ndraft: true\nauthor: ada\nin-reply-to:\n  url: https://elsewhere.example/replied\n  name: A post replied to\n  author:\n    name: Grace\n    url: https://elsewhere.example/\n  published: '2026-08-30T08:00:00Z'\n  text: What it says.\n  photo:\n    url: https://elsewhere.example/picture.jpg\n    alt: A picture\nlike-of:\n  url: https://elsewhere.example/liked\n  author: Grace\n---\n\nQuite right.\n",
+    "source": {
+      "type": ["h-entry"],
+      "properties": {
+        "content": ["Quite right."],
+        "in-reply-to": [
+          {
+            "type": ["h-cite"],
+            "properties": {
+              "url": ["https://elsewhere.example/replied"],
+              "name": ["A post replied to"],
+              "author": [
+                {
+                  "type": ["h-card"],
+                  "properties": {
+                    "name": ["Grace"],
+                    "url": ["https://elsewhere.example/"]
+                  }
+                }
+              ],
+              "published": ["2026-08-30T08:00:00Z"],
+              "content": ["What it says."],
+              "photo": [
+                {
+                  "value": "https://elsewhere.example/picture.jpg",
+                  "alt": "A picture"
+                }
+              ]
+            }
+          }
+        ],
+        "like-of": [
+          {
+            "type": ["h-cite"],
+            "properties": {
+              "url": ["https://elsewhere.example/liked"],
+              "author": ["Grace"]
+            }
+          }
+        ],
+        "post-status": ["draft"],
+        "published": ["2026-09-20T12:00:00Z"],
+        "visibility": ["public"]
+      }
+    }
+  },
+  "cited update 0": {
+    "path": "posts/2026-09-20-cited.md",
+    "file": "---\ndate: '2026-09-20T12:00:00Z'\nupdated: '2026-09-20T12:00:00Z'\npermalink: /2026/09/cited/\ndraft: true\nauthor: ada\nin-reply-to:\n  url: https://elsewhere.example/replied\n  name: A post replied to\n  author:\n    name: Grace\n    url: https://elsewhere.example/\n  published: '2026-08-30T08:00:00Z'\n  text: What it says.\n  photo:\n    url: https://elsewhere.example/picture.jpg\n    alt: A picture\nlike-of:\n  url: https://elsewhere.example/liked-again\n  name: Liked again\n---\n\nQuite right.\n",
+    "source": {
+      "type": ["h-entry"],
+      "properties": {
+        "content": ["Quite right."],
+        "in-reply-to": [
+          {
+            "type": ["h-cite"],
+            "properties": {
+              "url": ["https://elsewhere.example/replied"],
+              "name": ["A post replied to"],
+              "author": [
+                {
+                  "type": ["h-card"],
+                  "properties": {
+                    "name": ["Grace"],
+                    "url": ["https://elsewhere.example/"]
+                  }
+                }
+              ],
+              "published": ["2026-08-30T08:00:00Z"],
+              "content": ["What it says."],
+              "photo": [
+                {
+                  "value": "https://elsewhere.example/picture.jpg",
+                  "alt": "A picture"
+                }
+              ]
+            }
+          }
+        ],
+        "like-of": [
+          {
+            "type": ["h-cite"],
+            "properties": {
+              "url": ["https://elsewhere.example/liked-again"],
+              "name": ["Liked again"]
+            }
+          }
+        ],
+        "post-status": ["draft"],
+        "published": ["2026-09-20T12:00:00Z"],
+        "visibility": ["public"]
+      }
+    }
+  },
+  "cited update 1": {
+    "path": "posts/2026-09-20-cited.md",
+    "file": "---\ndate: '2026-09-20T12:00:00Z'\nupdated: '2026-09-20T12:00:00Z'\npermalink: /2026/09/cited/\ndraft: true\nauthor: ada\nin-reply-to:\n  url: https://elsewhere.example/replied\n  name: A post replied to\n  author:\n    name: Grace\n    url: https://elsewhere.example/\n  published: '2026-08-30T08:00:00Z'\n  text: What it says.\n  photo:\n    url: https://elsewhere.example/picture.jpg\n    alt: A picture\nlike-of:\n  url: https://elsewhere.example/liked-again\n  name: Liked again\n---\n\nQuite right.\n",
+    "source": {
+      "type": ["h-entry"],
+      "properties": {
+        "content": ["Quite right."],
+        "in-reply-to": [
+          {
+            "type": ["h-cite"],
+            "properties": {
+              "url": ["https://elsewhere.example/replied"],
+              "name": ["A post replied to"],
+              "author": [
+                {
+                  "type": ["h-card"],
+                  "properties": {
+                    "name": ["Grace"],
+                    "url": ["https://elsewhere.example/"]
+                  }
+                }
+              ],
+              "published": ["2026-08-30T08:00:00Z"],
+              "content": ["What it says."],
+              "photo": [
+                {
+                  "value": "https://elsewhere.example/picture.jpg",
+                  "alt": "A picture"
+                }
+              ]
+            }
+          }
+        ],
+        "like-of": [
+          {
+            "type": ["h-cite"],
+            "properties": {
+              "url": ["https://elsewhere.example/liked-again"],
+              "name": ["Liked again"]
+            }
+          }
+        ],
+        "post-status": ["draft"],
+        "published": ["2026-09-20T12:00:00Z"],
+        "visibility": ["public"]
+      }
+    }
+  },
+  "cited update 2": {
+    "path": "posts/2026-09-20-cited.md",
+    "file": "---\ndate: '2026-09-20T12:00:00Z'\nupdated: '2026-09-20T12:00:00Z'\npermalink: /2026/09/cited/\ndraft: true\nauthor: ada\nin-reply-to: https://elsewhere.example/replied-elsewhere\nlike-of:\n  url: https://elsewhere.example/liked-again\n  name: Liked again\n---\n\nQuite right.\n",
+    "source": {
+      "type": ["h-entry"],
+      "properties": {
+        "content": ["Quite right."],
+        "in-reply-to": ["https://elsewhere.example/replied-elsewhere"],
+        "like-of": [
+          {
+            "type": ["h-cite"],
+            "properties": {
+              "url": ["https://elsewhere.example/liked-again"],
+              "name": ["Liked again"]
+            }
+          }
+        ],
+        "post-status": ["draft"],
+        "published": ["2026-09-20T12:00:00Z"],
+        "visibility": ["public"]
+      }
+    }
+  },
+  "cited update 3": {
+    "path": "posts/2026-09-20-cited.md",
+    "file": "---\ndate: '2026-09-20T12:00:00Z'\nupdated: '2026-09-20T12:00:00Z'\npermalink: /2026/09/cited/\ndraft: true\nauthor: ada\nin-reply-to: https://elsewhere.example/replied-elsewhere\n---\n\nQuite right.\n",
+    "source": {
+      "type": ["h-entry"],
+      "properties": {
+        "content": ["Quite right."],
+        "in-reply-to": ["https://elsewhere.example/replied-elsewhere"],
+        "post-status": ["draft"],
+        "published": ["2026-09-20T12:00:00Z"],
+        "visibility": ["public"]
+      }
+    }
+  },
   "event created": {
     "path": "posts/2026-09-20-a-party.md",
     "file": "---\ntitle: A party\ndate: '2026-09-20T12:00:00Z'\nupdated: '2026-09-20T12:00:00Z'\npermalink: /2026/09/a-party/\ndraft: true\nauthor: ada\nstart: '2026-10-01T18:00:00Z'\nend: '2026-10-01T22:00:00Z'\nlocation: The hall\n---\n",
@@ -293,6 +474,13 @@
     "body": {
       "error": "invalid_request",
       "error_description": "Bookmark of has to be a web address, like https://example.com/a-post/."
+    }
+  },
+  "h-cite refused": {
+    "status": 400,
+    "body": {
+      "error": "invalid_request",
+      "error_description": "like-of is a web address or an h-cite with one as its url."
     }
   },
   "photo refused": {

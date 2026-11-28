@@ -1,4 +1,11 @@
-import { CITATION_VERBS, citationOf, citationsOf, citedPageName } from './citation.ts';
+import {
+  CITATION_VERBS,
+  citationOf,
+  citationsOf,
+  citationText,
+  citedPageIn,
+  citedPageName,
+} from './citation.ts';
 import type { CitationProperty, CitedPageReader } from './citation.ts';
 import type { Document } from './document.ts';
 import { eventOf, instantOf } from './event.ts';
@@ -87,7 +94,7 @@ export function showsTitle(document: Pick<Document, 'title' | 'html' | 'descript
  * or https URL, and `undefined` otherwise, which is also when it is no reply.
  */
 export function replyTarget(document: Pick<Document, 'inReplyTo'>): string | undefined {
-  return validUrl(document.inReplyTo);
+  return validUrl(citationText(document.inReplyTo));
 }
 
 /** The parts of a document Post Type Discovery reads. */
@@ -98,7 +105,7 @@ function propertiesOf(document: PostDocument): PostProperties {
     name: document.title,
     content: htmlToText(document.html),
     summary: document.description,
-    'in-reply-to': document.inReplyTo,
+    'in-reply-to': citationText(document.inReplyTo),
     start: eventOf(document.extra)?.start,
     rsvp: rsvpOf(document.extra),
     item: reviewOf(document.extra)?.item.name,
@@ -142,7 +149,7 @@ function wordlessLabel(document: PostDocument, cited: CitedPageReader | undefine
     return alt === '' ? 'Photo' : firstWords(alt);
   }
   const citing = (verb: string, url: string): string => {
-    const context = cited?.(url);
+    const context = citedPageIn(document, url) ?? cited?.(url);
     const name = citedPageName(url, context);
     const author = context?.name === undefined ? context?.author?.name : undefined;
     return author === undefined ? `${verb} ${name}` : `${verb} ${name} by ${author}`;

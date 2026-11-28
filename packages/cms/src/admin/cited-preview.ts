@@ -63,5 +63,5 @@ export function mountCitedPreview(
 
 async function contextOf(c: Context<GeekityEnv>, url: string) {
   const { replyContexts, siteAtRequestStart } = c.var;
-  return replyContexts.read(url, siteAtRequestStart) ?? (await replyContexts.readNow(url));
+  return replyContexts.known(url, siteAtRequestStart) ?? (await replyContexts.readNow(url));
 }

@@ -33,10 +33,7 @@ const CONTENT: Record<string, string> = {
     { id: 'indienews', name: 'IndieNews', url: INDIENEWS, tag: 'indienews' },
     { id: 'mastodon', name: 'Mastodon', url: MASTODON },
   ]),
-  '_data/syndication.json': JSON.stringify({
-    '/2026/09/tagged/': { [INDIENEWS]: INDIENEWS_COPY },
-  }),
-  'posts/tagged.md': post('tagged', ['tags: [indienews]']),
+  'posts/tagged.md': post('tagged', ['tags: [indienews]', 'syndication:', `  - ${INDIENEWS_COPY}`]),
   'posts/listed.md': post('listed', ['syndicate-to: [mastodon]']),
   'posts/by-hand.md': post('by-hand', [
     'syndication:',

@@ -306,7 +306,7 @@ function commentRow(c: Context<GeekityEnv>, comment: PostComment): CommentRow {
     post:
       document === undefined
         ? comment.slug
-        : postLabel(document, (url) => c.var.replyContexts.read(url, c.var.siteAtRequestStart)),
+        : postLabel(document, (url) => c.var.replyContexts.held(url, c.var.siteAtRequestStart)),
     postUrl: comment.permalink === '' ? null : comment.permalink,
     editUrl:
       document === undefined ? null : documentEditorPath(DOCUMENT_SCREENS[document.type], document),

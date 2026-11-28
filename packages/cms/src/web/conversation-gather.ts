@@ -1,3 +1,4 @@
+import { citationText } from '../content/citation.ts';
 import { avatarHref } from '../avatars/avatars.ts';
 import { commentAnchor, commentNames } from '../comments/conversation.ts';
 import type { Interaction, InteractionAuthor } from '../comments/conversation.ts';
@@ -127,7 +128,7 @@ function fromReplyPosts(
   const held = new Map<string, Interaction>();
   const withdrawn = new Set<string>();
   for (const answer of context.store.listRepliesTo([...names.keys()])) {
-    const target = names.get(answer.inReplyTo ?? '');
+    const target = names.get(citationText(answer.inReplyTo));
     if (target === undefined || seen.has(answer.path)) continue;
     const under = gather(context, answer, new Set([...seen, answer.path]));
     const top = (entry: Interaction): Interaction =>

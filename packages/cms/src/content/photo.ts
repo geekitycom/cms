@@ -70,6 +70,20 @@ export function photoAlt(photo: Photo, library: AltTextLibrary): string | undefi
   return described.kind === 'described' ? described.text : '';
 }
 
+/**
+ * A photo entry as the front matter spells it, with the media library's alt
+ * text written in when the entry gives none, so the file describes the photo
+ * without the library. An entry with its own alt text, or one the library does
+ * not describe, comes back as it was.
+ */
+export function withLibraryAlt(entry: unknown, library: AltTextLibrary): unknown {
+  const photo = photoOf(entry);
+  if (photo === undefined || photo.alt !== undefined) return entry;
+  const alt = photoAlt(photo, library);
+  if (alt === undefined || alt === '') return entry;
+  return typeof entry === 'string' ? { url: photo.url, alt } : { ...(entry as object), alt };
+}
+
 export function photoOf(value: unknown): Photo | undefined {
   if (typeof value === 'string') {
     const url = value.trim();

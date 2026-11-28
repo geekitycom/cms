@@ -14,11 +14,11 @@ import { forgetSpellings, markTagsStaleBeforeWrite } from './spellings.ts';
 const UPSERT_SQL = `
   INSERT INTO documents (
     path, type, slug, permalink, title, date, date_sort, updated, draft, trashed,
-    description, author, in_reply_to, activitypub, extra, body, html, hash,
+    description, author, in_reply_to, in_reply_to_cite, activitypub, extra, body, html, hash,
     replies_key, reply_post_key, keys_base
   ) VALUES (
     :path, :type, :slug, :permalink, :title, :date, :date_sort, :updated, :draft, :trashed,
-    :description, :author, :in_reply_to, :activitypub, :extra, :body, :html, :hash,
+    :description, :author, :in_reply_to, :in_reply_to_cite, :activitypub, :extra, :body, :html, :hash,
     :replies_key, :reply_post_key, :keys_base
   )
   ON CONFLICT (path) DO UPDATE SET
@@ -34,6 +34,7 @@ const UPSERT_SQL = `
     description = excluded.description,
     author = excluded.author,
     in_reply_to = excluded.in_reply_to,
+    in_reply_to_cite = excluded.in_reply_to_cite,
     activitypub = excluded.activitypub,
     extra = excluded.extra,
     body = excluded.body,

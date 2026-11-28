@@ -1,3 +1,5 @@
+import { CITATION_PROPERTIES } from './citation.ts';
+import { citationToMicropub, citedUrlOf } from './cite-micropub.ts';
 import type { Document } from './document.ts';
 import { formFor } from './document-form.ts';
 import type { EditorForm } from './document-form.ts';
@@ -14,6 +16,8 @@ import { visibilityOf } from './visibility.ts';
 import { createForm, keptPrivately, keptRefusal, propertyName } from './micropub-create.ts';
 import type { CreateSite } from './micropub-create.ts';
 
+const CITING: ReadonlySet<string> = new Set(['in-reply-to', ...CITATION_PROPERTIES]);
+
 type Updatable = Readonly<Record<string, readonly (keyof EditorForm)[]>>;
 
 const CORE_UPDATABLE: Updatable = {
@@ -21,7 +25,7 @@ const CORE_UPDATABLE: Updatable = {
   content: ['body'],
   summary: ['description'],
   category: ['tags'],
-  'in-reply-to': ['inReplyTo'],
+  'in-reply-to': ['inReplyTo', 'cited'],
   published: ['date'],
   'post-status': [],
   'p3k-content-type': [],
@@ -71,7 +75,10 @@ export function sourceProperties(
   text('content', document.body.trim());
   text('summary', document.description);
   if (document.tags.length > 0) properties['category'] = [...document.tags];
-  text('in-reply-to', document.inReplyTo);
+  if (document.inReplyTo !== undefined) {
+    const inReplyTo = citationToMicropub(document.inReplyTo, site.baseUrl);
+    if (inReplyTo !== '') properties['in-reply-to'] = [inReplyTo];
+  }
   text('published', document.date);
   properties['post-status'] = [document.draft ? 'draft' : 'published'];
   const visibility = visibilityOf(document);
@@ -215,8 +222,11 @@ function changed(current: readonly unknown[], change: Change): unknown[] {
       return [...current, ...change.values];
     case 'delete': {
       if (change.values === undefined) return [];
-      const gone = new Set(change.values.map((value) => JSON.stringify(value)));
-      return current.filter((value) => !gone.has(JSON.stringify(value)));
+      const identity = CITING.has(change.property)
+        ? (value: unknown) => JSON.stringify(citedUrlOf(value))
+        : (value: unknown) => JSON.stringify(value);
+      const gone = new Set(change.values.map(identity));
+      return current.filter((value) => !gone.has(identity(value)));
     }
   }
 }

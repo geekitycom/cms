@@ -2,8 +2,9 @@ import { COMMENTS_FRONT_MATTER_KEY } from './comments.ts';
 import { CONTACT_FRONT_MATTER_KEY } from './contact.ts';
 import { LANG_FRONT_MATTER_KEY } from './language.ts';
 import type { SyndicationTarget } from './syndicate-to.ts';
+import { citationText, keptCitation } from './citation.ts';
 import type { CitationProperty } from './citation.ts';
-import type { Document } from './document.ts';
+import type { CitationValue, Document } from './document.ts';
 import type { DocumentKind } from './document-kind.ts';
 import type { Enclosure } from './enclosure.ts';
 import { BLANK_ENCLOSURE_FORM } from './enclosure-form.ts';
@@ -142,10 +143,24 @@ export interface EditorForm {
   location: LocationForm;
   /** The ids of the declared syndication targets it selects. Posts only. */
   syndicateTo: string[];
+  /**
+   * The post's copies elsewhere, its `syndication` list, when a Micropub
+   * request sets it. The editor has no field for it, so a save from the
+   * editor leaves the list as the file has it.
+   */
+  syndication?: string[];
   body: string;
   /** The hash of the file the form was filled in from; empty for a new one. */
   hash: string;
+  /**
+   * The maps of cited pages a Micropub request sent, by citing key. A save
+   * stores one while its URL is the one its field holds. The editor sends none.
+   */
+  cited?: CitedMaps;
 }
+
+/** A map of a cited page for each citing key that has one. */
+export type CitedMaps = Readonly<Partial<Record<'in-reply-to' | CitationProperty, CitationValue>>>;
 
 const BLANK_POST_FIELDS = {
   rsvp: '',
@@ -235,7 +250,7 @@ export function formFor(
     categories: document.categories.join(', '),
     description: document.description ?? '',
     author: document.author ?? '',
-    inReplyTo: document.inReplyTo ?? '',
+    inReplyTo: citationText(document.inReplyTo),
     ...postFieldsForm(kind, (field) => field.read(document, timezone)),
     lang:
       typeof document.extra[LANG_FRONT_MATTER_KEY] === 'string'
@@ -340,7 +355,7 @@ export function formInReplyTo(
   kind: DocumentKind,
   form: EditorForm,
   document: Document | undefined,
-): string | undefined {
+): CitationValue | undefined {
   if (!kind.replies) return document?.inReplyTo;
-  return form.inReplyTo === '' ? undefined : form.inReplyTo;
+  return keptCitation(form.cited?.['in-reply-to'] ?? document?.inReplyTo, form.inReplyTo);
 }

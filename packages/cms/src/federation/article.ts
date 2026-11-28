@@ -24,7 +24,7 @@ import {
 import { Temporal as TemporalPolyfill } from '@js-temporal/polyfill';
 import path from 'node:path';
 
-import { CITATION_VERBS, citationsOf, citedPageName } from '../content/citation.ts';
+import { CITATION_VERBS, citationsOf, citedPageIn, citedPageName } from '../content/citation.ts';
 import type { CitedPageReader } from '../content/citation.ts';
 import { reviewHtml, reviewOf } from '../content/review.ts';
 import { RSVP_PHRASES, rsvpOf } from '../content/rsvp.ts';
@@ -569,7 +569,7 @@ function citing(document: Document, cited: CitedPageReader): string {
   return lines
     .map(({ verb, url }) => {
       const href = escapeAttribute(url);
-      const name = escapeText(citedPageName(url, cited(url)));
+      const name = escapeText(citedPageName(url, citedPageIn(document, url) ?? cited(url)));
       return `<p>${verb} <a href="${href}">${name}</a></p>\n`;
     })
     .join('');

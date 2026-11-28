@@ -382,7 +382,7 @@ describe('the reply context of a reply post answering this site (AC #3)', () => 
     await settled(cms);
 
     assert.deepEqual(looked, [], 'nothing was looked up');
-    const context = cms.replyContexts.read(
+    const context = cms.replyContexts.known(
       `${BASE_URL}${POST_URL}`,
       await cms.settings.values(SITE),
     );

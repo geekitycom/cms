@@ -130,7 +130,7 @@ export function mountComments(app: Hono<GeekityEnv>): void {
     const outcome = await submitComment({
       records: { admin, contentDir: config.contentDir, dataDir: config.dataDir },
       document,
-      cited: (url) => c.var.replyContexts.read(url, c.var.siteAtRequestStart),
+      cited: (url) => c.var.replyContexts.held(url, c.var.siteAtRequestStart),
       form,
       dataDir: config.dataDir,
       baseUrl: config.baseUrl,

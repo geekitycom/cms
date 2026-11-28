@@ -618,6 +618,10 @@ export const MIGRATIONS: readonly Migration[] = [
     version: 32,
     sql: `ALTER TABLE comments ADD COLUMN carriers TEXT;`,
   },
+  {
+    version: 33,
+    sql: `ALTER TABLE webmentions_sent ADD COLUMN copy TEXT;`,
+  },
 ];
 
 export function openAdminDatabase(dataDir: string, now: Clock): DatabaseSync {

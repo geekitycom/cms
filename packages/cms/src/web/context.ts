@@ -5,6 +5,7 @@ import { photoAlt, photosOf } from '../content/photo.ts';
 import type { SharedLocation } from '../content/location.ts';
 import { citationsOf, shownInFull } from '../content/citation.ts';
 import { originalOf } from '../content/original.ts';
+import { sizeAttributes } from '../webmention/cited-picture.ts';
 import type { CitedImage, CitedPicture } from '../webmention/cited-picture.ts';
 import type { Citation, CitedPageReader } from '../content/citation.ts';
 import { eventOf } from '../content/event.ts';
@@ -23,7 +24,7 @@ import { escapeAttribute } from '../util/html.ts';
 import type { AuthorContext } from '../site/authors.ts';
 import { feedExcerpt } from '../content/excerpt.ts';
 import { documentLanguage } from '../content/locale.ts';
-import { handSyndicationOf } from '../webmention/syndication.ts';
+import { syndicationOf } from '../webmention/syndication.ts';
 
 /**
  * What Eleventy calls `page`: the data about the document being rendered, as
@@ -139,9 +140,9 @@ export interface DocumentContext {
    */
   photos: PhotoContext[];
   /**
-   * The post's copies elsewhere, each printed as `u-syndication`:
-   * the URLs its `syndication` front matter lists by hand, and on a post's own
-   * page the copies its syndication targets answered with. Over the raw front
+   * The post's copies elsewhere, each printed as `u-syndication`: the URLs
+   * its `syndication` front matter lists, whether written by hand or by the
+   * CMS when a syndication target answered with a copy. Over the raw front
    * matter value, so a theme always reads this shape. Empty when there are none.
    */
   syndication: SyndicationLink[];
@@ -189,7 +190,7 @@ export interface SyndicationLink {
 }
 
 /** Copies as a theme links them, each URL once. */
-export function syndicationLinks(urls: readonly string[]): SyndicationLink[] {
+function syndicationLinks(urls: readonly string[]): SyndicationLink[] {
   return [...new Set(urls)].map(hostLink);
 }
 
@@ -320,7 +321,7 @@ export function documentContext(
     // Over the raw front-matter value the spread above put here.
     lang: documentLanguage(document),
     enclosure: enclosureContext(document),
-    syndication: syndicationLinks(handSyndicationOf(document.extra)),
+    syndication: syndicationLinks(syndicationOf(document.extra)),
     original:
       original === undefined
         ? undefined
@@ -388,7 +389,7 @@ export interface CitedPhotoContext extends CitedImage {
 export function citedPhotoContext(photo: CitedImage, images: ImageConfig): CitedPhotoContext {
   const tag =
     `<img class="u-photo cite-avatar" src="${escapeAttribute(photo.src)}" alt=""` +
-    ` width="${String(photo.width)}" height="${String(photo.height)}" loading="lazy" decoding="async">`;
+    `${sizeAttributes(photo)} loading="lazy" decoding="async">`;
   return { ...photo, imgHtml: siteImageMarkup(images, tag) };
 }
 
@@ -405,7 +406,7 @@ export function citedPictureContext(
 ): CitedPictureContext {
   const tag =
     `<img class="u-photo" src="${escapeAttribute(picture.src)}" alt="${escapeAttribute(alt)}"` +
-    ` width="${String(picture.width)}" height="${String(picture.height)}" loading="lazy" decoding="async">`;
+    `${sizeAttributes(picture)} loading="lazy" decoding="async">`;
   return {
     ...picture,
     shownInFull: shownInFull(property, picture),

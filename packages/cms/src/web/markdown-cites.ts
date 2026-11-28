@@ -2,6 +2,7 @@ import { CITATION_VERBS, citationsOf, citedPageName } from '../content/citation.
 import type { Document } from '../content/document.ts';
 import { replyTarget } from '../content/post-type.ts';
 import { RSVP_PHRASES, rsvpOf } from '../content/rsvp.ts';
+import { citedContextIn } from '../webmention/cited-context.ts';
 import type { ReplyContext } from '../webmention/reply-context.ts';
 import type { MarkdownCite } from './markdown-page.ts';
 import { replyContextFor } from './page-context.ts';
@@ -11,7 +12,7 @@ export function markdownCites(
   citedPage: ((url: string) => ReplyContext | undefined) | undefined,
 ): MarkdownCite[] {
   const cite = (verb: string, target: string): MarkdownCite =>
-    markdownCite(verb, target, citedPage?.(target));
+    markdownCite(verb, target, citedContextIn(document, target, citedPage));
   const target = replyTarget(document);
   const rsvp = rsvpOf(document.extra);
   return [

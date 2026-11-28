@@ -125,10 +125,10 @@ export interface Cms {
   readonly webmentions: WebmentionService;
   /**
    * What a post shows of the page it answers, reposts, likes or bookmarks:
-   * fetched when the post is saved or synced, kept in
-   * `content/_data/replyContexts.json`, and read from there when a page is
-   * drawn. Already subscribed to the index; a site or a test reaches for it to
-   * wait for the fetches in flight.
+   * fetched when the post is saved or synced and written into the post's own
+   * map of that page, which is what a page is drawn from. Already subscribed
+   * to the index; a site or a test reaches for it to wait for the fetches in
+   * flight.
    */
   readonly replyContexts: ReplyContextService;
   /**
@@ -450,8 +450,10 @@ export function createCms(
       return services.notifier.notify(urls);
     },
 
-    sync() {
-      return content.sync();
+    async sync() {
+      const result = await content.sync();
+      await services.selfContainedPosts();
+      return result;
     },
 
     async serve() {

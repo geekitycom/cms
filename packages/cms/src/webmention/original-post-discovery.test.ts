@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, beforeEach, describe, it } from 'node:test';
@@ -9,6 +7,8 @@ import { after, beforeEach, describe, it } from 'node:test';
 import { remoteHostsDoNotExist } from '../__testing__/offline.ts';
 import { csrfField, FIRST_ADMIN } from '../admin/__testing__/harness.ts';
 import { updateComment } from '../comments/records.ts';
+import { citeOf } from '../content/citation.ts';
+import { parseDocument } from '../content/parser.ts';
 import { seedActorKeys } from '../federation/__testing__/keys.ts';
 import { signedInAs } from '../federation/__testing__/session.ts';
 import { createCms } from '../index.ts';
@@ -264,11 +264,12 @@ describe('replying to a silo copy that links to its original (TASK-197)', () => 
       new RegExp(`<a class="u-in-reply-to" href="${SILO}">`),
       'the copy is still what the post replies to, so the silo can thread it',
     );
-    assert.match(
-      await postFile(cms),
-      new RegExp(`in-reply-to: '?${SILO}'?`),
-      'the file is as written',
+    const cite = citeOf(
+      parseDocument(await postFile(cms), { path: 'posts/re-beans.md' }).inReplyTo,
     );
+    assert.equal(cite?.url, SILO, 'the file still replies to the copy');
+    assert.equal(cite?.original, ORIGINAL, 'and its map names the original');
+    assert.equal(cite?.name, 'Growing beans');
   });
 
   it('tells the original nothing when it does not claim the copy', async () => {
@@ -376,23 +377,6 @@ describe('a response to one of this site’s syndicated copies (TASK-197)', () =
     assert.match(page, /Lovely post\./);
   });
 
-  it('is shown on the original post when a syndication target made the copy', async () => {
-    const cms = await site({
-      'posts/hello-world.md': POST(''),
-      '_data/syndication.json': JSON.stringify({
-        '/2026/09/hello-world/': { 'https://news.example/en': TARGET_COPY },
-      }),
-    });
-    pages = { 'https://reader.example/re/2': replyTo(TARGET_COPY) };
-
-    const response = await receive(cms, 'https://reader.example/re/2', TARGET_COPY);
-    assert.equal(response.status, 202);
-    await approveAll(cms);
-
-    const page = await (await cms.app.request('/2026/09/hello-world/')).text();
-    assert.match(page, /Lovely post\./);
-  });
-
   it('still refuses a target elsewhere that is no copy of a post here', async () => {
     const cms = await site({ 'posts/hello-world.md': POST(`syndication:\n  - ${OWN_COPY}\n`) });
 
@@ -405,57 +389,19 @@ describe('a response to one of this site’s syndicated copies (TASK-197)', () =
     assert.equal(response.status, 400);
   });
 
-  it('reads the copies file at most once to refuse a target elsewhere, however many posts there are', async () => {
-    const posts = 25;
-    const files: Record<string, string> = {
-      '_data/syndication.json': JSON.stringify({
-        '/2026/09/post-1/': { 'https://news.example/en': TARGET_COPY },
-      }),
-    };
-    for (let i = 1; i <= posts; i += 1) {
-      files[`posts/post-${String(i)}.md`] =
-        `---\ntitle: Post ${String(i)}\ndate: '2026-09-01T09:00:00Z'\npermalink: /2026/09/post-${String(i)}/\n---\n\nWords.\n`;
-    }
-    const cms = await site(files);
-    const copiesFile = path.join(cms.config.contentDir, '_data', 'syndication.json');
-
-    let reads = 0;
-    const readFileSync = fs.readFileSync;
-    fs.readFileSync = ((file: fs.PathOrFileDescriptor, ...rest: unknown[]) => {
-      if (file === copiesFile) reads += 1;
-      return (readFileSync as (...args: unknown[]) => unknown)(file, ...rest);
-    }) as typeof fs.readFileSync;
-    syncBuiltinESMExports();
-
-    let response: Response;
-    try {
-      response = await receive(
-        cms,
-        'https://reader.example/re/4',
-        'https://elsewhere.example/anything/',
-      );
-    } finally {
-      fs.readFileSync = readFileSync;
-      syncBuiltinESMExports();
-    }
-
-    assert.equal(response.status, 400);
-    assert.ok(reads <= 1, `the copies file was read ${String(reads)} times for one request`);
-  });
-
-  it('finds a copy a syndication target answered with after an earlier webmention was refused', async () => {
+  it('finds a copy written into the post after an earlier webmention was refused', async () => {
     const cms = await site({ 'posts/hello-world.md': POST('') });
     pages = { 'https://reader.example/re/5': replyTo(TARGET_COPY) };
 
     const refused = await receive(cms, 'https://reader.example/re/5', TARGET_COPY);
     assert.equal(refused.status, 400);
 
-    await mkdir(path.join(cms.config.contentDir, '_data'), { recursive: true });
     await writeFile(
-      path.join(cms.config.contentDir, '_data', 'syndication.json'),
-      JSON.stringify({ '/2026/09/hello-world/': { 'https://news.example/en': TARGET_COPY } }),
+      path.join(cms.config.contentDir, 'posts', 'hello-world.md'),
+      POST(`syndication:\n  - ${TARGET_COPY}\n`),
       'utf8',
     );
+    await cms.sync();
 
     const found = await receive(cms, 'https://reader.example/re/5', TARGET_COPY);
     assert.equal(found.status, 202);

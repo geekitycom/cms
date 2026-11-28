@@ -101,9 +101,11 @@ import {
   followMovedWebmentions,
 } from '../webmention/index.ts';
 import type { ReplyContextService, WebmentionService } from '../webmention/index.ts';
+import { foundOriginals } from '../webmention/cited-context.ts';
 import { heldReplyContext } from '../webmention/reply-context.ts';
 import { heldFeed } from '../web/conversation-feed.ts';
 import type { Booted } from './boot.ts';
+import { holdsOldContexts, moveIntoSelfContainedPosts } from './self-contained-posts.ts';
 import type { PluginRegistry } from '../plugins/registry.ts';
 import type { Ending, Service } from './lifecycle.ts';
 import { siteRecords } from './site-records.ts';
@@ -148,6 +150,8 @@ export interface Services {
   readonly maintenance: MaintenanceSwitch;
   readonly indieauth: IndieAuthState;
   readonly jobs: JobQueue;
+  /** Move what posts showed from the old files into the posts; run after a scan. */
+  readonly selfContainedPosts: () => Promise<void>;
   readonly lifecycle: readonly Service[];
 }
 
@@ -214,7 +218,12 @@ export function createServices({
     users: () => listUsers(resolved.dataDir),
   });
 
+  let postsSelfContained = (): void => undefined;
+  const selfContained = new Promise<void>((resolve) => {
+    postsSelfContained = resolve;
+  });
   const replyContexts = createReplyContextService({
+    startAfter: holdsOldContexts(resolved.contentDir) ? selfContained : undefined,
     store,
     config: resolved,
     lookup: resolved.hostLookup,
@@ -224,27 +233,25 @@ export function createServices({
       at: (target, site) => {
         const found = conversation.heldAt(target, site);
         if (found === undefined) return undefined;
-        const storedOnlyNoHeldRecursion = (url: string) => replyContexts.stored(url);
         const feeds = {
           title: site.title,
           baseUrl: resolved.baseUrl,
-          cited: storedOnlyNoHeldRecursion,
+          cited: () => undefined,
         };
         return heldReplyContext(target, found, heldFeed(found, feeds));
       },
     },
-    onStored: (target, previous) => {
-      delivery.citedPageStored(target, previous);
-      const original = replyContexts.stored(target)?.original;
-      if (original !== undefined && original !== previous?.original) {
-        webmentions.originalFound(target, original);
+    onFilled: (previous, next) => {
+      delivery.citedPageFilled(previous, next);
+      for (const [copy, original] of foundOriginals(previous, next)) {
+        webmentions.originalFound(copy, original);
       }
     },
   });
   const citedWith =
     (site: ConversationSite): CitedPageReader =>
     (url) =>
-      replyContexts.read(url, site);
+      replyContexts.held(url, site);
   const cited = async (): Promise<CitedPageReader> => citedWith(await settings.values(SITE));
 
   plugins.provideCore({
@@ -289,9 +296,7 @@ export function createServices({
       jobStatus: (id) => jobs.status(id),
       now: resolved.now,
     }),
-    // The stored context of a reply's target: a file read, never a fetch, so
-    // a page is drawn without waiting on anybody's server.
-    replyContext: (target, site) => replyContexts.read(target, site),
+    replyContext: (target, site) => replyContexts.held(target, site),
     // What has been said about a post, from the very reader the comments
     // feeds are published from, so the page and the feed cannot disagree.
     conversation: conversation.thread,
@@ -420,7 +425,6 @@ export function createServices({
     redirects,
     homePage: () => frontPages(store, renderer.frontPageSlugs()).home,
     notifications,
-    originalOf: (url) => replyContexts.stored(url)?.original,
     conversation,
   });
 
@@ -493,6 +497,20 @@ export function createServices({
     ],
     now: resolved.now,
   });
+
+  async function selfContainedPosts(): Promise<void> {
+    try {
+      await moveIntoSelfContainedPosts({
+        contentDir: resolved.contentDir,
+        dataDir: resolved.dataDir,
+        store,
+        admin,
+        isHeld: async (url) => replyContexts.held(url, await settings.values(SITE)) !== undefined,
+      });
+    } finally {
+      postsSelfContained();
+    }
+  }
 
   const changeSubscribers: readonly ContentEventListener[] = [
     // First, so it judges whether a post is public no later than the
@@ -575,6 +593,7 @@ export function createServices({
       },
       stop: () => content.stop(),
     },
+    { name: 'self-contained posts', start: selfContainedPosts, stop: postsSelfContained },
     // After the scan, because the catch-up reads the index: a post whose
     // date passed while nothing was running is published here, once.
     {
@@ -692,6 +711,7 @@ export function createServices({
     maintenance: createMaintenanceSwitch({ settings, now: resolved.now }),
     indieauth: createIndieAuthState(resolved.now),
     jobs,
+    selfContainedPosts,
     lifecycle,
   };
 }

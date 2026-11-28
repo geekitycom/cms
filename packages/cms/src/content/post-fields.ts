@@ -1,19 +1,25 @@
 import { stringOrEmpty, trimmedField } from '../util/forms.ts';
-import { isRecord } from '../util/guards.ts';
-import { SYNDICATE_TO_FRONT_MATTER_KEY, syndicateToOf } from './syndicate-to.ts';
+import { isRecord, nonEmptyStrings } from '../util/guards.ts';
+import {
+  SYNDICATE_TO_FRONT_MATTER_KEY,
+  SYNDICATION_FRONT_MATTER_KEY,
+  syndicateToOf,
+} from './syndicate-to.ts';
 import type { SyndicationTarget } from './syndicate-to.ts';
 import {
   citationOf,
   citationText,
   CITED_ALT_FRONT_MATTER_KEY,
+  keptCitation,
   PREVIEW_FRONT_MATTER_KEY,
   previewShown,
 } from './citation.ts';
 import type { CitationProperty } from './citation.ts';
+import { citationToMicropub } from './cite-micropub.ts';
 import type { Document } from './document.ts';
 import { CITATION_FIELDS } from './document-form.ts';
 import type { EditorForm, ResolvedMedia } from './document-form.ts';
-import { ENCLOSURE_FRONT_MATTER_KEY } from './enclosure.ts';
+import { ENCLOSURE_FRONT_MATTER_KEY, isWebUrl } from './enclosure.ts';
 import { enclosureForm, enclosureFrontMatter, readEnclosureForm } from './enclosure-form.ts';
 import { eventOf } from './event.ts';
 import type { PostEvent } from './event.ts';
@@ -55,6 +61,11 @@ export interface MicropubRequest extends MicropubSite {
   readonly has: (name: string) => boolean;
   readonly values: (name: string) => readonly unknown[];
   readonly text: (name: string) => string;
+  /**
+   * The URL a citing property names, for its editor field; a map of the
+   * cited page it sends is kept in the form's `cited`.
+   */
+  readonly citation: (name: 'in-reply-to' | CitationProperty) => string;
   readonly refuse: (message: string) => void;
   readonly upload: (row: number, file: File) => void;
 }
@@ -152,13 +163,20 @@ function citationField(
     read: (document) => field(citationText(document.extra[property])),
     submitted: (body) => field(trimmedField(body, property)),
     write: (extra, form) => {
-      setOrDelete(extra, property, form[key] === '' ? undefined : form[key]);
+      setOrDelete(
+        extra,
+        property,
+        keptCitation(form.cited?.[property] ?? extra[property], form[key]),
+      );
     },
     micropub: {
-      properties: { [property]: [key] },
+      properties: { [property]: [key, 'cited'] },
       publishable: [property],
-      toForm: (request) => field(request.text(property)),
-      toProperties: (document) => answered(property, citationOf(document, property)),
+      toForm: (request) => field(request.citation(property)),
+      toProperties: (document, { baseUrl }) =>
+        citationOf(document, property) === undefined
+          ? {}
+          : { [property]: [citationToMicropub(document.extra[property], baseUrl)] },
     },
   };
 }
@@ -306,6 +324,39 @@ const SYNDICATE_TO_FIELD: PostField = {
   },
 };
 
+const SYNDICATION_FIELD: PostField = {
+  read: () => ({}),
+  submitted: () => ({}),
+  write: (extra, form) => {
+    if (form.syndication === undefined) return;
+    setOrDelete(
+      extra,
+      SYNDICATION_FRONT_MATTER_KEY,
+      form.syndication.length === 0 ? undefined : form.syndication,
+    );
+  },
+  micropub: {
+    properties: { syndication: ['syndication'] },
+    publishable: [],
+    toForm: (request) => ({ syndication: syndication(request) }),
+    toProperties: (document) => {
+      const listed = nonEmptyStrings(document.extra[SYNDICATION_FRONT_MATTER_KEY]);
+      return listed.length === 0 ? {} : { syndication: listed };
+    },
+  },
+};
+
+function syndication(request: MicropubRequest): string[] {
+  const values = request.values('syndication');
+  const copies = values.filter(
+    (value): value is string => typeof value === 'string' && isWebUrl(value),
+  );
+  if (copies.length < values.length) {
+    request.refuse('syndication has to be http or https URLs, one copy of the post to a value.');
+  }
+  return [...new Set(copies)];
+}
+
 /**
  * The targets `mp-syndicate-to` selects, each once, as the editor's checkboxes
  * would. A uid the site does not declare is refused by name: a post read back
@@ -351,5 +402,6 @@ export const POST_FIELDS: readonly PostField[] = [
   PREVIEW_FIELD,
   CITED_ALT_FIELD,
   SYNDICATE_TO_FIELD,
+  SYNDICATION_FIELD,
   PINNED_FIELD,
 ];

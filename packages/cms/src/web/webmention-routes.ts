@@ -9,8 +9,7 @@ import {
 import { checkWebmentionRequest } from '../webmention/receive.ts';
 import { siteView } from './site-view.ts';
 import type { ReceivedWebmention } from '../webmention/service.ts';
-import { postSyndicatedAt, syndicationCopies } from '../webmention/syndication.ts';
-import type { SyndicationCopies } from '../webmention/syndication.ts';
+import { postSyndicatedAt } from '../webmention/syndication.ts';
 import { messageOf } from '../util/errors.ts';
 import { readBounded } from './bounded-body.ts';
 import type { GeekityEnv } from './env.ts';
@@ -43,14 +42,12 @@ export function senderLimit(): SenderLimit {
   };
 }
 
-/** The public post that a recorded syndicated copy URL is a copy of. */
+/** The public post whose `syndication` lists a copy URL. */
 export type SyndicatedAt = (c: Context<GeekityEnv>, url: string) => Document | undefined;
 
-/** A {@link SyndicatedAt} that reads the copies file on first use and keeps the reader. */
+/** A {@link SyndicatedAt} over the request's index. */
 export function syndicatedAtLookup(): SyndicatedAt {
-  let copies: SyndicationCopies | undefined;
-  return (c, url) =>
-    postSyndicatedAt(url, c.var.store, (copies ??= syndicationCopies(c.var.config.contentDir)));
+  return (c, url) => postSyndicatedAt(url, c.var.store);
 }
 
 /**

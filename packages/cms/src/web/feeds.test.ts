@@ -86,7 +86,7 @@ function post(
     draft?: boolean;
     description?: string;
     author?: string;
-    inReplyTo?: string;
+    inReplyTo?: string | Record<string, unknown>;
     body?: string;
   },
 ): string {
@@ -1092,8 +1092,11 @@ describe('a reply in the feeds', () => {
     const feed = 'https://remote.example/users/dave/rss.xml';
     const { cms } = await sharedSite({
       ...files,
-      '_data/replyContexts.json': JSON.stringify({
-        [TARGET]: { name: 'Hello', feed: { url: feed, title: 'Dave & Co' } },
+      'posts/2026-09-03-reply.md': post('', {
+        date: '2026-09-03T09:00:00Z',
+        permalink: '/2026/09/reply/',
+        inReplyTo: { url: TARGET, name: 'Hello', feed: { url: feed, title: 'Dave & Co' } },
+        body: 'Agreed, and then some.',
       }),
     });
     const { body } = await rss(cms, '/feed/');
@@ -1109,8 +1112,11 @@ describe('a reply in the feeds', () => {
     const feed = 'https://remote.example/users/dave/rss.xml';
     const { cms } = await sharedSite({
       ...files,
-      '_data/replyContexts.json': JSON.stringify({
-        [TARGET]: { name: 'Hello', feed: { url: feed } },
+      'posts/2026-09-03-reply.md': post('', {
+        date: '2026-09-03T09:00:00Z',
+        permalink: '/2026/09/reply/',
+        inReplyTo: { url: TARGET, name: 'Hello', feed: { url: feed } },
+        body: 'Agreed, and then some.',
       }),
     });
     const { body } = await rss(cms, '/feed/');
@@ -1124,12 +1130,11 @@ describe('an RSVP in the feeds (TASK-198)', () => {
 
   it('opens its HTML with what its author will do and the p-rsvp', async () => {
     const { cms } = await sharedSite({
-      '_data/replyContexts.json': JSON.stringify({ [EVENT]: { name: 'IndieWeb Camp' } }),
       'posts/2026-09-03-camp.md': [
         '---',
         "date: '2026-09-03T09:00:00Z'",
         'permalink: /2026/09/camp/',
-        `in-reply-to: ${EVENT}`,
+        `in-reply-to: ${JSON.stringify({ url: EVENT, name: 'IndieWeb Camp' })}`,
         'rsvp: no',
         '---',
         '',

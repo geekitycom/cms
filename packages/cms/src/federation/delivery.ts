@@ -11,14 +11,12 @@ import { DEFAULT_CITED_READ_WAIT_MS } from '../config.ts';
 import type { ResolvedConfig } from '../config.ts';
 import { holdOutbound } from '../dev-mode.ts';
 import type { SettingsRegistry } from '../settings/types.ts';
-import { citationsOf } from '../content/citation.ts';
-import type { CitedPage, CitedPageReader } from '../content/citation.ts';
+import type { CitedPageReader } from '../content/citation.ts';
 import type { ConversationSite } from '../comments/conversation.ts';
 import type { Document } from '../content/document.ts';
 import { isWebUrl } from '../content/enclosure.ts';
 import { postObjectId } from '../content/guids.ts';
 import { isMigrated } from '../content/migrated.ts';
-import { replyTarget } from '../content/post-type.ts';
 import { addPublishedStamp, withDocumentWrites } from '../content/save.ts';
 import type { IndexWriter } from '../content/store.ts';
 import type { DocumentChange } from '../content/sync.ts';
@@ -177,12 +175,13 @@ export interface DeliveryService {
    */
   resendPin(path: string, actors: ReadonlySet<string>): Promise<DeliveryReport | undefined>;
   /**
-   * Bring the followers' copies of the posts that cite a page up to date with
-   * its newly stored context: an `Update` for each served, announced post
-   * whose object now reads differently from the one they were last sent.
-   * Queued like a save's own delivery.
+   * Bring the followers' copy of a post up to date once what it cites was
+   * filled into its file: an `Update` when it is served and its object now
+   * reads differently from the one they were last sent. The fill leaves
+   * `updated` alone and reaches no other listener, so this is its one
+   * delivery. Queued like a save's own delivery.
    */
-  citedPageStored(target: string, previous: CitedPage | undefined): void;
+  citedPageFilled(previous: Document, next: Document): void;
   /** Resolve once every queued delivery has finished, however it finished. */
   settled(): Promise<void>;
 }
@@ -411,12 +410,14 @@ export function createDeliveryService(options: CreateDeliveryServiceOptions): De
    * A peer keeps the name a `Create` gave a cited page and may never apply the
    * `Update` that corrects it, so the first one waits for a read in progress.
    */
-  async function citedPagesRead(document: Document): Promise<void> {
+  async function withCitedPagesRead(document: Document): Promise<Document> {
     const waitMs = config.federation.citedReadWaitMs ?? DEFAULT_CITED_READ_WAIT_MS;
     await Promise.race([
       options.citedPagesRead(document),
       delay(waitMs, undefined, { ref: false }),
     ]);
+    const latest = store.getByPath(document.path);
+    return latest !== undefined && isFederatedDocument(latest, store.now()) ? latest : document;
   }
 
   function wasDeleted(objectId: string): boolean {
@@ -603,8 +604,8 @@ export function createDeliveryService(options: CreateDeliveryServiceOptions): De
       queue(async () => {
         const before = delivery.before ?? announcedSince(change.previous, after);
         if (before === undefined) {
-          await citedPagesRead(after);
-          return await announce(context, after, await shapeOf(context, after));
+          const read = await withCitedPagesRead(after);
+          return await announce(context, read, await shapeOf(context, read));
         }
         const is = await shapeOf(context, after);
         const was = await shapeOf(context, before);
@@ -748,31 +749,22 @@ export function createDeliveryService(options: CreateDeliveryServiceOptions): De
       });
     },
 
-    citedPageStored(target, previous) {
+    citedPageFilled(previous, next) {
       queue(async () => {
         const now = store.now();
+        const document = store.getByPath(next.path);
+        if (document === undefined) return;
+        if (!wasAnnounced(document) || !isFederatedDocument(document, now)) return;
         const context = await deliveryContext();
-        const cited = context.data.cited;
-        const before = await deliveryContext((url) => (url === target ? previous : cited(url)));
-        const citing = store
-          .listFederated()
-          .filter(
-            (document) =>
-              isFederatedDocument(document, now) &&
-              cites(document, target) &&
-              documentAuthor(context, document) !== undefined,
-          );
-
-        for (const document of citing) {
-          const shape = await shapeOf(context, document);
-          if (shape.kind !== 'object') continue;
-          const current = await fingerprint(postObject(context, document, shape.replyTo));
-          const sent =
-            sentThisProcess.get(shape.id) ??
-            (await fingerprint(postObject(before, document, shape.replyTo)));
-          if (current === sent) continue;
-          await revise(context, document, shape, { updated: now.toISOString() });
-        }
+        if (documentAuthor(context, document) === undefined) return;
+        const shape = await shapeOf(context, document);
+        if (shape.kind !== 'object') return;
+        const current = await fingerprint(postObject(context, document, shape.replyTo));
+        const sent =
+          sentThisProcess.get(shape.id) ??
+          (await fingerprint(postObject(context, previous, shape.replyTo)));
+        if (current === sent) return;
+        await revise(context, document, shape, { updated: now.toISOString() });
       });
     },
 
@@ -798,13 +790,6 @@ export function createDeliveryService(options: CreateDeliveryServiceOptions): De
 async function fingerprint(object: ActivityObject): Promise<string> {
   const json = JSON.stringify(await object.clone({ updated: null }).toJsonLd());
   return createHash('sha256').update(json).digest('hex');
-}
-
-function cites(document: Document, target: string): boolean {
-  return (
-    replyTarget(document) === target ||
-    citationsOf(document.extra).some((citation) => citation.url === target)
-  );
 }
 
 function reachesEarlierRecipients(activityType: string): boolean {

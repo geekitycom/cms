@@ -13,8 +13,7 @@ import type { SiteSettings } from '../site/settings.ts';
 import { isRecord } from '../util/guards.ts';
 import { pingbackEndpointFor } from '../webmention/pingback.ts';
 import { webmentionEndpointFor } from '../webmention/endpoint.ts';
-import { handSyndicationOf } from '../webmention/syndication.ts';
-import { backlinkContext, documentContext, locationContext, syndicationLinks } from './context.ts';
+import { backlinkContext, documentContext, locationContext } from './context.ts';
 import { commentsFeedPath } from './feeds.ts';
 import { neighbourContext } from './page-context.ts';
 import type { PageContexts } from './page-context.ts';
@@ -176,14 +175,7 @@ function syndicationContext(
   document: Document,
   settings: SiteSettings,
 ): Record<string, unknown> {
-  const syndicated = options.syndication?.(document, settings);
-  return {
-    syndicateTo: syndicated?.targets ?? [],
-    syndication: syndicationLinks([
-      ...handSyndicationOf(document.extra),
-      ...(syndicated?.copies ?? []),
-    ]),
-  };
+  return { syndicateTo: options.syndication?.(document, settings) ?? [] };
 }
 
 interface Stamps {

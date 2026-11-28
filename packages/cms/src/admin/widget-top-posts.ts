@@ -39,7 +39,7 @@ export const TOP_POSTS_WIDGET: CoreWidget = {
         admin: vars.admin,
         baseUrl: vars.config.baseUrl,
         objectIds: readObjectIds(vars.config.contentDir),
-        cited: (url) => vars.replyContexts.read(url, vars.siteAtRequestStart),
+        cited: (url) => vars.replyContexts.held(url, vars.siteAtRequestStart),
         threadOf: (url) => vars.conversation.documentOf(url),
       },
       since,

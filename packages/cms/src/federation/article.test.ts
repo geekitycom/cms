@@ -1893,17 +1893,20 @@ describe('a cited page in a note (TASK-262)', () => {
   const GIF = 'https://giphy.com/gifs/no-nope-tracy-morgan-spfi6nabVuq5y';
   const UNFETCHED = 'https://unread.example/2026/10/post/';
   const PICTURE = 'https://pics.example/cat.jpg';
-  const CONTEXTS = {
+  const MAPS: Record<string, Record<string, unknown>> = {
     [GIF]: { url: GIF, name: 'No No No <GIF> & more' },
     [PICTURE]: {
       url: PICTURE,
-      picture: { src: '/uploads/cited/cat.jpg', width: 10, height: 10, kind: 'photo' },
+      photo: { url: '/uploads/cited/cat.jpg', width: 10, height: 10, kind: 'photo' },
     },
   };
 
+  function cited(url: string): string {
+    return JSON.stringify(MAPS[url] ?? url);
+  }
+
   async function noteAt(lines: string[], body = ''): Promise<Record<string, unknown>> {
     const instance = await site({
-      '_data/replyContexts.json': JSON.stringify(CONTEXTS),
       'posts/2026-10-01-cited.md': rawPost(
         ["date: '2026-10-01T09:00:00Z'", 'permalink: /2026/10/cited/', ...lines],
         body,
@@ -1916,7 +1919,7 @@ describe('a cited page in a note (TASK-262)', () => {
   }
 
   it('names a reposted page by its stored title, linking the cited URL', async () => {
-    const note = await noteAt([`repost-of: ${GIF}`]);
+    const note = await noteAt([`repost-of: ${cited(GIF)}`]);
 
     assert.equal(
       note['content'],
@@ -1925,8 +1928,8 @@ describe('a cited page in a note (TASK-262)', () => {
   });
 
   it('says Liked and Bookmarked with the same name', async () => {
-    const liked = await noteAt([`like-of: ${GIF}`], 'So good.');
-    const bookmarked = await noteAt([`bookmark-of: ${GIF}`]);
+    const liked = await noteAt([`like-of: ${cited(GIF)}`], 'So good.');
+    const bookmarked = await noteAt([`bookmark-of: ${cited(GIF)}`]);
 
     assert.match(
       String(liked['content']),
@@ -1939,8 +1942,8 @@ describe('a cited page in a note (TASK-262)', () => {
   });
 
   it('uses the host form when nothing was fetched, never the bare URL', async () => {
-    const page = await noteAt([`like-of: ${UNFETCHED}`]);
-    const image = await noteAt([`like-of: ${PICTURE}`]);
+    const page = await noteAt([`like-of: ${cited(UNFETCHED)}`]);
+    const image = await noteAt([`like-of: ${cited(PICTURE)}`]);
 
     assert.equal(
       page['content'],
@@ -1953,7 +1956,7 @@ describe('a cited page in a note (TASK-262)', () => {
   });
 
   it('keeps the anchor plain, so Mastodon still builds a card from it', async () => {
-    const note = await noteAt([`repost-of: ${GIF}`]);
+    const note = await noteAt([`repost-of: ${cited(GIF)}`]);
     const anchors = String(note['content']).match(/<a\b[^>]*>/g) ?? [];
 
     assert.deepEqual(anchors, [`<a href="${GIF}">`]);
@@ -1962,7 +1965,7 @@ describe('a cited page in a note (TASK-262)', () => {
 
   it('names a recording on a wordless like by the cited page', async () => {
     const note = await noteAt([
-      `like-of: ${GIF}`,
+      `like-of: ${cited(GIF)}`,
       'enclosure:',
       '  url: /uploads/2026/10/clip.mp3',
       '  type: audio/mpeg',
@@ -1985,12 +1988,11 @@ describe('an RSVP (TASK-198)', () => {
 
   it('is a Note replying to the event, its content opening with what its author will do', async () => {
     const instance = await site({
-      '_data/replyContexts.json': JSON.stringify({ [EVENT]: { name: 'IndieWeb Camp' } }),
       'posts/2026-09-02-camp.md': rawPost(
         [
           "date: '2026-09-02T09:00:00Z'",
           'permalink: /2026/09/camp/',
-          `in-reply-to: ${EVENT}`,
+          `in-reply-to: ${JSON.stringify({ url: EVENT, name: 'IndieWeb Camp' })}`,
           'rsvp: maybe',
         ],
         'If the trains run.',

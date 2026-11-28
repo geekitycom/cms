@@ -9,6 +9,7 @@ import { createCms } from '../index.ts';
 import type { Cms } from '../index.ts';
 import { setUserProfile } from '../site/users.ts';
 import { shared } from './__testing__/shared.ts';
+import { resolveNothing } from '../admin/__testing__/harness.ts';
 import { addUser } from '../admin/__testing__/users.ts';
 
 /**
@@ -129,6 +130,7 @@ async function site(
     themesDir,
     watch: false,
     baseUrl: 'https://example.com',
+    hostLookup: resolveNothing,
   });
   started.push(instance);
   await instance.sync();
@@ -683,13 +685,42 @@ describe('what kind of post a post is (TASK-474)', () => {
   }
 
   const KINDS: Record<string, string> = {
-    ...kind('reply', [`in-reply-to: ${THEIRS}`], 'Agreed.'),
+    ...kind(
+      'reply',
+      [
+        `in-reply-to: ${JSON.stringify({
+          url: THEIRS,
+          name: 'Their *post*',
+          author: { name: 'Bea' },
+          published: '2026-09-01T12:00:00Z',
+        })}`,
+      ],
+      'Agreed.',
+    ),
     ...kind('like', [`like-of: ${LIKED}`]),
-    ...kind('copy', [`in-reply-to: ${COPY}`], 'Count me in.'),
-    ...kind('repost', [`repost-of: ${REPOSTED}`]),
-    ...kind('bookmark', [`bookmark-of: ${SONG}`]),
+    ...kind(
+      'copy',
+      [`in-reply-to: ${JSON.stringify({ url: COPY, original: ORIGINAL, name: 'The party' })}`],
+      'Count me in.',
+    ),
+    ...kind('repost', [`repost-of: ${JSON.stringify({ url: REPOSTED, author: { name: 'Bea' } })}`]),
+    ...kind('bookmark', [
+      `bookmark-of: ${JSON.stringify({ url: SONG, name: 'Flickermood by Forss', author: { name: 'Forss' } })}`,
+    ]),
     ...kind('home-reply', ['in-reply-to: https://example.com/2026/09/one/'], 'Me too.'),
-    ...kind('rsvp', [`in-reply-to: ${CAMP}`, 'rsvp: yes'], 'See you there.'),
+    ...kind(
+      'rsvp',
+      [
+        `in-reply-to: ${JSON.stringify({
+          url: CAMP,
+          name: 'IndieWeb Camp Chicago',
+          start: '2026-10-10T14:00:00Z',
+          location: 'Chicago Public Library',
+        })}`,
+        'rsvp: yes',
+      ],
+      'See you there.',
+    ),
     ...kind(
       'event',
       [
@@ -717,22 +748,6 @@ describe('what kind of post a post is (TASK-474)', () => {
     ),
     ...kind('located', [], 'Lunch.'),
     ...kind('pinned', [], 'Here.'),
-    '_data/replyContexts.json': JSON.stringify({
-      [THEIRS]: {
-        name: 'Their *post*',
-        author: { name: 'Bea' },
-        published: '2026-09-01T12:00:00Z',
-      },
-      [LIKED]: {},
-      [COPY]: { original: ORIGINAL, name: 'The party' },
-      [REPOSTED]: { author: { name: 'Bea' } },
-      [SONG]: { name: 'Flickermood by Forss', author: { name: 'Forss' } },
-      [CAMP]: {
-        name: 'IndieWeb Camp Chicago',
-        start: '2026-10-10T14:00:00Z',
-        location: 'Chicago Public Library',
-      },
-    }),
   };
 
   const LOCATIONS_STORED = {

@@ -22,7 +22,7 @@ import { DISCOVERY_MAX_BYTES } from './discovery.ts';
 import { decodeBody, fetchPublic } from './fetch-public.ts';
 import { linksIn, linksTo, readSourcePage, sourceEntry } from './microformats.ts';
 import type { NestedReply, SourceEntry, SourcePage } from './microformats.ts';
-import { handSyndicationOf, syndicationCopies } from './syndication.ts';
+import { syndicationOf } from './syndication.ts';
 import { isPrivateHost } from '../util/public-address.ts';
 import type { HostLookup } from '../util/public-address.ts';
 import { decodedPath, isOnSite } from '../util/url.ts';
@@ -664,10 +664,7 @@ function urlOfPost(options: VerifyWebmentionOptions): (href: string) => boolean 
       return landed !== undefined && landed.path === document.path;
     }
 
-    copies ??= [
-      ...handSyndicationOf(document.extra),
-      ...Object.values(syndicationCopies(options.records.contentDir).read(document.permalink)),
-    ];
+    copies ??= syndicationOf(document.extra);
     return copies.includes(url.href);
   };
 }

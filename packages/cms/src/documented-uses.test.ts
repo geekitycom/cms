@@ -116,7 +116,7 @@ describe('the feed builders, as docs/feeds.md uses them', () => {
       title: site.title,
       baseUrl: cms.config.baseUrl,
       limit: 20,
-      cited: (url: string) => cms.replyContexts.read(url, settings),
+      cited: (url: string) => cms.replyContexts.held(url, settings),
     };
 
     const siteWide = commentsRssFeed({

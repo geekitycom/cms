@@ -669,6 +669,93 @@ describe('the default theme under Eleventy', () => {
     assert.doesNotMatch(front, /<h[12][^>]*>\s*<\/h[12]>/);
   });
 
+  it('cites a page and links the copies from the post alone (decision-69)', async () => {
+    const dir = await freshDir();
+    await buildWithDefaultTheme(FRONT_PAGE_OVERRIDE, dir, async (content) => {
+      const posts = path.join(content, 'posts');
+      await writeFile(
+        path.join(posts, '2026-09-10-liked-the-source.md'),
+        [
+          '---',
+          "date: '2026-09-10T12:00:00Z'",
+          'permalink: /2026/09/liked-the-source/',
+          'like-of:',
+          '  url: https://source.scripting.com/',
+          '  name: The source namespace',
+          '  author: Dave Winer',
+          '  site: Scripting News',
+          '  published: 2022-05-03T14:00:00Z',
+          '  text: A namespace for RSS that carries Markdown and more.',
+          'syndication:',
+          '  - https://mastodon.social/@ada/113000000000000000',
+          '  - https://www.example.org/copies/1',
+          '---',
+          '',
+        ].join('\n'),
+      );
+      await writeFile(
+        path.join(posts, '2026-09-11-a-reply.md'),
+        [
+          '---',
+          "date: '2026-09-11T12:00:00Z'",
+          'permalink: /2026/09/a-reply/',
+          'in-reply-to:',
+          '  url: https://example.com/a-post/',
+          '  name: A post',
+          '  author:',
+          '    name: Grace',
+          '    url: https://example.com/',
+          '    handle: grace@example.com',
+          '  published: 2026-09-01T08:00:00Z',
+          '  text: What it says.',
+          '  photo:',
+          '    url: /uploads/cited/a-post.jpg',
+          '    width: 640',
+          '    height: 480',
+          'bookmark-of: https://example.net/bare/',
+          '---',
+          '',
+          'Agreed.',
+          '',
+        ].join('\n'),
+      );
+    });
+
+    const like = await readFile(
+      path.join(dir, '_site', '2026', '09', 'liked-the-source', 'index.html'),
+      'utf8',
+    );
+    assert.match(like, /<div class="reply-context cite u-like-of h-cite">/);
+    assert.match(
+      like,
+      /Liked <a class="u-url p-name" href="https:\/\/source\.scripting\.com\/">The source namespace<\/a> by <span class="p-author h-card"><span class="p-name">Dave Winer<\/span><\/span>/,
+    );
+    assert.match(
+      like,
+      /Also on <a class="u-syndication" href="https:\/\/mastodon\.social\/@ada\/113000000000000000">mastodon\.social<\/a>, <a class="u-syndication" href="https:\/\/www\.example\.org\/copies\/1">example\.org<\/a>/,
+    );
+
+    const reply = await readFile(
+      path.join(dir, '_site', '2026', '09', 'a-reply', 'index.html'),
+      'utf8',
+    );
+    assert.match(reply, /<div class="reply-context cite u-in-reply-to h-cite cite-with-thumb">/);
+    assert.match(
+      reply,
+      /<a class="cite-thumb" href="https:\/\/example\.com\/a-post\/" tabindex="-1" aria-hidden="true"><img class="u-photo" src="\/uploads\/cited\/a-post\.jpg" alt="" width="640" height="480" loading="lazy" decoding="async"><\/a>/,
+    );
+    assert.match(
+      reply,
+      /In reply to <a class="u-url p-name" href="https:\/\/example\.com\/a-post\/">A post<\/a> by <span class="p-author h-card"><a class="u-url p-name" href="https:\/\/example\.com\/">Grace<\/a> <span class="p-nickname cite-handle">@grace@example\.com<\/span><\/span>, <time class="dt-published" datetime="2026-09-01T08:00:00\.000Z">/,
+    );
+    assert.match(reply, /<blockquote class="cite-quote p-content">What it says\.<\/blockquote>/);
+    assert.match(
+      reply,
+      /<div class="reply-context cite u-bookmark-of h-cite">[\s\S]*?Bookmarked <a class="u-url" href="https:\/\/example\.net\/bare\/">a page on example\.net<\/a>/,
+    );
+    assert.doesNotMatch(reply, /Also on/, 'a post with no copies lists none');
+  });
+
   it('lists only as many as the theme asks for', async () => {
     const dir = await freshDir();
     await buildWithDefaultTheme(

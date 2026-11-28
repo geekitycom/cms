@@ -9,9 +9,10 @@
   includes it with `citations` on the context, a list of `{ property, url,
   context }`; a feed sets it from the entry it is printing.
 
-  `context` is what the target said about itself when the post was saved or
-  synced (TASK-244), only when it said something: its `name` and `author`,
-  printed through autoescaping like a reply's context. With a name, the name
+  `context` is what the post's map under that key says of the target, as
+  written by hand or read from the target after a save, only when the map
+  says more than the URL: its `name` and `author`, printed through
+  autoescaping like a reply's context. With a name, the name
   is the link; with only an author, "a post" is; for a URL that is an image,
   "an image from" its host; with nothing, "a page on" its host.
 

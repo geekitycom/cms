@@ -16,8 +16,8 @@ import type { Cms } from '../index.ts';
 const box = sandbox();
 after(() => box.cleanup());
 
-/** A post the replies answer, whose preview is already stored, so nothing is fetched. */
 const TARGET = 'https://them.example/2026/07/tomatoes/';
+const CITED = JSON.stringify({ url: TARGET, name: 'Tomatoes', published: '2026-07-14T12:00:00Z' });
 
 const CONTENT: Record<string, string> = {
   '_data/site.json': JSON.stringify({ title: 'A Site', language: 'en', timezone: 'UTC' }),
@@ -27,11 +27,8 @@ const CONTENT: Record<string, string> = {
     "---\ndate: '2026-08-20T09:00:00Z'\npermalink: /2026/08/salut/\nlang: fr\n---\n\nUne note.\n",
   'posts/hello.md':
     "---\ntitle: Hello\ndate: '2026-09-01T09:00:00Z'\npermalink: /2026/09/hello/\n---\n\nA post.\n",
-  'posts/reponse.md': `---\ntitle: Réponse\ndate: '2026-08-10T09:00:00Z'\npermalink: /2026/08/reponse/\nin-reply-to: ${TARGET}\nlang: fr\n---\n\nD’accord.\n`,
-  'posts/reply.md': `---\ntitle: Reply\ndate: '2026-08-09T09:00:00Z'\npermalink: /2026/08/reply/\nin-reply-to: ${TARGET}\n---\n\nAgreed.\n`,
-  '_data/replyContexts.json': JSON.stringify({
-    [TARGET]: { name: 'Tomatoes', published: '2026-07-14T12:00:00Z' },
-  }),
+  'posts/reponse.md': `---\ntitle: Réponse\ndate: '2026-08-10T09:00:00Z'\npermalink: /2026/08/reponse/\nin-reply-to: ${CITED}\nlang: fr\n---\n\nD’accord.\n`,
+  'posts/reply.md': `---\ntitle: Reply\ndate: '2026-08-09T09:00:00Z'\npermalink: /2026/08/reply/\nin-reply-to: ${CITED}\n---\n\nAgreed.\n`,
   'pages/archives.md':
     "---\ntitle: Archives\ndate: '2026-08-01T09:00:00Z'\npermalink: /archives/\nlang: fr\narchive: true\n---\n\nTout.\n",
 };

@@ -27,15 +27,18 @@ export interface PictureSource {
   readonly video?: true;
 }
 
-/** An image a cited page names, copied into the site: its picture, or its author's photo. */
+/**
+ * An image a cited page names: its picture, or its author's photo. A fetched
+ * one is copied under {@link CITED_PICTURE_PREFIX} and measured; one a person
+ * wrote into a post may be anywhere and come without its size.
+ */
 export interface CitedImage {
-  /** Its public path, under {@link CITED_PICTURE_PREFIX}. */
   readonly src: string;
-  readonly width: number;
-  readonly height: number;
+  readonly width?: number;
+  readonly height?: number;
 }
 
-/** A cited page's picture as the reply contexts file keeps it. */
+/** A cited page's picture. */
 export interface CitedPicture extends CitedImage {
   readonly kind: CitedPictureKind;
   /** Whether it is a video's thumbnail, which a theme marks with a play sign. */
@@ -70,7 +73,7 @@ export async function copyCitedPicture(
 export async function copyCitedImage(
   url: string,
   options: CopyOptions,
-): Promise<CitedImage | undefined> {
+): Promise<Required<CitedImage> | undefined> {
   const fetched = await fetchPublic(url, {
     lookup: options.lookup,
     signal: AbortSignal.timeout(options.timeoutMs ?? CITED_PICTURE_TIMEOUT_MS),
@@ -158,30 +161,10 @@ export function citedPictureAlt(
   return citesAnImage(context) ? citedImageAlt(document) : (context.name ?? '');
 }
 
-export function parseCitedPicture(value: unknown): CitedPicture | undefined {
-  const image = parseCitedImage(value);
-  if (image === undefined) return undefined;
-  const fields = value as Record<string, unknown>;
-  const { kind } = fields;
-  if (kind !== 'photo' && kind !== 'thumbnail') return undefined;
-  return { ...image, kind, ...(fields['video'] === true ? { video: true } : {}) };
-}
-
-export function parseCitedImage(value: unknown): CitedImage | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
-  const { src, width, height } = value as Record<string, unknown>;
-  if (
-    typeof src !== 'string' ||
-    !src.startsWith(CITED_PICTURE_PREFIX) ||
-    src.slice(CITED_PICTURE_PREFIX.length).includes('/') ||
-    !positiveInteger(width) ||
-    !positiveInteger(height)
-  ) {
-    return undefined;
-  }
-  return { src, width, height };
-}
-
-function positiveInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0;
+/** An image's `width` and `height` attributes, or none when its size is not known. */
+export function sizeAttributes(image: CitedImage): string {
+  const { width, height } = image;
+  return width === undefined || height === undefined
+    ? ''
+    : ` width="${String(width)}" height="${String(height)}"`;
 }

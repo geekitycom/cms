@@ -52,10 +52,16 @@ export interface SentWebmention {
   readonly error: string | null;
   /** When the attempt was made, as an ISO 8601 instant. */
   readonly attemptedAt: string;
+  /**
+   * The copy of the post the target made and the post lists under
+   * `syndication`, or `null`. Kept by {@link WebmentionStore.recordSyndicationCopy},
+   * never by a new attempt.
+   */
+  readonly copy: string | null;
 }
 
 /** A {@link SentWebmention} before the store has timed it. */
-export type NewSentWebmention = Omit<SentWebmention, 'attemptedAt'> & {
+export type NewSentWebmention = Omit<SentWebmention, 'attemptedAt' | 'copy'> & {
   attemptedAt?: string | undefined;
 };
 
@@ -68,6 +74,8 @@ export interface WebmentionStore {
   recordSentWebmention(sent: NewSentWebmention): SentWebmention;
   /** What one post's links came to, target by target, in target order. */
   listSentWebmentions(slug: string): SentWebmention[];
+  /** Set or, with `null`, clear the copy one target made of one post. */
+  recordSyndicationCopy(slug: string, target: string, copy: string | null): void;
   /** How many of one post's targets stand at each status. */
   countSentWebmentionsByStatus(slug: string): Record<WebmentionSendStatus, number>;
   /** Every (post, source) the sent webmentions are recorded under. */
@@ -98,21 +106,25 @@ export function openWebmentionStore(db: DatabaseSync, clock: Clock): WebmentionS
     listSentWebmentions: db.prepare(
       'SELECT * FROM webmentions_sent WHERE slug = ? ORDER BY target',
     ),
+    recordSyndicationCopy: db.prepare(
+      'UPDATE webmentions_sent SET copy = ? WHERE slug = ? AND target = ?',
+    ),
     listSentWebmentionSources: db.prepare(
       'SELECT DISTINCT slug, source FROM webmentions_sent ORDER BY slug, source',
     ),
     copySentWebmentions: db.prepare(`
       INSERT INTO webmentions_sent (
-        slug, source, target, endpoint, status, error, attempted_at
+        slug, source, target, endpoint, status, error, attempted_at, copy
       )
-      SELECT :to, source, target, endpoint, status, error, attempted_at
+      SELECT :to, source, target, endpoint, status, error, attempted_at, copy
       FROM webmentions_sent WHERE slug = :slug AND source = :source
       ON CONFLICT (slug, target) DO UPDATE SET
         source = excluded.source,
         endpoint = excluded.endpoint,
         status = excluded.status,
         error = excluded.error,
-        attempted_at = excluded.attempted_at
+        attempted_at = excluded.attempted_at,
+        copy = excluded.copy
       WHERE excluded.attempted_at > webmentions_sent.attempted_at
     `),
     deleteSentWebmentions: db.prepare(
@@ -146,6 +158,10 @@ export function openWebmentionStore(db: DatabaseSync, clock: Clock): WebmentionS
 
     listSentWebmentions(slug) {
       return allRows(statements.listSentWebmentions, toSentWebmention, slug);
+    },
+
+    recordSyndicationCopy(slug, target, copy) {
+      statements.recordSyndicationCopy.run(copy, slug, target);
     },
 
     listSentWebmentionSources() {
@@ -186,6 +202,7 @@ function toSentWebmention(row: Row): SentWebmention {
     status: webmentionSendStatus(row['status']),
     error: nullableText(row['error']),
     attemptedAt: String(row['attempted_at']),
+    copy: nullableText(row['copy']),
   };
 }
 

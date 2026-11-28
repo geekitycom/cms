@@ -5,6 +5,7 @@ import { after, before, describe, it } from 'node:test';
 
 import { gifWithMetadata } from '../__testing__/metadata.ts';
 import type { Cms } from '../index.ts';
+import { SITE } from '../site/namespace.ts';
 import type { HostLookup } from '../util/public-address.ts';
 import { citedCard } from './__testing__/editor-form.ts';
 import { csrfField, sandbox, signedIn } from './__testing__/harness.ts';
@@ -348,7 +349,11 @@ describe('reading a cited page from the editor before a save', () => {
 
     const slug = (response.headers.get('location') ?? '').replace('/admin/posts/', '');
     assert.equal(slug, 'bookmarked-the-idea-of-slop');
-    assert.equal(cms.replyContexts.stored(ARTICLE)?.name, 'The Idea of Slop', 'not read again');
+    assert.equal(
+      cms.replyContexts.known(ARTICLE, await cms.settings.values(SITE))?.name,
+      'The Idea of Slop',
+      'not read again',
+    );
     const feed = await (await cms.app.request('/feed/json/')).text();
     assert.match(feed, /Bookmarked .*The Idea of Slop/);
     const [file] = (await readdir(path.join(contentDir, 'posts'))).filter((name) =>

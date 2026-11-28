@@ -22,10 +22,8 @@ const CITED_ESCAPED = 'RuneScape &lt;Official&gt; &amp; &quot;4th&quot; MMO teas
 const PHOTO_ALT = 'Greg <the> "dog" & cat';
 const PHOTO_ALT_ESCAPED = 'Greg &lt;the&gt; &quot;dog&quot; &amp; cat';
 
-const STORED = {
-  [VIDEO]: { url: VIDEO, name: CITED_NAME },
-  [THREAD]: { url: THREAD, name: 'A thread' },
-};
+const VIDEO_CITED = JSON.stringify({ url: VIDEO, name: CITED_NAME });
+const THREAD_CITED = JSON.stringify({ url: THREAD, name: 'A thread' });
 
 const lookup: HostLookup = () => Promise.resolve(['203.0.113.7']);
 
@@ -56,10 +54,10 @@ function post(slug: string, lines: string[], body = ''): string {
 }
 
 const POSTS: Record<string, string> = {
-  liked: post('liked', [`like-of: ${VIDEO}`]),
-  reposted: post('reposted', [`repost-of: ${VIDEO}`]),
+  liked: post('liked', [`like-of: ${VIDEO_CITED}`]),
+  reposted: post('reposted', [`repost-of: ${VIDEO_CITED}`]),
   bookmarked: post('bookmarked', [`bookmark-of: ${UNREAD}`]),
-  replied: post('replied', [`in-reply-to: ${THREAD}`]),
+  replied: post('replied', [`in-reply-to: ${THREAD_CITED}`]),
   photo: post('photo', ['photo: /uploads/2026/10/a.jpg']),
   described: post('described', [
     'photo:',
@@ -68,7 +66,7 @@ const POSTS: Record<string, string> = {
     '  - url: /uploads/2026/10/b.jpg',
     '    alt: The second photo',
   ]),
-  worded: post('worded', [`like-of: ${VIDEO}`], 'So good.'),
+  worded: post('worded', [`like-of: ${VIDEO_CITED}`], 'So good.'),
   empty: post('empty', []),
 };
 
@@ -76,7 +74,6 @@ async function site(): Promise<Cms> {
   const contentDir = await box.dir('geekity-untitled-label-content-');
   const files: Record<string, string> = {
     '_data/site.json': JSON.stringify({ title: 'Shll.me', timezone: 'UTC' }),
-    '_data/replyContexts.json': JSON.stringify(STORED),
     ...Object.fromEntries(
       Object.entries(POSTS).map(([slug, text]) => [`posts/2026-10-01-${slug}.md`, text]),
     ),
