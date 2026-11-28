@@ -111,6 +111,38 @@ const CREATES: Readonly<Record<string, object>> = {
       'x-kept': ['kept as sent'],
     },
   },
+  cited: {
+    type: ['h-entry'],
+    properties: {
+      content: ['Quite right.'],
+      'in-reply-to': [
+        {
+          type: ['h-cite'],
+          properties: {
+            url: ['https://elsewhere.example/replied'],
+            name: ['A post replied to'],
+            author: [
+              {
+                type: ['h-card'],
+                properties: { name: ['Grace'], url: ['https://elsewhere.example/'] },
+              },
+            ],
+            published: ['2026-08-30T08:00:00Z'],
+            content: [{ html: '<p>What it says.</p>', value: 'What it says.' }],
+            photo: [{ value: 'https://elsewhere.example/picture.jpg', alt: 'A picture' }],
+          },
+        },
+      ],
+      'like-of': [
+        {
+          type: ['h-cite'],
+          properties: { url: ['https://elsewhere.example/liked'], author: ['Grace'] },
+        },
+      ],
+      'mp-slug': ['cited'],
+      'post-status': ['draft'],
+    },
+  },
   event: {
     type: ['h-event'],
     properties: {
@@ -138,6 +170,21 @@ const UPDATES: Readonly<Record<string, readonly object[]>> = {
     { delete: ['photo', 'location'] },
     { replace: { 'x-kept': ['changed'] } },
   ],
+  cited: [
+    {
+      replace: {
+        'like-of': [
+          {
+            type: ['h-cite'],
+            properties: { url: ['https://elsewhere.example/liked-again'], name: ['Liked again'] },
+          },
+        ],
+      },
+    },
+    { replace: { 'in-reply-to': ['https://elsewhere.example/replied'] } },
+    { replace: { 'in-reply-to': ['https://elsewhere.example/replied-elsewhere'] } },
+    { delete: { 'like-of': ['https://elsewhere.example/liked-again'] } },
+  ],
   event: [{ replace: { end: ['2026-10-01 23:30'] } }, { replace: { location: ['The park'] } }],
 };
 
@@ -146,6 +193,7 @@ const REFUSED: Readonly<Record<string, object>> = {
   'repost-of': { 'repost-of': ['not a url'] },
   'like-of': { 'like-of': ['not a url'] },
   'bookmark-of': { 'bookmark-of': ['not a url'] },
+  'h-cite': { 'like-of': [{ type: ['h-cite'], properties: { name: ['No address'] } }] },
   photo: { photo: ['not a url'] },
   'mp-syndicate-to': { content: ['Hi'], 'mp-syndicate-to': ['nowhere'] },
   'event-only': { content: ['Hi'], start: ['2026-10-01 18:00'] },

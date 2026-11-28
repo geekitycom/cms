@@ -146,7 +146,15 @@ export interface EditorForm {
   body: string;
   /** The hash of the file the form was filled in from; empty for a new one. */
   hash: string;
+  /**
+   * The maps of cited pages a Micropub request sent, by citing key. A save
+   * stores one while its URL is the one its field holds. The editor sends none.
+   */
+  cited?: CitedMaps;
 }
+
+/** A map of a cited page for each citing key that has one. */
+export type CitedMaps = Readonly<Partial<Record<'in-reply-to' | CitationProperty, CitationValue>>>;
 
 const BLANK_POST_FIELDS = {
   rsvp: '',
@@ -343,5 +351,5 @@ export function formInReplyTo(
   document: Document | undefined,
 ): CitationValue | undefined {
   if (!kind.replies) return document?.inReplyTo;
-  return keptCitation(document?.inReplyTo, form.inReplyTo);
+  return keptCitation(form.cited?.['in-reply-to'] ?? document?.inReplyTo, form.inReplyTo);
 }

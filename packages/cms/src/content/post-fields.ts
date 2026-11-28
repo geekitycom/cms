@@ -11,6 +11,7 @@ import {
   previewShown,
 } from './citation.ts';
 import type { CitationProperty } from './citation.ts';
+import { citationToMicropub } from './cite-micropub.ts';
 import type { Document } from './document.ts';
 import { CITATION_FIELDS } from './document-form.ts';
 import type { EditorForm, ResolvedMedia } from './document-form.ts';
@@ -56,6 +57,11 @@ export interface MicropubRequest extends MicropubSite {
   readonly has: (name: string) => boolean;
   readonly values: (name: string) => readonly unknown[];
   readonly text: (name: string) => string;
+  /**
+   * The URL a citing property names, for its editor field; a map of the
+   * cited page it sends is kept in the form's `cited`.
+   */
+  readonly citation: (name: 'in-reply-to' | CitationProperty) => string;
   readonly refuse: (message: string) => void;
   readonly upload: (row: number, file: File) => void;
 }
@@ -153,13 +159,20 @@ function citationField(
     read: (document) => field(citationText(document.extra[property])),
     submitted: (body) => field(trimmedField(body, property)),
     write: (extra, form) => {
-      setOrDelete(extra, property, keptCitation(extra[property], form[key]));
+      setOrDelete(
+        extra,
+        property,
+        keptCitation(form.cited?.[property] ?? extra[property], form[key]),
+      );
     },
     micropub: {
-      properties: { [property]: [key] },
+      properties: { [property]: [key, 'cited'] },
       publishable: [property],
-      toForm: (request) => field(request.text(property)),
-      toProperties: (document) => answered(property, citationOf(document, property)),
+      toForm: (request) => field(request.citation(property)),
+      toProperties: (document, { baseUrl }) =>
+        citationOf(document, property) === undefined
+          ? {}
+          : { [property]: [citationToMicropub(document.extra[property], baseUrl)] },
     },
   };
 }

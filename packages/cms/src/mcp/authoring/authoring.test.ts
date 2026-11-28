@@ -342,6 +342,22 @@ describe('get_post_source', () => {
     assert.equal(answer.structured['hash'], cms.store.getBySlug('hello')?.hash);
   });
 
+  it('answers the map of a cited page as the h-cite create_draft took', async () => {
+    const { cms, token } = await authoringSite();
+    const cite = {
+      type: ['h-cite'],
+      properties: { url: [CITED], name: ['Page A'], author: ['Grace'] },
+    };
+    const url = await drafted(cms, token, {
+      properties: { 'bookmark-of': [cite], 'mp-slug': ['cited'] },
+    });
+
+    const answer = await call(cms, token, 'get_post_source', { post: url });
+
+    assert.equal(answer.isError, false, answer.text);
+    assert.deepEqual((answer.structured['properties'] as Row)['bookmark-of'], [cite]);
+  });
+
   it('refuses another user’s post', async () => {
     const { cms, token } = await authoringSite();
     const bea = await secondUserToken(cms);

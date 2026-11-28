@@ -1,3 +1,7 @@
+import { citationText } from './citation.ts';
+import type { CitationProperty } from './citation.ts';
+import { citationFromMicropub } from './cite-micropub.ts';
+import type { CitationValue } from './document.ts';
 import { blankForm } from './document-form.ts';
 import type { EditorForm } from './document-form.ts';
 import { POST_KIND } from './document-kind.ts';
@@ -30,7 +34,6 @@ interface HtmlContent {
 const SINGLE_VALUED = {
   name: 'title',
   summary: 'description',
-  'in-reply-to': 'inReplyTo',
   published: 'date',
   'mp-slug': 'slug',
 } as const satisfies Record<string, keyof EditorForm>;
@@ -43,6 +46,7 @@ const ACCEPTED_WITHOUT_EFFECT = {
 } as const satisfies Readonly<Record<string, (value: string) => string | undefined>>;
 
 const MAPPED_ON_THEIR_OWN = [
+  'in-reply-to',
   'content',
   'category',
   'location',
@@ -248,6 +252,20 @@ export function createForm(
     return value.trim();
   };
 
+  const cited: Record<string, CitationValue> = {};
+  const citation = (name: 'in-reply-to' | CitationProperty): string => {
+    const given = values(name);
+    if (given.length > 1) errors.push(`${name} takes one value.`);
+    if (given.length === 0) return '';
+    const value = citationFromMicropub(given[0], site.baseUrl);
+    if (value === undefined) {
+      errors.push(`${name} is a web address or an h-cite with one as its url.`);
+      return '';
+    }
+    if (typeof value !== 'string') cited[name] = value;
+    return citationText(value);
+  };
+
   const form: EditorForm = {
     ...blankForm(kind, timezone, now),
     date: '',
@@ -261,6 +279,7 @@ export function createForm(
     has: (name) => properties.has(name),
     values,
     text,
+    citation,
     refuse: (message) => errors.push(message),
     upload: (row, file) => uploads.push({ row, file }),
     baseUrl: site.baseUrl,
@@ -281,6 +300,8 @@ export function createForm(
   for (const [property, field] of Object.entries(SINGLE_VALUED)) {
     form[field] = text(property);
   }
+  form.inReplyTo = citation('in-reply-to');
+  if (Object.keys(cited).length > 0) form.cited = cited;
   const sentVisibility = text('visibility');
   const visibility = sentVisibility.toLowerCase();
   if (isVisibility(visibility)) form.visibility = visibility;
