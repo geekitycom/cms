@@ -86,7 +86,7 @@ answers:
    the character encoding that its `Content-Type` names. When the header names
    none, it uses the encoding that an XML declaration or a `<meta>` element in
    the first kilobyte names. Otherwise it uses UTF-8. The site decodes every
-   other page that it fetches from another site in the same way: reply contexts
+   other page that it fetches from another site in the same way: cited pages
    and their feeds, webmention endpoint discovery, IndieAuth client pages and
    the following list.
 2. It checks that the source links to the target. Fragments do not count on
@@ -402,29 +402,31 @@ notifies. It adds the post that a reply answers in the same way. Nothing is
 sent while a page is served.
 
 A target that answers `201` or `202` with a `Location` header has made a copy.
-The site keeps the address in `content/_data/syndication.json`, keyed by the
-post's permalink (decision-26). The theme prints it after the dates as **Also
-on**, with a `u-syndication` link. To record a copy you made by hand, add it to
-the post's own front matter. The theme prints it the same way:
+The site adds its address to the post's own `syndication` list, without
+changing `updated` (decision-69). The theme prints each copy after the dates as
+**Also on**, with a `u-syndication` link. To record a copy you made by hand,
+add it to the same list. The site leaves hand-written addresses alone:
 
 ```yaml
 syndication:
   - https://mastodon.social/@me/113000000000000000
 ```
 
+A target's new answer replaces the copy it made before. The site records which
+target made each copy in its database, because a Bridgy Publish copy lives on
+the silo's host and its address does not name the target. Losing the database
+loses only that record. A copy then stays listed after its target is
+deselected, and you remove it by hand.
+
 Removing a target from `syndicate-to`, or removing its tag, removes the link.
 The sender then notifies the target, as it notifies any page a post stops
-linking to, and drops the copy from `syndication.json`. IndieNews takes the
-post down when it finds the link gone. Drafting or trashing the post has the
-same effect.
+linking to, and takes the target's copy out of `syndication`. IndieNews takes
+the post down when it finds the link gone. Drafting or trashing the post has
+the same effect.
 
-A `syndication.json` that cannot be read as a JSON object is read as empty,
-and the site logs a warning that names the file once, so pages show no
-**Also on** links in the meantime. The site does not write over a damaged
-file: recording or dropping a copy fails, and logs why, until the file is
-fixed. An entry in a readable file that is not a web address, or a permalink
-whose value is not an object, is not shown, and the site writes it back as it
-was when it records or drops another copy.
+A site that kept copies in `content/_data/syndication.json` has them moved into
+the posts on its first start after the upgrade. See
+[Sites that kept these in files](content.md#sites-that-kept-these-in-files).
 
 The posts table on `/admin/federation` lists each selected target with the
 result of its last webmention and a link to its copy. **Resend** queues a job

@@ -221,38 +221,38 @@ root entry. It seeds its comment with `addComment` from `@geekity/cms/testing`. 
 
 ## Services on a running site
 
-| Export                  | Kind | What it is                                                                                                                        |
-| ----------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `AvatarAnswer`          | type | What a request for an avatar is answered with.                                                                                    |
-| `AvatarService`         | type | Fetches, shrinks, keeps and serves the avatars the site shows.                                                                    |
-| `DeliveryReport`        | type | What one activity's delivery came to, recipient by recipient.                                                                     |
-| `DeliveryService`       | type | Sends a site's posts to its followers and its relays, and remembers how that went.                                                |
-| `Enqueued`              | type | What `JobQueue.enqueueUnlessActive` did: the id it queued, or the job already active.                                             |
-| `FederationContextData` | type | What every Fedify dispatcher in the CMS is handed.                                                                                |
-| `FeedNotifier`          | type | Tells the site's notify server which feeds have changed.                                                                          |
-| `FollowingService`      | type | Keeps `/.well-known/following.opml` in step with the subscription list the settings name.                                         |
-| `HostLookup`            | type | The addresses a host name resolves to.                                                                                            |
-| `IndexNowNotifier`      | type | Tells the IndexNow engines which URLs changed.                                                                                    |
-| `JobContext`            | type | What a job's handler is handed: the stop signal, the attempt and `progress()`.                                                    |
-| `JobDefinition`         | type | One kind of admin job: a name, a payload parser and a handler.                                                                    |
-| `JobName`               | type | A job's name, typed with its payload and result. Every `JobDefinition` is one.                                                    |
-| `JobQueue`              | type | `cms.jobs`: queues admin jobs, runs them out of the request and reports their status.                                             |
-| `JobRecords`            | type | Where job status lives. Every transition is a compare-and-set on state and attempt.                                               |
-| `JobState`              | type | A job's state: queued, running, finished, failed or interrupted, with what goes with each.                                        |
-| `JobStateName`          | type | The name of a `JobState`.                                                                                                         |
-| `JobStatus`             | type | One job's record: its id, name, payload and state.                                                                                |
-| `Json`                  | type | A JSON value, as a job's payload and result are.                                                                                  |
-| `MessageTransport`      | type | What carries a job's id to a worker. Any Fedify `MessageQueue` is one.                                                            |
-| `NotifyPing`            | type | What one ping came to.                                                                                                            |
-| `NotifyReport`          | type | What a round of pings came to, one entry per feed.                                                                                |
-| `Progress`              | type | How far a running job has got.                                                                                                    |
-| `RelayService`          | type | The site's half of the Mastodon relay protocol (FEP-ae0c).                                                                        |
-| `RelaySyncReport`       | type | What one call to `RelayService.sync` did.                                                                                         |
-| `ReplyContext`          | type | What a reply shows of the post it answers.                                                                                        |
-| `ReplyContextService`   | type | Keeps the stored contexts in step with the posts that cite: a reply's `in-reply-to`, and a like's, repost's or bookmark's target. |
-| `RetentionReport`       | type | What one sweep changed.                                                                                                           |
-| `RetentionService`      | type | The sweep, on a timer once the site serves.                                                                                       |
-| `SiteFederation`        | type | A CMS federation object, with the context data its dispatchers expect.                                                            |
+| Export                  | Kind | What it is                                                                                       |
+| ----------------------- | ---- | ------------------------------------------------------------------------------------------------ |
+| `AvatarAnswer`          | type | What a request for an avatar is answered with.                                                   |
+| `AvatarService`         | type | Fetches, shrinks, keeps and serves the avatars the site shows.                                   |
+| `DeliveryReport`        | type | What one activity's delivery came to, recipient by recipient.                                    |
+| `DeliveryService`       | type | Sends a site's posts to its followers and its relays, and remembers how that went.               |
+| `Enqueued`              | type | What `JobQueue.enqueueUnlessActive` did: the id it queued, or the job already active.            |
+| `FederationContextData` | type | What every Fedify dispatcher in the CMS is handed.                                               |
+| `FeedNotifier`          | type | Tells the site's notify server which feeds have changed.                                         |
+| `FollowingService`      | type | Keeps `/.well-known/following.opml` in step with the subscription list the settings name.        |
+| `HostLookup`            | type | The addresses a host name resolves to.                                                           |
+| `IndexNowNotifier`      | type | Tells the IndexNow engines which URLs changed.                                                   |
+| `JobContext`            | type | What a job's handler is handed: the stop signal, the attempt and `progress()`.                   |
+| `JobDefinition`         | type | One kind of admin job: a name, a payload parser and a handler.                                   |
+| `JobName`               | type | A job's name, typed with its payload and result. Every `JobDefinition` is one.                   |
+| `JobQueue`              | type | `cms.jobs`: queues admin jobs, runs them out of the request and reports their status.            |
+| `JobRecords`            | type | Where job status lives. Every transition is a compare-and-set on state and attempt.              |
+| `JobState`              | type | A job's state: queued, running, finished, failed or interrupted, with what goes with each.       |
+| `JobStateName`          | type | The name of a `JobState`.                                                                        |
+| `JobStatus`             | type | One job's record: its id, name, payload and state.                                               |
+| `Json`                  | type | A JSON value, as a job's payload and result are.                                                 |
+| `MessageTransport`      | type | What carries a job's id to a worker. Any Fedify `MessageQueue` is one.                           |
+| `NotifyPing`            | type | What one ping came to.                                                                           |
+| `NotifyReport`          | type | What a round of pings came to, one entry per feed.                                               |
+| `Progress`              | type | How far a running job has got.                                                                   |
+| `RelayService`          | type | The site's half of the Mastodon relay protocol (FEP-ae0c).                                       |
+| `RelaySyncReport`       | type | What one call to `RelayService.sync` did.                                                        |
+| `ReplyContext`          | type | What a post shows of a page it cites.                                                            |
+| `ReplyContextService`   | type | Reads each page a post cites by its bare URL and writes what it read into the post's citing key. |
+| `RetentionReport`       | type | What one sweep changed.                                                                          |
+| `RetentionService`      | type | The sweep, on a timer once the site serves.                                                      |
+| `SiteFederation`        | type | A CMS federation object, with the context data its dispatchers expect.                           |
 
 ## Data files
 

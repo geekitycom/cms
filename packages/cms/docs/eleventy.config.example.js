@@ -37,6 +37,11 @@
  *     theme's override of them.
  * 15. A wiki page under `content/wiki/` is built at `/{wikiBase}/{slug}/`,
  *     the slug being its file name, whatever its front matter says.
+ * 16. What a post cites and where its copies are, read from its own front
+ *     matter: `in-reply-to`, `like-of`, `repost-of` and `bookmark-of`, each a
+ *     URL or a map of the cited page, become `inReplyTo`, `replyContext` and
+ *     `citations`, and `syndication` becomes a list of `{ url, label }`, the
+ *     context the default theme's citation partials and Published line read.
  *
  * You supply the layouts. The directory data files name them — `posts.json`
  * says `"layout": "post"`, `pages.json` says `"layout": "page"` — so
@@ -873,6 +878,162 @@ function escapeComment(value) {
     .replaceAll("'", '&#39;');
 }
 
+/** The citing keys besides `in-reply-to`, in the order the CMS lists them. */
+const CITING_KEYS = ['repost-of', 'like-of', 'bookmark-of'];
+
+/** An event start written with no offset: the wall clock where the event is. */
+const WALL_CLOCK = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?$/;
+
+function isMap(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Text a person wrote, trimmed; YAML reads an unquoted date as a Date. */
+function citedText(value) {
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed === '' ? undefined : trimmed;
+}
+
+function webAddress(value) {
+  const text = citedText(value);
+  if (text === undefined) return undefined;
+  try {
+    const { protocol } = new URL(text);
+    return protocol === 'http:' || protocol === 'https:' ? text : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A cited picture's address: a web address, or a path on this site. */
+function citedPhotoOf(value) {
+  const text = citedText(isMap(value) ? value.url : value);
+  const url = text?.startsWith('/') && !text.startsWith('//') ? text : webAddress(text);
+  if (url === undefined) return undefined;
+  if (!isMap(value)) return { url };
+  const size = (n) => (Number.isInteger(n) && n > 0 ? n : undefined);
+  return {
+    url,
+    width: size(value.width),
+    height: size(value.height),
+    kind: value.kind === 'photo' ? 'photo' : 'thumbnail',
+    video: value.video === true,
+  };
+}
+
+/**
+ * A citing key as the CMS reads it: the URL, or a list of one URL, or a map
+ * with `url` and what the post says of the page. `undefined` when it names no
+ * web address. Every field but `url` is absent when the file gives none.
+ */
+function citeOf(value) {
+  const first = Array.isArray(value) ? (value.length === 1 ? value[0] : undefined) : value;
+  const url = webAddress(isMap(first) ? first.url : first);
+  if (url === undefined) return undefined;
+  if (!isMap(first)) return { url };
+  const author = isMap(first.author)
+    ? {
+        name: citedText(first.author.name),
+        url: webAddress(first.author.url),
+        handle: citedText(first.author.handle),
+        photo: citedPhotoOf(first.author.photo),
+      }
+    : { name: citedText(first.author) };
+  return {
+    url,
+    original: webAddress(first.original),
+    name: citedText(first.name),
+    author: author.name === undefined ? undefined : author,
+    site: citedText(first.site),
+    published: citedText(first.published),
+    text: citedText(first.text),
+    photo: citedPhotoOf(first.photo),
+    start: citedText(first.start),
+    location: citedText(first.location),
+  };
+}
+
+function escapeAttribute(value) {
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+}
+
+function citedImgHtml(photo, className, alt) {
+  const size =
+    photo.width === undefined || photo.height === undefined
+      ? ''
+      : ` width="${photo.width}" height="${photo.height}"`;
+  return (
+    `<img class="${className}" src="${escapeAttribute(photo.url)}" alt="${escapeAttribute(alt)}"` +
+    `${size} loading="lazy" decoding="async">`
+  );
+}
+
+/** When a cited event starts, as the default theme's reply context prints it. */
+function citedStartOf(start) {
+  if (start === undefined || !/^\d{4}-\d{2}-\d{2}/.test(start)) return {};
+  const wallClock = WALL_CLOCK.exec(start);
+  const at = wallClock ? new Date(`${wallClock[1]}T${wallClock[2] ?? '00:00'}Z`) : new Date(start);
+  if (Number.isNaN(at.getTime())) return {};
+  return wallClock ? { startDate: at, startZone: 'UTC' } : { startDate: at };
+}
+
+/**
+ * What a citation partial reads of a cited page, in the shape the CMS hands
+ * the default theme: `undefined` for a bare URL, of which nothing is known.
+ * `preview: false` on the post leaves the pictures out, as the CMS does.
+ */
+function citedContextOf(cite, property, data) {
+  const known = Object.entries(cite).filter(([key, value]) => key !== 'url' && value !== undefined);
+  if (known.length === 0) return undefined;
+  const { author, photo, published } = cite;
+  const fields = Object.fromEntries(
+    known.filter(([key]) => !['author', 'photo', 'published'].includes(key)),
+  );
+  const shown = data.preview !== false;
+  const image = photo?.kind === 'photo' && cite.name === undefined && author === undefined;
+  const context = { ...fields, ...citedStartOf(cite.start) };
+  const at = published === undefined ? undefined : new Date(published);
+  if (at !== undefined && !Number.isNaN(at.getTime())) context.published = at;
+  if (author !== undefined) {
+    context.author = { name: author.name };
+    if (author.url !== undefined) context.author.url = author.url;
+    if (author.handle !== undefined) context.author.handle = author.handle;
+    if (author.photo !== undefined && shown) {
+      context.author.photo = { imgHtml: citedImgHtml(author.photo, 'u-photo cite-avatar', '') };
+    }
+  }
+  if (image) context.image = true;
+  if (photo !== undefined && shown) {
+    const shownInFull = property === 'repost-of' && photo.kind === 'photo';
+    const title = typeof data.title === 'string' ? data.title.trim() : '';
+    const alt = !shownInFull
+      ? ''
+      : image
+        ? (citedText(data['cited-alt']) ?? title)
+        : (cite.name ?? '');
+    context.picture = {
+      src: photo.url,
+      kind: photo.kind,
+      ...(photo.video ? { video: true } : {}),
+      shownInFull,
+      imgHtml: citedImgHtml(photo, 'u-photo', alt),
+    };
+  }
+  return context;
+}
+
+/** A post's copies elsewhere, each `{ url, label }`, from its `syndication` list. */
+function syndicationLinksOf(value) {
+  const urls = (Array.isArray(value) ? value : [value]).map(webAddress).filter(Boolean);
+  return urls.map((url) => ({ url, label: new URL(url).hostname.replace(/^www\./, '') }));
+}
+
 export default function (eleventyConfig) {
   // The CMS's `date` filter, in Eleventy's terms: `iso` is the instant,
   // because a <time datetime> and a feed want UTC and must not move when a
@@ -1107,6 +1268,43 @@ export default function (eleventyConfig) {
     if (permalink === undefined) return;
     const id = absoluteUrl(permalink, data.site?.url);
     if (id !== undefined) data.activityStreams = id;
+  });
+
+  // What a post cites, and its copies elsewhere, all read from the post's own
+  // front matter (decision-69). A citing key is the cited page's URL, or a map
+  // of it:
+  //
+  //     like-of:
+  //       url: https://source.scripting.com/
+  //       name: The source namespace
+  //       author: Dave Winer
+  //
+  // The CMS writes what it reads of a cited page into that map, so a file it
+  // saved carries the page's name, author, date, words and picture. This puts
+  // them on the context in the shape the CMS hands its own theme:
+  // `inReplyTo` and `replyContext` for `partials/reply-context.njk`,
+  // `citations` (`{ property, url, context }`) for `partials/citations.njk`,
+  // and `syndication` as `{ url, label }` for the Published line's "Also on".
+  // A picture under `/uploads/cited/` is copied through with the rest of
+  // `content/uploads/`.
+  eleventyConfig.addPreprocessor('geekity-citations', 'md', (data) => {
+    if (!isPost(data.page?.inputPath ?? '')) return;
+
+    const reply = citeOf(data['in-reply-to']);
+    if (reply !== undefined) {
+      data.inReplyTo = reply.url;
+      const context = citedContextOf(reply, 'in-reply-to', data);
+      if (context !== undefined) data.replyContext = context;
+    }
+
+    data.citations = CITING_KEYS.flatMap((property) => {
+      const cite = citeOf(data[property]);
+      if (cite === undefined) return [];
+      const context = citedContextOf(cite, property, data);
+      return [{ property, url: cite.url, ...(context === undefined ? {} : { context }) }];
+    });
+
+    data.syndication = syndicationLinksOf(data.syndication);
   });
 
   // The conversation under a post: the replies, likes and boosts the inbox log

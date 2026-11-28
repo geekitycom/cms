@@ -613,6 +613,111 @@ stars. The feeds and the fediverse copy say the same in plain text and carry
 the picture. The editor's Review group fills in these keys, and a Micropub app
 can send them as an `h-review`. See [Micropub](micropub.md).
 
+## Cited pages, copies and alt text
+
+A post's file holds everything its page shows about what it cites, where its
+copies are, and what its photos show (decision-69). An Eleventy build of
+`content/` renders all three from the post alone, and you can write any of
+them by hand.
+
+### Cited pages
+
+`in-reply-to`, `like-of`, `repost-of` and `bookmark-of` each name one page the
+post cites. The value is the page's URL, or a map of the page:
+
+```yaml
+like-of:
+  url: https://source.scripting.com/
+  name: The source namespace
+  author: Dave Winer
+  site: Scripting News
+  published: 2022-05-03T14:00:00Z
+  text: A namespace for RSS that carries Markdown and more.
+```
+
+| Field       | What it holds                                                                                                                                                                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`       | The cited page. Required, an `http` or `https` URL. A map without one cites nothing.                                                                                                                                                        |
+| `name`      | The page's title.                                                                                                                                                                                                                           |
+| `author`    | Who wrote it: a name, or a map of `name`, `url`, `handle` (a fediverse account, `user@host`) and `photo` (an address, or a map with `url`). The page prints an author only when it has a `name`.                                            |
+| `site`      | The site it is on, printed when there is no author.                                                                                                                                                                                         |
+| `published` | When it was published, an ISO 8601 date.                                                                                                                                                                                                    |
+| `text`      | A short excerpt of what it says. A reply prints it as a quote.                                                                                                                                                                              |
+| `photo`     | Its picture: `url` (a web address, or a path on this site such as `/uploads/cited/…`), `alt`, and optional `width`, `height`, `kind` (`photo` when the page is the picture, else `thumbnail`) and `video` (`true` for a video's thumbnail). |
+| `feed`      | The feed the page is published in: `url` and `title`. The RSS.chat reply feed reads it.                                                                                                                                                     |
+| `start`     | When a cited event starts. An RSVP prints it after the event's name.                                                                                                                                                                        |
+| `location`  | Where a cited event is.                                                                                                                                                                                                                     |
+| `original`  | The post that `url` is a silo copy of, when that post lists the copy as its own. A reply then cites the original and links the copy as well.                                                                                                |
+
+The CMS keeps a field it does not know when it saves the post. A map that holds
+only `url` is written back as the bare URL.
+
+When a post cites a page by its bare URL, the CMS fetches the page after the
+save and writes what it read into the post as that map. It fetches only for a
+citation that holds nothing but the URL, and it never changes a field that the
+file already has. So a map you write is never fetched or overwritten. Writing
+the map does not change `updated`. A copy of the page's picture goes under
+`content/uploads/cited/` and is deleted when no post's map names it.
+
+Two posts that cite the same page each hold their own copy of what it says.
+
+### Syndication copies
+
+`syndication` lists the post's copies on other sites, under the microformats2
+and Micropub name:
+
+```yaml
+syndication:
+  - https://mastodon.social/@ada/113000000000000000
+  - https://news.indieweb.org/en/example.com/2026/09/hello-world/
+```
+
+When a syndication target answers with the address of a copy, the CMS adds it
+to the list, again without changing `updated`. It removes that copy when you
+deselect the target. Addresses you write by hand stay. The theme prints each
+copy after the post's dates as **Also on**, with a `u-syndication` link. See
+[Syndication targets](webmentions.md#syndication-targets).
+
+### Alt text
+
+A `photo` entry, and an `item.photo` of a review, carries its own `alt`:
+
+```yaml
+photo:
+  - url: /uploads/2026/10/flat-white.jpg
+    alt: A flat white on a blue table
+```
+
+When you save a post from the editor, over Micropub or through MCP, each entry
+with no `alt` gets the media library's alt text for that upload. Alt text in
+the post always wins. A later change to the library's alt text does not reach
+posts saved before it. An upload marked decorative in the library has no
+spelling in front matter yet. Its entry stays without `alt`, and the CMS still
+renders it with empty alt text from the library.
+
+### Sites that kept these in files
+
+Before decision-69, a site kept cited pages in
+`content/_data/replyContexts.json` and syndication copies in
+`content/_data/syndication.json`. The first start or `geekity sync` after the
+upgrade moves both into the posts:
+
+- It writes each cited page's context into every post that cites the page by
+  its bare URL.
+- It appends each post's copies from `syndication.json`, and the Micropub
+  `syndication` values kept in `data/kept-properties.json`, to the post's
+  `syndication` list.
+- It writes the media library's alt text into each `photo` and `item.photo`
+  entry that has none.
+- It removes the two files and logs one line, such as
+  `Moved 7 cited page contexts, 1 syndication copies and 0 alt texts into 8 posts, and removed _data/replyContexts.json and _data/syndication.json.`
+
+The move changes no `updated` date, fetches no page and sends nothing to
+followers, webmention targets or feed readers. A content git repository shows
+it as one large commit. A file that cannot be read as JSON is left in place
+with a warning, and the next start tries again once you repair it. The same
+goes for a post the move could not write.
+
 ## The archive page
 
 A page with `archive: true` in its front matter lists every published post

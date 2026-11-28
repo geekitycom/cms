@@ -81,6 +81,15 @@ major release, with a migration note in the changelog.
 The upgrade to the release that renamed the session cookie signs every user
 out of an https site once. See [Session hardening](security.md#session-hardening).
 
+The upgrade to the release that keeps cited pages and syndication copies in
+the posts (decision-69) rewrites posts once, on the first start or
+`geekity sync`. It moves `content/_data/replyContexts.json` and
+`content/_data/syndication.json` into the posts that cite or list them, writes
+missing alt text from the media library, and removes the two files. It changes
+no `updated` date and sends nothing, so a content git repository shows one
+large commit. See
+[Sites that kept these in files](content.md#sites-that-kept-these-in-files).
+
 An upgrade never deletes a visitor's data. From the release that added
 [retention](personal-data.md#retention), a site whose `site.json` sets no
 period keeps every commenter email, address hash and contact message.

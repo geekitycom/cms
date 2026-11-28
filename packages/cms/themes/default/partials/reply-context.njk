@@ -8,9 +8,9 @@
   with `inReplyTo` and `replyContext` on the context; a feed sets both from
   the entry it is printing.
 
-  `replyContext` is what the target said about itself when the reply was saved
-  or synced: its name, a short excerpt, its author and its date, each only when
-  it said so. It is somebody else's words, so every piece is printed through
+  `replyContext` is what the post's `in-reply-to` map says of the target, as
+  written by hand or read from the target after a save: its name, a short
+  excerpt, its author and its date, each only when the map has it. It is somebody else's words, so every piece is printed through
   autoescaping and none of it with `safe`. With a name, the name is the link;
   with only an author, "a post" is; with neither, "a page on" its host. Its date is
   written in `lang`, the language of the entry it sits in (TASK-189), so a

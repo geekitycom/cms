@@ -730,13 +730,13 @@ mode is on, the site sends none of these:
 - No ActivityPub delivery to followers or relays, no relay `Follow` or `Undo`,
   and no `Accept` or `Reject` in answer to an inbox. This applies whatever
   caused the change: the watcher, the admin, the scheduler, `geekity resend` or
-  an arriving reply context.
+  a cited page's context written into a post.
 - No webmention. Endpoint discovery is skipped too.
 - No rssCloud or WebSub ping.
 - No IndexNow submission.
 - No email.
 
-Reads still go out: reply contexts and cited pages, actor profiles, oEmbed,
+Reads still go out: cited pages, actor profiles, oEmbed,
 avatars, the check of an incoming webmention, and a plugin's `host.fetch`. A
 read tells no other server about the site. Without reads, the site cannot show its
 replies or profiles.
