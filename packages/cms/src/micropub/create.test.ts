@@ -765,6 +765,34 @@ describe('a photo post (TASK-166 AC #1)', () => {
     });
   });
 
+  it('writes the library’s alt text into a photo sent without any, and keeps one sent with it', async () => {
+    const { cms, token } = await photoSite();
+    await mkdir(path.join(cms.config.contentDir, '_data'), { recursive: true });
+    await writeFile(
+      path.join(cms.config.contentDir, '_data', 'media.json'),
+      JSON.stringify({ '2026/09/beach.jpg': { alt: 'The library’s beach' } }),
+    );
+
+    const bare = await postJson(cms, token, {
+      type: ['h-entry'],
+      properties: { photo: [`${BASE}/uploads/2026/09/beach.jpg`], 'mp-slug': ['bare'] },
+    });
+    const described = await postJson(cms, token, {
+      type: ['h-entry'],
+      properties: {
+        photo: [{ value: `${BASE}/uploads/2026/09/beach.jpg`, alt: 'Our beach' }],
+        'mp-slug': ['described'],
+      },
+    });
+
+    assert.deepEqual(await photosAt(cms, bare.headers.get('location')), [
+      { url: '/uploads/2026/09/beach.jpg', alt: 'The library’s beach' },
+    ]);
+    assert.deepEqual(await photosAt(cms, described.headers.get('location')), [
+      { url: '/uploads/2026/09/beach.jpg', alt: 'Our beach' },
+    ]);
+  });
+
   it('stores form-encoded photo[] URLs', async () => {
     const { cms, token } = await photoSite();
     const response = await postForm(cms, token, [

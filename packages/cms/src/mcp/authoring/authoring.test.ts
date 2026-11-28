@@ -7,7 +7,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import sharp from 'sharp';
 
 import { sandbox } from '../../admin/__testing__/harness.ts';
-import { readAltTexts } from '../../content/alt-text.ts';
+import { readAltTexts, writeAltText } from '../../content/alt-text.ts';
 import { dataPath, WRITING_LEDGERS } from '../../files/data-files.ts';
 import type { Scope } from '../../indieauth/request.ts';
 import { issueTokens } from '../../indieauth/tokens.ts';
@@ -634,6 +634,44 @@ describe('upload_media', () => {
     assert.equal(answer.isError, false, answer.text);
     const stored = await cms.app.request(new URL(answer.structured['url'] as string).pathname);
     assert.equal((await stored.arrayBuffer()).byteLength, limit);
+  });
+
+  it('writes the library’s alt text into a photo a draft or an update gives none', async () => {
+    const { cms, token } = await authoringSite();
+    const described = await call(cms, token, 'upload_media', {
+      filename: 'dot.png',
+      data: (await png()).toString('base64'),
+      alt: 'A single red dot',
+    });
+    const blank = await call(cms, token, 'upload_media', {
+      filename: 'blank.png',
+      data: (await png()).toString('base64'),
+    });
+    const dot = described.structured['url'] as string;
+    const later = blank.structured['url'] as string;
+
+    const url = await drafted(cms, token, { properties: { photo: [dot], 'mp-slug': ['dot'] } });
+    assert.match(
+      await fileOf(cms, url),
+      /url: \/uploads\/2026\/09\/dot\.png\n\s+alt: A single red dot/,
+    );
+
+    await writeAltText(cms.config.contentDir, '2026/09/blank.png', {
+      kind: 'described',
+      text: 'An empty square',
+    });
+    const source = await call(cms, token, 'get_post_source', { post: url });
+    const answer = await call(cms, token, 'update_post', {
+      post: url,
+      hash: source.structured['hash'],
+      add: { photo: [later] },
+    });
+
+    assert.equal(answer.isError, false, answer.text);
+    assert.deepEqual(documentAt(cms, url).extra['photo'], [
+      { url: '/uploads/2026/09/dot.png', alt: 'A single red dot' },
+      { url: '/uploads/2026/09/blank.png', alt: 'An empty square' },
+    ]);
   });
 
   it('refuses what the media library refuses, and data larger than the site takes', async () => {

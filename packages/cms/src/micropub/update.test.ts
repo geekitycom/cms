@@ -230,6 +230,34 @@ describe('q=source (AC #1)', () => {
     assert.equal(await fileOf(cms, url), file, 'sending the source back changes nothing');
   });
 
+  it('writes the library’s alt text into a photo with none when the post is updated', async () => {
+    const { cms, token } = await site();
+    const uploads = path.join(cms.config.contentDir, 'uploads', '2026', '09');
+    await mkdir(uploads, { recursive: true });
+    await writeFile(path.join(uploads, 'cat.jpg'), new Uint8Array(8));
+    const url = await created(cms, token, {
+      content: ['A photo.'],
+      photo: [`${BASE}/uploads/2026/09/cat.jpg`],
+    });
+    await mkdir(path.join(cms.config.contentDir, '_data'), { recursive: true });
+    await writeFile(
+      path.join(cms.config.contentDir, '_data', 'media.json'),
+      JSON.stringify({ '2026/09/cat.jpg': { alt: 'A cat on a wall' } }),
+    );
+
+    const response = await postJson(cms, token, {
+      action: 'update',
+      url,
+      replace: { content: ['A photo of the cat.'] },
+    });
+
+    assert.equal(response.status, 204);
+    assert.match(
+      await fileOf(cms, url),
+      /url: \/uploads\/2026\/09\/cat\.jpg\n\s+alt: A cat on a wall/,
+    );
+  });
+
   it('limits the answer to the properties[] asked for, without the type', async () => {
     const { cms, token } = await site();
     const url = await created(cms, token, ARTICLE);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
@@ -144,6 +144,32 @@ describe('a Micropub review (TASK-432)', () => {
     const properties = read['properties'] as Record<string, unknown[]>;
     assert.deepEqual(properties['item'], [MOVIE]);
     assert.deepEqual(properties['rating'], ['4']);
+  });
+
+  it('writes the library’s alt text into an item photo sent without any', async () => {
+    const { cms, token } = await site();
+    const uploads = path.join(cms.config.contentDir, 'uploads', '2026', '09');
+    await mkdir(uploads, { recursive: true });
+    await writeFile(path.join(uploads, 'dune.jpg'), new Uint8Array(8));
+    await mkdir(path.join(cms.config.contentDir, '_data'), { recursive: true });
+    await writeFile(
+      path.join(cms.config.contentDir, '_data', 'media.json'),
+      JSON.stringify({ '2026/09/dune.jpg': { alt: 'The Dune poster' } }),
+    );
+    const item = {
+      ...MOVIE,
+      properties: { ...MOVIE.properties, photo: [`${BASE}/uploads/2026/09/dune.jpg`] },
+    };
+
+    const url = await created(
+      await postJson(cms, token, { type: ['h-review'], properties: { item: [item] } }),
+    );
+
+    const { data } = matter(await fileOf(cms, url));
+    assert.deepEqual((data['item'] as Record<string, unknown>)['photo'], {
+      url: '/uploads/2026/09/dune.jpg',
+      alt: 'The Dune poster',
+    });
   });
 
   it('creates a place review from an h-entry with an h-card item, and no rating', async () => {
