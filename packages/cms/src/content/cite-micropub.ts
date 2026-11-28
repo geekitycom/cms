@@ -1,14 +1,3 @@
-/**
- * A citing key's value as Micropub carries it: the cited page's URL, or an
- * embedded microformat (an h-cite) describing it. The post keeps the map
- * {@link citeOf} reads; the two convert one into the other so `q=source`
- * answers what an update can send back unchanged.
- *
- * h-cite `content` (or `summary`) is the map's `text`; a picture's `value` is
- * its `url`, and a picture this site keeps is a path in the file and an
- * absolute URL to the client. Every other property is kept under its own
- * name: one value as itself, several as a list.
- */
 import { isRecord } from '../util/guards.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { citationFrontMatter, citationText } from './citation.ts';
@@ -21,8 +10,7 @@ interface Microformat {
   readonly properties: Readonly<Record<string, unknown>>;
 }
 
-/** The single-valued properties, read from their first value. */
-const FIRST_VALUE = new Set(['url', 'name', 'published', 'author', 'photo', 'text']);
+const SINGLE_VALUED_PROPERTIES = new Set(['url', 'name', 'published', 'author', 'photo', 'text']);
 
 /**
  * What a post stores for one Micropub citing value, or `undefined` when it is
@@ -64,7 +52,7 @@ function mapOf(
     if (values.length === 0) continue;
     const key = name === 'content' || name === 'summary' ? 'text' : name;
     if (name === 'summary' && 'text' in map) continue;
-    if (!FIRST_VALUE.has(key)) {
+    if (!SINGLE_VALUED_PROPERTIES.has(key)) {
       const kept = values.map((value) => keptValue(value, baseUrl));
       map[key] = kept.length === 1 ? kept[0] : kept;
       continue;

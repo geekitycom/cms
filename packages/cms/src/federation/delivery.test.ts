@@ -3694,7 +3694,6 @@ describe('a cited page in a delivered note (TASK-262)', () => {
   });
 });
 
-/** A draft that already describes the slow page, so a post citing it is filled at once. */
 function describing(fields: Record<string, string>): Record<string, string> {
   return {
     'posts/2026-01-01-described.md': [

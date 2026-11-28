@@ -149,7 +149,6 @@ function cite(html: string): string | undefined {
   return /<div class="[^"]*\bu-in-reply-to h-cite\b[^"]*">[\s\S]*?<\/div>/.exec(html)?.[0];
 }
 
-/** What the reply called `name` says about the page it answers. */
 async function mapOf(contentDir: string, name: string): Promise<Cite | undefined> {
   const relative = `posts/2026-09-10-${name}.md`;
   const text = await readFile(path.join(contentDir, ...relative.split('/')), 'utf8');

@@ -360,11 +360,6 @@ export function fillCitation(
   });
 }
 
-/**
- * The file's text with one top-level key's lines replaced by `value`, added at
- * the end of the front matter when the key is not there, or taken out when
- * `value` is `undefined`.
- */
 function withKeyValue(source: string, key: string, value: unknown, path: string): string {
   const eol = source.includes('\r\n') ? '\r\n' : '\n';
   const lines = source.split(eol);

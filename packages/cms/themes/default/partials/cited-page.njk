@@ -7,9 +7,9 @@
     {{ cited.page(inReplyTo, replyContext) }}
 
   `url` is the cited page, always its `u-url`. `context` is what the page said
-  about itself, from the map under the post's citing key. With a name, the name is the
-  link; a comment on this site (`context.comment`, TASK-326) is "a comment";
-  with only an author, "a post" is; a URL that is itself an image
+  about itself, from the map under the post's citing key. With a name, the
+  name is the link; a comment on this site (`context.comment`, TASK-326) is "a
+  comment"; with only an author, "a post" is; a URL that is itself an image
   (`context.image`, TASK-255) is "an image from" its host; anything else is "a
   page on" its host, never the bare URL, which can run to hundreds of
   characters. The author follows as an `h-card`.

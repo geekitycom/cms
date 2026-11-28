@@ -1,16 +1,3 @@
-/**
- * Moves what a post showed from files beside it into the post itself: the
- * cited pages' contexts from `_data/replyContexts.json`, the syndication
- * copies from `_data/syndication.json` and from the Micropub properties kept
- * in `data/kept-properties.json`, and the media library's alt text. Then the
- * two content files go.
- *
- * Every write leaves `updated` alone and updates the index from the bytes
- * written, so the watcher finds nothing new and nothing is federated, pinged,
- * sent or mailed. A run that stopped half way is finished by the next one: a
- * post already holding what a file says is left as it is, and a file is
- * removed only once every post took what it held.
- */
 import { existsSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -222,7 +209,6 @@ async function readOld<T>(
   return parse(raw);
 }
 
-/** The entries as the site read them before, each checked, since a person may have edited the file. */
 function parseContexts(raw: Record<string, unknown>): Record<string, ReplyContext> {
   const contexts: Record<string, ReplyContext> = {};
   for (const [target, value] of Object.entries(raw)) {

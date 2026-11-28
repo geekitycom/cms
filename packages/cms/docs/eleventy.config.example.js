@@ -1271,7 +1271,7 @@ export default function (eleventyConfig) {
   });
 
   // What a post cites, and its copies elsewhere, all read from the post's own
-  // front matter (decision-69). A citing key is the cited page's URL, or a map
+  // front matter. A citing key is the cited page's URL, or a map
   // of it:
   //
   //     like-of:

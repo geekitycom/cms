@@ -24,10 +24,6 @@ import type { FediverseLookup, ReplyContext } from './reply-context.ts';
 
 export const CITED_SLUG_TIMEOUT_MS = 3_000;
 
-/**
- * How many pages read for a post not saved yet are remembered: the editor
- * reads a page when its address is typed, before there is a post to keep it.
- */
 const UNSAVED_READS_KEPT = 50;
 
 /** Where the service reports a target it could not read. */
@@ -142,7 +138,6 @@ export function createReplyContextService(
   const knownUnheld = (target: string): ReplyContext | undefined =>
     unsaved.get(target) ?? posted(target);
 
-  /** Fill each post citing `target`, and say how many cite it. */
   async function writeBack(
     target: string,
     fill: (value: unknown) => Readonly<Record<string, unknown>> | undefined,
@@ -200,7 +195,6 @@ export function createReplyContextService(
     const kept = new Set<string>();
     const contexts = [
       ...unsaved.values(),
-      // A post in the trash keeps its pictures, for when it is restored.
       ...[...store.listAll(), ...store.listAll({ trashed: true })].flatMap((document) =>
         targetsOf(document).flatMap((target) => {
           const cite = citeIn(document, target);
@@ -234,7 +228,6 @@ export function createReplyContextService(
     await sweep();
   }
 
-  /** Add the pictures a quick read for a new post's name left out. */
   async function attachImages(
     target: string,
     context: ReplyContext,
@@ -266,17 +259,15 @@ export function createReplyContextService(
       });
   }
 
-  // A read not started yet takes in every post that asks for it; one asked
-  // for once a read has started is queued again, and finds the page known.
-  const waiting = new Map<string, Promise<void>>();
+  const readsNotStarted = new Map<string, Promise<void>>();
   function queueRead(target: string): Promise<void> {
-    const queued = waiting.get(target);
+    const queued = readsNotStarted.get(target);
     if (queued !== undefined) return queued;
     const read = enqueue(() => {
-      waiting.delete(target);
+      readsNotStarted.delete(target);
       return refresh(target);
     });
-    waiting.set(target, read);
+    readsNotStarted.set(target, read);
     return read;
   }
 
@@ -381,7 +372,6 @@ function targetsOf(document: Document | undefined): string[] {
   return [...new Set(citingValues(document).map(([target]) => target))];
 }
 
-/** The pages a document cites by their bare URL, which a read fills. */
 function bareTargetsOf(document: Document | undefined): string[] {
   if (document === undefined) return [];
   const bare = citingValues(document).filter(([, value]) => isBareCitation(value));

@@ -218,9 +218,6 @@ export function createServices({
     users: () => listUsers(resolved.dataDir),
   });
 
-  // Until the posts hold what replyContexts.json held, a bare citation looks
-  // unread, so no page is read before the move: a first scan of a cold index
-  // would otherwise fetch every page the file describes.
   let postsSelfContained = (): void => undefined;
   const selfContained = new Promise<void>((resolve) => {
     postsSelfContained = resolve;
@@ -299,8 +296,6 @@ export function createServices({
       jobStatus: (id) => jobs.status(id),
       now: resolved.now,
     }),
-    // A reply this site holds, for a citation whose post says nothing of it:
-    // an index read, never a fetch.
     replyContext: (target, site) => replyContexts.held(target, site),
     // What has been said about a post, from the very reader the comments
     // feeds are published from, so the page and the feed cannot disagree.
@@ -598,8 +593,6 @@ export function createServices({
       },
       stop: () => content.stop(),
     },
-    // Before anything reads the posts' citations, copies or photos, and
-    // before the catch-up, which would fetch every page the old file holds.
     { name: 'self-contained posts', start: selfContainedPosts, stop: postsSelfContained },
     // After the scan, because the catch-up reads the index: a post whose
     // date passed while nothing was running is published here, once.

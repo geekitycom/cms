@@ -346,7 +346,6 @@ const SYNDICATION_FIELD: PostField = {
   },
 };
 
-/** The copies `syndication` lists, each once. One that is not a web address is refused. */
 function syndication(request: MicropubRequest): string[] {
   const values = request.values('syndication');
   const copies = values.filter(

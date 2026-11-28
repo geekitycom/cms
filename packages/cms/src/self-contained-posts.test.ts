@@ -1,7 +1,3 @@
-/**
- * A site from before posts carried their own citations, copies and alt text
- * has them moved into the posts on start and on sync, once, silently.
- */
 import assert from 'node:assert/strict';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -160,8 +156,7 @@ interface Site {
   dataDir: string;
 }
 
-/** A site indexed before the old files arrive, so a sent row can be seeded first. */
-async function site(files: Record<string, string> = POSTS): Promise<Site> {
+async function siteIndexedBeforeOldFiles(files: Record<string, string> = POSTS): Promise<Site> {
   const contentDir = await box.dir('geekity-self-contained-content-');
   const dataDir = await box.dir('geekity-self-contained-data-');
   await write(contentDir, { ...files, '_data/media.json': MEDIA });
@@ -181,7 +176,7 @@ describe('a site with replyContexts.json, syndication.json and undescribed photo
   let written: Record<string, string>;
 
   before(async () => {
-    opened = await site();
+    opened = await siteIndexedBeforeOldFiles();
     const { cms, contentDir, dataDir } = opened;
     cms.admin.recordSentWebmention({
       slug: cms.store.getByPermalink('/2026/09/shared/')?.slug ?? '',
@@ -281,7 +276,7 @@ describe('a site with replyContexts.json, syndication.json and undescribed photo
 describe('a site an earlier run left half migrated', () => {
   it('fills the posts the run did not reach and then removes the files', async () => {
     const filled = post('reply', ['in-reply-to:', ...yamlMap(ENTRY_MAP, '  ')]);
-    const { cms, contentDir, dataDir } = await site({
+    const { cms, contentDir, dataDir } = await siteIndexedBeforeOldFiles({
       'posts/2026-09-10-reply.md': filled,
       'posts/2026-09-10-like.md': POSTS['posts/2026-09-10-like.md'] ?? '',
       'posts/2026-09-10-shared.md': post('shared', ['syndication:', `  - ${COPY}`]),
@@ -310,7 +305,7 @@ describe('a site with neither file', () => {
       'posts/2026-09-10-reply.md': POSTS['posts/2026-09-10-reply.md'] ?? '',
       'posts/2026-09-10-shared.md': POSTS['posts/2026-09-10-shared.md'] ?? '',
     };
-    const { cms, contentDir } = await site(files);
+    const { cms, contentDir } = await siteIndexedBeforeOldFiles(files);
 
     await sync(cms);
 
@@ -324,7 +319,7 @@ describe('a site with neither file', () => {
 
 describe('an old file that cannot be read', () => {
   it('is left in place and no post is changed from it', async () => {
-    const { cms, contentDir } = await site({
+    const { cms, contentDir } = await siteIndexedBeforeOldFiles({
       'posts/2026-09-10-reply.md': POSTS['posts/2026-09-10-reply.md'] ?? '',
     });
     await write(contentDir, { '_data/replyContexts.json': '{ not json' });

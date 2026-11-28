@@ -126,8 +126,9 @@ export interface Cms {
   /**
    * What a post shows of the page it answers, reposts, likes or bookmarks:
    * fetched when the post is saved or synced and written into the post's own
-   * map of that page, which is what a page is drawn from. Already subscribed to the index; a site or a test reaches for it to
-   * wait for the fetches in flight.
+   * map of that page, which is what a page is drawn from. Already subscribed
+   * to the index; a site or a test reaches for it to wait for the fetches in
+   * flight.
    */
   readonly replyContexts: ReplyContextService;
   /**

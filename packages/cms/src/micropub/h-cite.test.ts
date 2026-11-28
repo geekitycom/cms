@@ -1,8 +1,3 @@
-/**
- * Micropub reads and writes the page a post cites as an embedded h-cite: a
- * create or update stores it as the citing key's map, and `q=source` answers
- * a map as an h-cite and a bare URL as a string.
- */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';

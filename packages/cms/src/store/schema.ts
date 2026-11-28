@@ -619,8 +619,6 @@ export const MIGRATIONS: readonly Migration[] = [
     sql: `ALTER TABLE comments ADD COLUMN carriers TEXT;`,
   },
   {
-    // The copy a syndication target answered with. The post's file lists the
-    // copy; this row is how the site knows which target made it.
     version: 33,
     sql: `ALTER TABLE webmentions_sent ADD COLUMN copy TEXT;`,
   },

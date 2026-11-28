@@ -46,6 +46,7 @@ import type { SyndicationTarget } from '../content/syndicate-to.ts';
 import { isWithheld } from '../comments/conversation.ts';
 import type { ConversationReader, ThreadReply, Upstream } from '../comments/conversation.ts';
 import { originalIn } from './cited-context.ts';
+import { copyChanges, syndicationListAfter } from './syndication-copies.ts';
 
 /**
  * Telling the pages a post links to that it links to them.
@@ -314,19 +315,8 @@ export function createWebmentionService(
   }
 
   /**
-   * Bring the post's `syndication` list in line with what was just sent: a
-   * target the post selects has the copy it answered with listed in place of
-   * the one it made before, and the copy of a target only an earlier version
-   * selected, of a post nobody can read, or of a post's old permalink is
-   * taken out. Which target made a copy is what its sent webmention records,
-   * since a copy may live on another host than the target, as Bridgy
-   * Publish's do. A copy no target made, such as one listed by hand, is left
-   * alone. A target's URL is the one it had for the version that selected
-   * it, since it can follow the post's language.
-   *
-   * The list is written without touching `updated`, and the index is updated
-   * from the bytes written, so the change is no news and nothing is sent
-   * again for it.
+   * Which target made a copy is what its sent webmention records, since a
+   * copy may live on another host than the target, as Bridgy Publish's do.
    */
   async function keepCopies(
     document: Document,
@@ -336,25 +326,18 @@ export function createWebmentionService(
     language: string,
     moved = false,
   ): Promise<void> {
-    const targeted = new Set(versions.flatMap((version) => selectedUrls(version, language)));
-    const selected = new Set(selectedUrls(current, language));
-    const made = new Map(
-      admin.listSentWebmentions(document.slug).map((sent) => [sent.target, sent.copy]),
-    );
-    const gone = new Set<string>();
-    const added: string[] = [];
-    const recorded = new Map<string, string | null>();
-    for (const { sent, copy } of outcomes) {
-      if (!targeted.has(sent.target)) continue;
-      const earlier = moved ? null : (made.get(sent.target) ?? null);
-      const kept = selected.has(sent.target) ? (copy ?? earlier) : null;
-      const before = made.get(sent.target) ?? null;
-      if (kept === before) continue;
-      if (before !== null) gone.add(before);
-      if (kept !== null) added.push(kept);
-      recorded.set(sent.target, kept);
-    }
-    if (recorded.size === 0) return;
+    const changes = copyChanges({
+      targetsAnyVersionSelected: new Set(
+        versions.flatMap((version) => selectedUrls(version, language)),
+      ),
+      targetsTheReadableVersionSelects: new Set(selectedUrls(current, language)),
+      copyEachTargetMadeBefore: new Map(
+        admin.listSentWebmentions(document.slug).map((sent) => [sent.target, sent.copy]),
+      ),
+      answers: outcomes.map(({ sent, copy }) => ({ target: sent.target, copy })),
+      permalinkMoved: moved,
+    });
+    if (changes.copyByTarget.size === 0) return;
 
     await withDocumentWrites(config.contentDir, () =>
       rewriteFrontMatter({
@@ -363,12 +346,12 @@ export function createWebmentionService(
         path: document.path,
         keys: (written) => {
           const listed = nonEmptyStrings(written.extra[SYNDICATION_FRONT_MATTER_KEY]);
-          const copies = [...new Set([...listed.filter((url) => !gone.has(url)), ...added])];
+          const copies = syndicationListAfter(listed, changes);
           return { [SYNDICATION_FRONT_MATTER_KEY]: copies.length === 0 ? undefined : copies };
         },
       }),
     );
-    for (const [target, copy] of recorded) {
+    for (const [target, copy] of changes.copyByTarget) {
       admin.recordSyndicationCopy(document.slug, target, copy);
     }
   }

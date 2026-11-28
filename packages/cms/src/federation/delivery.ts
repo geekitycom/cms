@@ -410,12 +410,14 @@ export function createDeliveryService(options: CreateDeliveryServiceOptions): De
    * A peer keeps the name a `Create` gave a cited page and may never apply the
    * `Update` that corrects it, so the first one waits for a read in progress.
    */
-  async function citedPagesRead(document: Document): Promise<void> {
+  async function withCitedPagesRead(document: Document): Promise<Document> {
     const waitMs = config.federation.citedReadWaitMs ?? DEFAULT_CITED_READ_WAIT_MS;
     await Promise.race([
       options.citedPagesRead(document),
       delay(waitMs, undefined, { ref: false }),
     ]);
+    const latest = store.getByPath(document.path);
+    return latest !== undefined && isFederatedDocument(latest, store.now()) ? latest : document;
   }
 
   function wasDeleted(objectId: string): boolean {
@@ -602,11 +604,7 @@ export function createDeliveryService(options: CreateDeliveryServiceOptions): De
       queue(async () => {
         const before = delivery.before ?? announcedSince(change.previous, after);
         if (before === undefined) {
-          await citedPagesRead(after);
-          // The read writes what it found into the post, which is what goes out.
-          const latest = store.getByPath(after.path);
-          const read =
-            latest !== undefined && isFederatedDocument(latest, store.now()) ? latest : after;
+          const read = await withCitedPagesRead(after);
           return await announce(context, read, await shapeOf(context, read));
         }
         const is = await shapeOf(context, after);

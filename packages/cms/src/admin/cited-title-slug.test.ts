@@ -144,7 +144,6 @@ async function micropubSlug(cms: Cms, fields: [string, string][]): Promise<strin
   return location.replace(`${BASE}/2026/10/`, '').replace(/\/$/, '');
 }
 
-/** The map a saved post holds of the page it likes. */
 async function likedMap(contentDir: string, slug: string): Promise<unknown> {
   const posts = path.join(contentDir, 'posts');
   const [file] = (await readdir(posts)).filter((name) => name.endsWith(`${slug}.md`));

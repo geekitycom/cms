@@ -1,8 +1,3 @@
-/**
- * A cited page's context lives in the citing post's own map: a fetch fills a
- * map that holds only `url`, leaves a written field alone, keeps `updated`,
- * and a picture no post names is swept.
- */
 import assert from 'node:assert/strict';
 import { access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';

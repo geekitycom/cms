@@ -43,12 +43,10 @@ const NEWS_COPY = 'https://news.example/en/blog.example/2026/03/hello-world';
 const NEWS_DE = 'https://news.example/de';
 const NEWS_DE_ENDPOINT = 'https://news.example/de/webmention';
 
-/** A target whose copies live on another host, as Bridgy Publish's do. */
 const SILO = 'https://publish.example/mastodon';
 const SILO_ENDPOINT = 'https://publish.example/wm';
 const SILO_COPY = 'https://social.example/@me/1';
 
-/** A copy of the post its author listed by hand. */
 const BY_HAND = 'https://elsewhere.example/notes/1';
 
 const SNEAKY = 'https://sneaky.example/page';
@@ -543,10 +541,6 @@ describe('sending them again', () => {
   });
 });
 
-/**
- * The copies a post's file lists under `syndication`, and the target each was
- * recorded from.
- */
 async function copiesOf(
   cms: Cms,
   slug = 'hello-world',

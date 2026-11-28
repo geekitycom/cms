@@ -156,7 +156,6 @@ async function scratch() {
   return { site, store, contentDir };
 }
 
-/** A hand-written file, indexed, and the document the admin reads back from the index. */
 async function handWritten(
   scratchSite: Awaited<ReturnType<typeof scratch>>,
   text: string,

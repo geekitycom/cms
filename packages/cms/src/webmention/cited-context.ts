@@ -1,8 +1,3 @@
-/**
- * A cited page's context as the citing post's map holds it, and back: the one
- * place a map turns into what a theme, a feed or the federation shows, and a
- * fetch into what is written into the map.
- */
 import { CITATION_PROPERTIES, citeIn, citeOf } from '../content/citation.ts';
 import type { Cite, CitePhoto } from '../content/citation.ts';
 import type { Document } from '../content/document.ts';

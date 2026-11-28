@@ -553,15 +553,12 @@ async function replaceFile(
   return saved;
 }
 
-/** The content with each page it cites by its bare URL described, when that is known. */
 function withCitedMaps(
   content: DocumentContent,
   citedMap: DocumentSite['citedMap'],
 ): DocumentContent {
   const described = (value: unknown): unknown =>
-    value === undefined || !isBareCitation(value)
-      ? value
-      : (citedMap(citationText(value).trim()) ?? value);
+    !isBareCitation(value) ? value : (citedMap(citationText(value).trim()) ?? value);
   const extra = { ...content.extra };
   for (const property of CITATION_PROPERTIES) {
     if (property in extra) extra[property] = described(extra[property]);
@@ -570,7 +567,6 @@ function withCitedMaps(
   return { ...content, ...(inReplyTo === undefined ? {} : { inReplyTo }), extra };
 }
 
-/** The front matter with the media library's alt text in each photo that gives none. */
 export function releasePermalink(store: IndexWriter, row: Document): () => void {
   store.remove(row.path);
   return () => {

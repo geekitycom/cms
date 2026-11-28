@@ -171,7 +171,6 @@ function entry(html: string, name: string): string {
   return found;
 }
 
-/** Each page the posts describe in their maps, keyed by its URL; a bare citation describes nothing. */
 async function stored(contentDir: string): Promise<Record<string, Cite>> {
   const described: Record<string, Cite> = {};
   for (const file of (await readdir(path.join(contentDir, 'posts'))).sort()) {

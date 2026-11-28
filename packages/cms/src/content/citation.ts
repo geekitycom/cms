@@ -1,22 +1,3 @@
-/**
- * What a post cites, under the mf2 property of the same name, one to a post:
- * `in-reply-to`, `like-of`, `repost-of` or `bookmark-of`. Each takes the bare
- * URL, or a map of the cited page with that URL under `url`.
- *
- * ```yaml
- * like-of: https://example.com/a-post/
- * repost-of:
- *   url: https://example.com/another-post/
- *   name: Another post
- *   author: Grace
- * ```
- *
- * The value is kept as the file wrote it ({@link CitationValue}), so a key
- * the CMS does not know survives a save; {@link citeOf} is its one typed
- * reading. `in-reply-to` is {@link Document.inReplyTo}; the others stay in
- * {@link Document.extra}, and {@link citationsOf} reads them for the theme,
- * the webmentions, the federation and Post Type Discovery.
- */
 import { isRecord } from '../util/guards.ts';
 import type { CitationValue, Document } from './document.ts';
 import { isWebUrl } from './enclosure.ts';
@@ -291,7 +272,6 @@ function photoOf(value: unknown): CitePhoto | undefined {
   };
 }
 
-/** A web address, or a path on this site such as a copied picture's. */
 function imageUrl(value: unknown): string | undefined {
   const url = text(value);
   if (url === undefined) return undefined;

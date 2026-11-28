@@ -16,7 +16,6 @@ import type { Cms } from '../index.ts';
 const box = sandbox();
 after(() => box.cleanup());
 
-/** A post the replies answer, described in each reply's map, so nothing is fetched. */
 const TARGET = 'https://them.example/2026/07/tomatoes/';
 const CITED = JSON.stringify({ url: TARGET, name: 'Tomatoes', published: '2026-07-14T12:00:00Z' });
 

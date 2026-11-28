@@ -9,19 +9,6 @@ import { readFileIfPresentSync } from '../files/atomic.ts';
 import { isRecord, nonEmptyStrings } from '../util/guards.ts';
 import { canonicalLocale, DEFAULT_LOCALE, documentLanguage } from '../content/locale.ts';
 
-/**
- * Syndication targets: services such as IndieNews and Bridgy
- * Publish that take a copy of a post when it links to them and sends them a
- * webmention, and answer with the URL of the copy they made.
- *
- * Nothing here names a service. A site declares its targets in
- * {@link SYNDICATION_TARGETS_FILE}; a post selects some with its
- * `syndicate-to` list or by carrying a target's tag; the theme links to each
- * one inside the post's h-entry; the sender notifies them as it notifies any
- * linked page; and the URL each one answers with is written into the post's
- * `syndication` list and printed as `u-syndication`.
- */
-
 /** Where a site declares its targets, relative to the content directory. */
 export const SYNDICATION_TARGETS_FILE = '_data/syndicationTargets.json';
 

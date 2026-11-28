@@ -227,12 +227,6 @@ function asRedirectFrom(value: unknown, permalink: string): string[] | undefined
   return unique.length === 0 ? undefined : unique;
 }
 
-/**
- * `in-reply-to` as the URL or the map of the page it answers. mf2 allows a
- * list, so a list of one is its one entry, and a map that holds only `url` is
- * that URL. Anything else is kept as its JSON, which is not a URL, so it is
- * reported and refused rather than dropped from the file.
- */
 function asReplyTarget(value: unknown): CitationValue | undefined {
   if (value === undefined || value === null) return undefined;
   if (Array.isArray(value) && value.length === 1) return asReplyTarget(value[0]);
