@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.63.0](https://github.com/geekitycom/cms/compare/v0.62.0...v0.63.0) (2026-12-01)
+
+
+### Features
+
+* **cms:** count Gemini requests for the admin dashboard ([59b3c08](https://github.com/geekitycom/cms/commit/59b3c086d8cf494029acbea0793a6f6a8a25a71e))
+* **cms:** count Gemini requests for the admin dashboard ([c1b4d10](https://github.com/geekitycom/cms/commit/c1b4d10f86b240733f731026caedbd09c7bc04d5))
+
 ## [0.62.0](https://github.com/geekitycom/cms/compare/v0.61.0...v0.62.0) (2026-12-01)
 
 

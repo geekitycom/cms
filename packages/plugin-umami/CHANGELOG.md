@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/geekitycom/cms/compare/plugin-umami-v0.7.0...plugin-umami-v0.8.0) (2026-12-01)
+
+
+### Features
+
+* **cms:** count Gemini requests for the admin dashboard ([59b3c08](https://github.com/geekitycom/cms/commit/59b3c086d8cf494029acbea0793a6f6a8a25a71e))
+
 ## [0.7.0](https://github.com/geekitycom/cms/compare/plugin-umami-v0.6.0...plugin-umami-v0.7.0) (2026-10-30)
 
 
