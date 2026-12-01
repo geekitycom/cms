@@ -23,8 +23,8 @@ after(() => box.cleanup());
 const BASE = 'https://blog.example';
 const SCREEN = '/admin/users/apps';
 const REVOKE = '/admin/users/apps/revoke';
-const ISSUED = new Date('2026-09-30T08:00:00Z');
-const USED = new Date('2026-09-30T09:30:00Z');
+const ISSUED = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 2 * 60 * 60_000);
+const USED = new Date(ISSUED.getTime() + 90 * 60_000);
 
 const QUILL: AuthorizationCode = {
   clientId: 'https://quill.example/',
