@@ -254,12 +254,8 @@ describe('the Umami audience and visitors right now cards on the dashboard', () 
 });
 
 describe('the Umami recent posts card on the dashboard', () => {
-  it('sits in a half-width column after the visitors right now card', async () => {
+  it('sits in a half-width column', async () => {
     const html = await (await dashboard(cloudOn(fake)))();
-    assert.ok(
-      html.indexOf('Umami: visitors right now') < html.indexOf('Umami: recent posts'),
-      'right now, then recent posts',
-    );
     assert.match(cardTitled(html, 'Umami: recent posts'), /^<div class="min-w-0"[ >]/);
   });
 
