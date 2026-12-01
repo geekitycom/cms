@@ -338,6 +338,9 @@ certificate and listens on port 1965 in the container. See
 [The Gemini certificate](configuration.md#the-gemini-certificate) and
 [The Gemini listener](configuration.md#the-gemini-listener).
 
+The admin dashboard counts the pages served over Gemini. See
+[Gemini traffic](admin.md#gemini-traffic).
+
 The compose file publishes the Gemini port on `127.0.0.1` only, as it does
 HTTP:
 

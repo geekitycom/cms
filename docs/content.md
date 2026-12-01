@@ -173,6 +173,7 @@ Every table holds data that is either read back from the files or safe to lose.
 | `password_resets`                                   | Nothing. Every password reset link stops working.                                       |
 | `spent_tokens`                                      | Nothing. A one-click link that was already used works again.                            |
 | `cms_state`                                         | Nothing. The scheduler's watermark and its first run.                                   |
+| `gemini_traffic`                                    | Nothing. The Gemini traffic card counts from zero again.                                |
 | `migrations`, `admin_migrations`                    | The package. They record which schema versions have run.                                |
 
 A rebuild loses four things:
