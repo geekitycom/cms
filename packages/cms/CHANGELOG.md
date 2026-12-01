@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.62.0](https://github.com/geekitycom/cms/compare/v0.61.0...v0.62.0) (2026-12-01)
+
+
+### Features
+
+* **cms:** edit a cited page's details in the post editor ([e5fe0e2](https://github.com/geekitycom/cms/commit/e5fe0e259f5acf1e0b87d99bae83e7ab444251e4))
+* **cms:** edit a cited page's details in the post editor ([d80cca2](https://github.com/geekitycom/cms/commit/d80cca2c0103afbd96cf3fbd1e727940d6ece540))
+
 ## [0.61.0](https://github.com/geekitycom/cms/compare/v0.60.1...v0.61.0) (2026-11-28)
 
 
