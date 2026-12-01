@@ -177,15 +177,15 @@
     </div>
   </fieldset>
   {{ field.text('editor-' + link.chosen, 'link-url', 'Address', value=link.url, type='url', error=(error if errorField == ('editor-' + link.chosen) else ''), hint='The page is fetched for its title and picture, and sent a webmention when you publish. Leave it empty for a post that cites nothing.') }}
-  {{ cited.citedSlot('editor-' + link.chosen, link.chosen) }}
+  {{ cited.citedSlot('editor-' + link.chosen, link.chosen, 'link') }}
   {% for other in link.others %}
     {{ field.text('editor-' + other.property, other.property, other.also, value=other.url, type='url', error=(error if errorField == ('editor-' + other.property) else ''), hint='Empty it to take it out.') }}
-    {{ cited.citedSlot('editor-' + other.property, other.property) }}
+    {{ cited.citedSlot('editor-' + other.property, other.property, other.property) }}
   {% endfor %}
 
 {% elif name == 'rsvp' %}
   {{ field.text('editor-in-reply-to', 'in-reply-to', 'Event address', value=form.inReplyTo, type='url', error=(error if errorField == 'editor-in-reply-to' else ''), hint='The event’s page. It is sent a webmention when you publish.') }}
-  {{ cited.citedSlot('editor-in-reply-to', 'in-reply-to') }}
+  {{ cited.citedSlot('editor-in-reply-to', 'in-reply-to', 'in-reply-to') }}
   <fieldset class="fieldset">
     <legend class="fieldset-legend">Going?</legend>
     <div class="join flex-wrap">

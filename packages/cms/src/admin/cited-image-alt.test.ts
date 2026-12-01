@@ -127,7 +127,7 @@ async function file(contentDir: string, name: string): Promise<string> {
 }
 
 describe('the editor’s card for a reposted image', () => {
-  it('names the image by its host and offers an alt text field that starts as the post’s title', async () => {
+  it('names the image by its host and asks for its alt text once, starting as the post’s title', async () => {
     const { agent } = await site({
       'posts/2026-09-10-titled.md': post('titled', [
         'title: My new calculator',
@@ -137,7 +137,8 @@ describe('the editor’s card for a reposted image', () => {
 
     const found = citedCard(await (await agent.get('/admin/posts/titled')).text()) ?? '';
 
-    assert.match(found, /<p\b[^>]*>An image from edu\.example<\/p>/);
+    assert.match(found, /<input id="editor-cited-repost-of-name"[^>]*\svalue=""/);
+    assert.doesNotMatch(found, /id="editor-cited-repost-of-photo-alt"/);
     assert.match(
       found,
       /<label\b[^>]*\bfor="editor-cited-alt"[^>]*>Alt text of the reposted image<\/label>/,
@@ -147,7 +148,7 @@ describe('the editor’s card for a reposted image', () => {
       /<input id="editor-cited-alt" name="cited-alt" type="text" value="My new calculator"/,
     );
     assert.match(found, /Remove the preview of An image from edu\.example/);
-    assert.doesNotMatch(found, /itok/);
+    assert.doesNotMatch(found.replaceAll(/<input type="hidden"[^>]*>/g, ''), /itok/);
   });
 
   it('carries one alt text field, so the form posts one value', async () => {

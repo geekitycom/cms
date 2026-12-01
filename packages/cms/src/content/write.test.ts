@@ -64,6 +64,7 @@ async function scratch(
     citedContext: () => Promise.resolve(undefined),
     storedContext: () => undefined,
     citedMap: () => undefined,
+    imageSize: () => undefined,
     learnHandles,
   };
   return { site, store, contentDir, announced, config: site.config };

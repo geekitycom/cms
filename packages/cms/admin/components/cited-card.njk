@@ -1,32 +1,47 @@
 {% import "components/fields.njk" as field %}
 {% from "components/card.njk" import card %}
+{% from "components/upload.njk" import uploadControl %}
 
-{% macro citedCard(property) %}
+{% macro citedCard(property, prefix) %}
 {% set found = citedPreviews[property] %}
-{% if found and found.unread %}
-<p class="label whitespace-normal">This page could not be read. The post will call it {{ found.name }}.</p>
-{% elif found %}
+{% if found %}
+{% set held = form.citedPages[property] if form.citedPages else undefined %}
+{% set page = held if (held and held.url == found.url) else { url: found.url } %}
+{% set names = 'cited-' + prefix + '-' %}
+{% set ids = 'editor-cited-' + property + '-' %}
+{% set pictureId = ids + 'picture' %}
 {% call card(size='sm', style='border') %}
+  {% if found.unread %}
+  <p class="label whitespace-normal" role="status">This page could not be read. Fill in what it says, or the post will call it {{ found.name }}.</p>
+  {% endif %}
   {% if found.picture %}
   {# First: Tailwind's `peer-*` variants reach later siblings only. #}
   <input class="peer sr-only" type="checkbox" id="editor-preview-{{ property }}" name="preview" value="hide"{% if form.previewHidden %} checked{% endif %}>
   <label class="btn btn-circle btn-xs absolute end-2 top-2 peer-checked:btn-neutral peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-base-content" for="editor-preview-{{ property }}"><span aria-hidden="true">×</span><span class="sr-only">Remove the preview of {{ found.name }}</span></label>
-  <img class="h-auto max-h-32 w-full rounded-box object-cover peer-checked:opacity-40" src="{{ found.picture.src }}" alt=""{% if found.picture.width %} width="{{ found.picture.width }}" height="{{ found.picture.height }}"{% endif %} loading="lazy">
-  {% endif %}
-  <p class="break-words pe-8 peer-checked:opacity-40">{{ found.name }}</p>
-  {% if found.author %}
-  <p class="text-sm text-base-content/70 peer-checked:opacity-40">By {{ found.author }}</p>
-  {% endif %}
-  {% if found.picture %}
+  <img class="h-auto max-h-32 w-full rounded-box object-cover peer-checked:opacity-40" id="{{ pictureId }}" src="{{ found.picture.src }}" alt=""{% if found.picture.width %} width="{{ found.picture.width }}" height="{{ found.picture.height }}"{% endif %} loading="lazy">
   <p class="label hidden whitespace-normal peer-checked:block">Removed. The post shows the plain citation until you select the X again.</p>
+  {% else %}
+  <img class="h-auto max-h-32 w-full rounded-box object-cover" id="{{ pictureId }}" alt="" hidden>
   {% endif %}
+  <input type="hidden" name="{{ names + citedPageFields.url }}" value="{{ page.url }}">
+  {{ field.text(ids + citedPageFields.name, names + citedPageFields.name, 'Title', value=page.name, error=(error if errorField == ids + citedPageFields.name else '')) }}
+  {{ field.textarea(ids + citedPageFields.text, names + citedPageFields.text, 'Excerpt', value=page.text, rows='3') }}
+  <div class="grid gap-x-4 sm:grid-cols-2">
+    {{ field.text(ids + citedPageFields.authorName, names + citedPageFields.authorName, 'Author', value=page.authorName) }}
+    {{ field.text(ids + citedPageFields.authorUrl, names + citedPageFields.authorUrl, 'Author’s page', value=page.authorUrl, type='url', error=(error if errorField == ids + citedPageFields.authorUrl else '')) }}
+  </div>
+  {{ field.text(ids + citedPageFields.photoUrl, names + citedPageFields.photoUrl, 'Picture', value=page.photoUrl, list='editor-photo-uploads', autocomplete='off', error=(error if errorField == ids + citedPageFields.photoUrl else ''), hint='An image in the media library or a web address.') }}
+  {{ uploadControl('field', ids + citedPageFields.photoUrl, uploadsUrl, images=true, preview=pictureId) }}
   {% if found.described %}
+  <input type="hidden" name="{{ names + citedPageFields.photoAlt }}" value="{{ page.photoAlt }}">
   {{ field.text('editor-cited-alt', 'cited-alt', 'Alt text of the reposted image', value=(form.citedAlt or form.title), error=(error if errorField == 'editor-cited-alt' else ''), hint='What the image shows, for readers who cannot see it. It starts as the post’s title.', hintId='editor-cited-alt-hint') }}
+  {% else %}
+  {{ field.text(ids + citedPageFields.photoAlt, names + citedPageFields.photoAlt, 'Picture alt text', value=page.photoAlt) }}
   {% endif %}
 {% endcall %}
 {% endif %}
 {% endmacro %}
 
-{% macro citedSlot(fieldId, property) %}
-<div data-cited-for="{{ fieldId }}" data-cited-property="{{ property }}" aria-live="polite">{{ citedCard(property) }}</div>
+{% macro citedSlot(fieldId, property, prefix) %}
+<div data-cited-for="{{ fieldId }}" data-cited-property="{{ property }}" data-cited-fields="{{ prefix }}">{{ citedCard(property, prefix) }}</div>
 {% endmacro %}

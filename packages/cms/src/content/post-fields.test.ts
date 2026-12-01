@@ -88,6 +88,7 @@ async function scratch() {
     citedContext: () => Promise.resolve(undefined),
     storedContext: () => undefined,
     citedMap: () => undefined,
+    imageSize: () => undefined,
     learnHandles: () => Promise.resolve(),
   };
   const micropub = {

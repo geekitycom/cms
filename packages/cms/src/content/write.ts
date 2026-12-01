@@ -14,13 +14,15 @@ import { authorNames, userForAuthor } from './authors.ts';
 import type { AuthorUser } from './authors.ts';
 import {
   CITATION_PROPERTIES,
-  citationText,
   citedPageIn,
+  citeOf,
   citesAnImage,
   isBareCitation,
   shownInFull,
 } from './citation.ts';
 import type { CitationProperty, CitedPage } from './citation.ts';
+import { citedPageAt, editedCitation, refusedCitedPage } from './cited-page-form.ts';
+import type { CitedPageForms, CitingKey, ImageSize } from './cited-page-form.ts';
 import type { Document, DocumentContent } from './document.ts';
 import { CITATION_FIELDS, extraFromForm, formInReplyTo, splitTags } from './document-form.ts';
 import type { EditorForm, ResolvedMedia } from './document-form.ts';
@@ -100,6 +102,8 @@ export interface DocumentSite extends SiteRecords {
   readonly storedContext: (target: string) => CitedPage | undefined;
   /** The map a save writes for a page it cites by its bare URL, when one is known. */
   readonly citedMap: (target: string) => Readonly<Record<string, unknown>> | undefined;
+  /** What the media library measured of one of the site's uploads. */
+  readonly imageSize: ImageSize;
   readonly learnHandles: (body: string) => Promise<void>;
 }
 
@@ -246,6 +250,15 @@ async function checkForm(site: DocumentSite, write: DocumentWrite): Promise<Chec
         `editor-${property}`,
       );
     }
+  }
+  for (const key of ['in-reply-to', ...CITATION_PROPERTIES] as const) {
+    const url = key === 'in-reply-to' ? form.inReplyTo : form[CITATION_FIELDS[key]];
+    const page = citedPageAt(form.citedPages, key, url);
+    if (page === undefined) continue;
+    const held =
+      form.cited?.[key] ?? (key === 'in-reply-to' ? document?.inReplyTo : document?.extra[key]);
+    const refusal = refusedCitedPage(key, page, held, contentDir);
+    if (refusal !== undefined) return refused(refusal.error, refusal.field);
   }
   if (form.lang !== '' && !LANGUAGE_TAG_PATTERN.test(form.lang)) {
     return refused('That is not a language tag, such as en, fr or pt-BR.', 'editor-lang');
@@ -473,7 +486,7 @@ async function persist(
     const saved = await replaceFile(site, {
       previous: document,
       target,
-      content: withCitedMaps(content, site.citedMap),
+      content: withCitedDetails(content, site, form.citedPages),
       timezone,
     });
     if ('outcome' in saved) return saved;
@@ -553,17 +566,23 @@ async function replaceFile(
   return saved;
 }
 
-function withCitedMaps(
+function withCitedDetails(
   content: DocumentContent,
-  citedMap: DocumentSite['citedMap'],
+  site: Pick<DocumentSite, 'citedMap' | 'imageSize'>,
+  pages: CitedPageForms | undefined,
 ): DocumentContent {
-  const described = (value: unknown): unknown =>
-    !isBareCitation(value) ? value : (citedMap(citationText(value).trim()) ?? value);
+  const described = (key: CitingKey, value: unknown): unknown => {
+    const url = citeOf(value)?.url;
+    if (url === undefined) return value;
+    const filled = isBareCitation(value) ? (site.citedMap(url) ?? value) : value;
+    const page = citedPageAt(pages, key, url);
+    return page === undefined ? filled : editedCitation(filled, page, site.imageSize);
+  };
   const extra = { ...content.extra };
   for (const property of CITATION_PROPERTIES) {
-    if (property in extra) extra[property] = described(extra[property]);
+    if (property in extra) extra[property] = described(property, extra[property]);
   }
-  const inReplyTo = described(content.inReplyTo) as DocumentContent['inReplyTo'];
+  const inReplyTo = described('in-reply-to', content.inReplyTo) as DocumentContent['inReplyTo'];
   return { ...content, ...(inReplyTo === undefined ? {} : { inReplyTo }), extra };
 }
 
@@ -616,14 +635,18 @@ const TARGET_SLUG_WORDS = 4;
 const CITED_SLUGS: Partial<
   Record<
     PostType,
-    { readonly prefix: string; readonly field: 'repostOf' | 'likeOf' | 'inReplyTo' | 'bookmarkOf' }
+    {
+      readonly prefix: string;
+      readonly key: CitingKey;
+      readonly field: 'repostOf' | 'likeOf' | 'inReplyTo' | 'bookmarkOf';
+    }
   >
 > = {
-  repost: { prefix: 'reposted', field: 'repostOf' },
-  like: { prefix: 'liked', field: 'likeOf' },
-  reply: { prefix: 'reply-to', field: 'inReplyTo' },
-  rsvp: { prefix: 'rsvp', field: 'inReplyTo' },
-  bookmark: { prefix: 'bookmarked', field: 'bookmarkOf' },
+  repost: { prefix: 'reposted', key: 'repost-of', field: 'repostOf' },
+  like: { prefix: 'liked', key: 'like-of', field: 'likeOf' },
+  reply: { prefix: 'reply-to', key: 'in-reply-to', field: 'inReplyTo' },
+  rsvp: { prefix: 'rsvp', key: 'in-reply-to', field: 'inReplyTo' },
+  bookmark: { prefix: 'bookmarked', key: 'bookmark-of', field: 'bookmarkOf' },
 };
 
 async function typeSlug(
@@ -645,7 +668,9 @@ async function typeSlug(
   const cited = CITED_SLUGS[type];
   if (cited === undefined) return '';
   const target = form[cited.field];
-  const title = slugWords((await citedContext(target))?.name ?? '', NOTE_SLUG_WORDS);
+  const edited = citedPageAt(form.citedPages, cited.key, target);
+  const name = edited === undefined ? (await citedContext(target))?.name : edited.name;
+  const title = slugWords(name ?? '', NOTE_SLUG_WORDS);
   return `${cited.prefix}-${title || targetWords(target)}`;
 }
 

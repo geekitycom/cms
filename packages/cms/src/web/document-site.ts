@@ -1,6 +1,8 @@
 import type { Context } from 'hono';
 
+import { uploadPath } from '../content/image-tags.ts';
 import type { DocumentSite } from '../content/write.ts';
+import { describeImage } from '../images/variants.ts';
 import { permalinkBasesFromSettings } from '../site/settings.ts';
 import { findUserById } from '../site/users.ts';
 import type { GeekityEnv } from './env.ts';
@@ -42,6 +44,11 @@ export function documentSiteFrom(
     citedContext: (target) => variables.replyContexts.describe(target),
     storedContext: (target) => variables.replyContexts.known(target, variables.siteAtRequestStart),
     citedMap: (target) => variables.replyContexts.citedMap(target),
+    imageSize: (url) => {
+      const source = uploadPath(url);
+      const image = source === undefined ? undefined : describeImage(variables.config, source);
+      return image === undefined ? undefined : { width: image.width, height: image.height };
+    },
     learnHandles: variables.learnHandles,
   };
 }

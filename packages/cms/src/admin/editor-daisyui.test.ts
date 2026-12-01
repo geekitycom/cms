@@ -88,6 +88,13 @@ const FILLED_FORM: [string, string][] = [
   ['body', 'Every box.'],
   ['categories', ''],
   ['cited-alt', 'Everything'],
+  ['cited-link-author-name', ''],
+  ['cited-link-author-url', ''],
+  ['cited-link-name', ''],
+  ['cited-link-photo', '/uploads/cited/{copy}.png'],
+  ['cited-link-photo-alt', ''],
+  ['cited-link-text', ''],
+  ['cited-link-url', 'https://edu.example/files/calculator.png'],
   ['comments', 'closed'],
   ['csrf_token', ''],
   ['date', '2026-10-02 09:00:00'],
@@ -140,7 +147,9 @@ const FILLED_FORM: [string, string][] = [
 /** The form's fields, less the two values that differ from one session or one save to the next. */
 function comparable(html: string): [string, string][] {
   return fieldsOf(html).map(([name, value]): [string, string] =>
-    name === 'csrf_token' || name === 'hash' ? [name, ''] : [name, value],
+    name === 'csrf_token' || name === 'hash'
+      ? [name, '']
+      : [name, value.replace(/^\/uploads\/cited\/[0-9a-f]{16}\./, '/uploads/cited/{copy}.')],
   );
 }
 

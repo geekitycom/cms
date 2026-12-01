@@ -4,6 +4,7 @@ import { LANG_FRONT_MATTER_KEY } from './language.ts';
 import type { SyndicationTarget } from './syndicate-to.ts';
 import { citationText, keptCitation } from './citation.ts';
 import type { CitationProperty } from './citation.ts';
+import type { CitedPageForms } from './cited-page-form.ts';
 import type { CitationValue, Document } from './document.ts';
 import type { DocumentKind } from './document-kind.ts';
 import type { Enclosure } from './enclosure.ts';
@@ -157,6 +158,8 @@ export interface EditorForm {
    * stores one while its URL is the one its field holds. The editor sends none.
    */
   cited?: CitedMaps;
+  /** What the editor's fields say of each cited page, for the keys whose fields it showed. */
+  citedPages?: CitedPageForms;
 }
 
 /** A map of a cited page for each citing key that has one. */
