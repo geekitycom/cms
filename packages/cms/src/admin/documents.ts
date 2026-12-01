@@ -9,6 +9,13 @@ import {
 import type { AutosaveCopy } from '../autosave/index.ts';
 import { CITATION_PROPERTIES } from '../content/citation.ts';
 import type { CitedPageReader } from '../content/citation.ts';
+import {
+  CITED_PAGE_FIELDS,
+  citedPagesOf,
+  LINK_CITED_PREFIX,
+  submittedCitedPage,
+} from '../content/cited-page-form.ts';
+import type { CitedPageForms } from '../content/cited-page-form.ts';
 import { commentPolicyOf } from '../comments/policy.ts';
 import type { CommentPolicy } from '../comments/policy.ts';
 import type { Document, DocumentType } from '../content/document.ts';
@@ -26,7 +33,7 @@ import {
 import type { EditorForm, ResolvedMedia } from '../content/document-form.ts';
 import { PAGE_KIND, POST_KIND, WIKI_KIND } from '../content/document-kind.ts';
 import type { DocumentKind } from '../content/document-kind.ts';
-import { enclosureOf, TRANSCRIPT_TYPES } from '../content/enclosure.ts';
+import { enclosureOf, isWebUrl, TRANSCRIPT_TYPES } from '../content/enclosure.ts';
 import { ENCLOSURE_FIELDS, resolveEnclosure } from '../content/enclosure-form.ts';
 import { EVENT_FIELDS } from '../content/event-form.ts';
 import {
@@ -328,7 +335,10 @@ export function mountDocumentScreens(
       kind,
       render,
       document,
-      form: formFor(kind, document, siteTimezone(c), location),
+      form: {
+        ...formFor(kind, document, siteTimezone(c), location),
+        ...(kind.replies ? { citedPages: citedPagesOf(document) } : {}),
+      },
       copy,
       offer: true,
     });
@@ -441,17 +451,28 @@ export function submittedForm(
     body: normalizeBody(stringOrEmpty(body['body'])),
     hash: stringOrEmpty(body['hash']),
   };
-  return kind.replies ? withLink(form, body) : form;
+  return kind.replies ? withLink({ ...form, citedPages: submittedCitedPages(body) }, body) : form;
 }
 
 const LINK_FIELDS = { 'in-reply-to': 'inReplyTo', ...CITATION_FIELDS } as const;
 
+function submittedCitedPages(body: Record<string, unknown>): CitedPageForms {
+  return Object.fromEntries(
+    Object.keys(LINK_FIELDS).flatMap((key) => {
+      const page = submittedCitedPage(body, key);
+      return page === undefined ? [] : [[key, page]];
+    }),
+  );
+}
+
 function withLink(form: EditorForm, body: Record<string, unknown>): EditorForm {
   const verb = stringOrEmpty(body['link-verb']);
   if (!Object.hasOwn(LINK_FIELDS, verb) || Object.hasOwn(body, verb)) return form;
+  const page = submittedCitedPage(body, LINK_CITED_PREFIX);
   return {
     ...form,
     [LINK_FIELDS[verb as keyof typeof LINK_FIELDS]]: trimmedField(body, 'link-url'),
+    ...(page === undefined ? {} : { citedPages: { ...form.citedPages, [verb]: page } }),
   };
 }
 
@@ -1238,6 +1259,7 @@ function citedPreviews(
   form: EditorForm,
 ): {
   citedPreviews: Record<string, CitedCardView>;
+  citedPageFields: typeof CITED_PAGE_FIELDS;
   previewToggled: boolean;
   describesCitedImage: boolean;
 } {
@@ -1250,13 +1272,17 @@ function citedPreviews(
   ];
   const cards: Record<string, CitedCardView> = {};
   for (const [property, url] of cited) {
-    if (url === '') continue;
-    const context = c.var.replyContexts.known(url, c.var.siteAtRequestStart);
-    if (context !== undefined) cards[property] = citedCardView(property, url, context);
+    if (!isWebUrl(url)) continue;
+    cards[property] = citedCardView(
+      property,
+      url,
+      c.var.replyContexts.known(url, c.var.siteAtRequestStart),
+    );
   }
   const shown = Object.values(cards).flatMap((card) => ('unread' in card ? [] : [card]));
   return {
     citedPreviews: cards,
+    citedPageFields: CITED_PAGE_FIELDS,
     previewToggled: shown.some((card) => card.picture !== undefined),
     describesCitedImage: shown.some((card) => card.described),
   };

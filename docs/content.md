@@ -661,6 +661,16 @@ the map does not change `updated`. A copy of the page's picture goes under
 
 Two posts that cite the same page each hold their own copy of what it says.
 
+The post editor shows these fields under each cited address: the page's
+title, an excerpt, the author's name and page, and a picture with its alt
+text. When you enter or paste an address, the editor reads the page and fills
+the fields that are still empty. It never replaces a field you typed in. If the
+page cannot be read, for example because it is behind a bot challenge, the
+editor says so and leaves the fields empty for you to fill in before you
+publish. A save writes the fields into the map. A field you empty is removed
+from the map, and fields the editor does not show are kept. When you change
+the address, the fields that described the old page are cleared.
+
 ### Syndication copies
 
 `syndication` lists the post's copies on other sites, under the microformats2

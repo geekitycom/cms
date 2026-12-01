@@ -11,8 +11,7 @@
    Plain ES5-shaped browser JavaScript, like media.js: it is served as it is
    written. */
 (function () {
-  var controls = document.querySelectorAll('[data-upload-drop]');
-  if (!controls.length || !window.fetch || !window.FormData) return;
+  if (!window.fetch || !window.FormData) return;
 
   var DRAGGING = ['outline-2', 'outline-offset-4', 'outline-dashed', 'outline-primary'];
 
@@ -23,18 +22,34 @@
     library: { landed: function () {}, finished: reload },
   };
 
-  Array.prototype.forEach.call(controls, enhance);
+  var guarded = false;
+
+  enhanceWithin(document);
+  document.addEventListener('upload-drop:added', function (event) {
+    enhanceWithin(event.target);
+  });
+
+  function enhanceWithin(root) {
+    var controls = root.querySelectorAll('[data-upload-drop][hidden]');
+    Array.prototype.forEach.call(controls, enhance);
+    if (controls.length && !guarded) {
+      guarded = true;
+      guardThePage();
+    }
+  }
 
   /* A file dropped just beside a target would otherwise replace the page
      with the file, and take an unsaved post with it. */
-  document.addEventListener('dragover', function (event) {
-    if (!carriesFiles(event) || event.defaultPrevented) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'none';
-  });
-  document.addEventListener('drop', function (event) {
-    if (carriesFiles(event)) event.preventDefault();
-  });
+  function guardThePage() {
+    document.addEventListener('dragover', function (event) {
+      if (!carriesFiles(event) || event.defaultPrevented) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'none';
+    });
+    document.addEventListener('drop', function (event) {
+      if (carriesFiles(event)) event.preventDefault();
+    });
+  }
 
   function enhance(control) {
     var kind = KINDS[control.getAttribute('data-upload-drop')];
