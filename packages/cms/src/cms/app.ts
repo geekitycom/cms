@@ -20,6 +20,7 @@ import { mountPluginRoutes, pluginLifecycle } from '../web/plugin-routes.ts';
 import { leavingWriteGate } from '../supervisor/supervision.ts';
 import type { Supervision } from '../supervisor/supervision.ts';
 import { compression } from '../web/compression.ts';
+import { geminiTraffic } from '../web/gemini-traffic.ts';
 import {
   maintenanceGate,
   mountHealth,
@@ -110,6 +111,9 @@ export function createApp(
     c.set('siteAtRequestStart', site);
     await drawnWith({ devMode, mailConfigured, site, challenge }, next);
   });
+
+  // Inside the middleware above, whose clock, time zone and store it reads.
+  app.use('*', geminiTraffic);
 
   app.use(
     '*',

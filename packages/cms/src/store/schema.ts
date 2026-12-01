@@ -622,6 +622,21 @@ export const MIGRATIONS: readonly Migration[] = [
     version: 33,
     sql: `ALTER TABLE webmentions_sent ADD COLUMN copy TEXT;`,
   },
+  {
+    // Daily counts of the pages served as gemtext, which no JavaScript
+    // tracker sees. Neither the client's address nor the query string is
+    // kept: a search query is what a visitor typed.
+    version: 34,
+    sql: `
+      CREATE TABLE gemini_traffic (
+        day       TEXT NOT NULL,
+        transport TEXT NOT NULL CHECK (transport IN ('gemini', 'http')),
+        path      TEXT NOT NULL,
+        hits      INTEGER NOT NULL,
+        PRIMARY KEY (day, transport, path)
+      ) WITHOUT ROWID;
+    `,
+  },
 ];
 
 export function openAdminDatabase(dataDir: string, now: Clock): DatabaseSync {

@@ -40,8 +40,9 @@ import { messageOf } from '../util/errors.ts';
 import { isLocalAddress } from '../util/public-address.ts';
 import type { ReplyContextService, WebmentionService } from '../webmention/index.ts';
 import { syndicationTargetProblems } from '../webmention/syndication.ts';
-import { LOGGED_ELSEWHERE_ENV, writeToStdout } from '../access-log.ts';
+import { writeToStdout } from '../access-log.ts';
 import { listenForGemini } from '../web/gemini-listener.ts';
+import { GEMINI_LISTENER_ENV } from '../web/gemini-traffic.ts';
 import type { GeminiListener } from '../web/gemini-listener.ts';
 import { ensureSiteGeminiCertificate, geminiHost } from '../gemini/site-certificate.ts';
 import { effectiveBaseUrl } from '../site/settings.ts';
@@ -377,7 +378,7 @@ export function createCms(
           origin: new URL(effectiveBaseUrl(resolved, site)).origin,
         };
       },
-      fetch: async (request) => await app.fetch(request, LOGGED_ELSEWHERE_ENV),
+      fetch: async (request) => await app.fetch(request, GEMINI_LISTENER_ENV),
       log: resolved.accessLog
         ? {
             write: resolved.accessLogWriter ?? writeToStdout,

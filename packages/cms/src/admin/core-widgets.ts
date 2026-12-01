@@ -1,5 +1,6 @@
 import { FEDIVERSE_WIDGET } from './widget-fediverse.ts';
 import { FOLLOWERS_WIDGET } from './widget-followers.ts';
+import { GEMINI_WIDGET } from './widget-gemini.ts';
 import { HEALTH_WIDGET } from './widget-health.ts';
 import { INTERACTIONS_WIDGET } from './widget-interactions.ts';
 import { POSTING_WIDGET } from './widget-posting.ts';
@@ -17,4 +18,5 @@ export const CORE_WIDGETS: readonly CoreWidget[] = [
   TOP_POSTS_WIDGET,
   POSTING_WIDGET,
   SCHEDULED_WIDGET,
+  GEMINI_WIDGET,
 ];

@@ -1,3 +1,13 @@
+/**
+ * Marks a request whose access line is written by whatever handed it to the
+ * app, such as the Gemini listener, so the HTTP access log leaves it out.
+ */
+export const LOGGED_ELSEWHERE = Symbol('logged elsewhere');
+
+export function loggedElsewhere(env: unknown): boolean {
+  return typeof env === 'object' && env !== null && LOGGED_ELSEWHERE in env;
+}
+
 export function accessLine(
   method: string,
   target: string,
