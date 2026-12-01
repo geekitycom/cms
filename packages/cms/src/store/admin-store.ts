@@ -11,6 +11,8 @@ import { openDeliveryStore } from './deliveries.ts';
 import type { DeliveryStore } from './deliveries.ts';
 import { openFollowerStore } from './followers.ts';
 import type { FollowerStore } from './followers.ts';
+import { openGeminiTrafficStore } from './gemini-traffic.ts';
+import type { GeminiTrafficStore } from './gemini-traffic.ts';
 import { openInboxStore } from './inbox.ts';
 import type { InboxStore } from './inbox.ts';
 import { openProfileStore } from './profiles.ts';
@@ -62,6 +64,7 @@ export type {
   SentActivity,
 } from './deliveries.ts';
 export type { Follower, NewFollower } from './followers.ts';
+export type { GeminiTraffic, GeminiTransport } from './gemini-traffic.ts';
 export type {
   InboxActivity,
   InboxInteraction,
@@ -91,8 +94,8 @@ export interface OpenAdminStoreOptions {
 
 /**
  * Everything the database holds that is not the content index: the sessions,
- * the followers and inbox indexes, the delivery outcomes, the relay handshake
- * and the scheduler's watermark.
+ * the followers and inbox indexes, the delivery outcomes, the relay handshake,
+ * the Gemini request counts and the scheduler's watermark.
  *
  * All of it is a cache. The followers and the inbox rows are read
  * back from `content/_data/federation/` on every boot; the rest a site is free
@@ -110,7 +113,8 @@ export type AdminStore = SessionStore &
   ConversationEvents &
   DeliveryStore &
   WebmentionStore &
-  RelayStore & {
+  RelayStore &
+  GeminiTrafficStore & {
     /** Absolute path of the SQLite file, the same one the content index uses. */
     readonly file: string;
     /** What the records are stamped with: the clock the store was opened with. */
@@ -160,6 +164,7 @@ export function adminStoreOwning(db: DatabaseSync, file: string, now: Clock): Ad
     ...openDeliveryStore(db, now),
     ...openWebmentionStore(db, now),
     ...openRelayStore(db, now),
+    ...openGeminiTrafficStore(db),
 
     setReadOnly(on) {
       db.exec(`PRAGMA query_only = ${on ? 'ON' : 'OFF'}`);

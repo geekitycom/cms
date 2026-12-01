@@ -7,6 +7,7 @@ import { definePlugin, HOST_API_VERSION } from '../plugin.ts';
 import type { Plugin, PluginWidget } from '../plugin.ts';
 import type { Cms } from '../index.ts';
 import { addUser } from './__testing__/users.ts';
+import { CORE_WIDGETS } from './core-widgets.ts';
 import { csrfField, sandbox, signedIn, signIn, waitedDashboardUrl } from './__testing__/harness.ts';
 import type { Browser } from './__testing__/harness.ts';
 import { screenOf, text } from './__testing__/markup.ts';
@@ -83,10 +84,28 @@ async function site(
   return { cms, agent, siteFile };
 }
 
+// The core cards that start every user's default order, drawn or not.
+const ODD_CORE_DEFAULTS =
+  CORE_WIDGETS.filter((widget) => widget.placement !== 'alerts' && widget.forUser === undefined)
+    .length %
+    2 ===
+  1;
+
 async function removeCoreCards(agent: Browser): Promise<void> {
   const { html } = await dashboard(agent);
-  for (const [, core] of html.matchAll(/data-dashboard-card="(core:[^"]+)"/g)) {
-    await arrange(agent, { action: 'remove', widget: core ?? '' });
+  const core = [...html.matchAll(/data-dashboard-card="(core:[^"]+)"/g)].map(
+    ([, found]) => found ?? '',
+  );
+  for (const widget of core) await arrange(agent, { action: 'remove', widget });
+  // A removed card keeps its place, so after an odd number of core cards the
+  // test's own cards would start in the right column.
+  if (ODD_CORE_DEFAULTS) {
+    const [left, right] = await columns(agent);
+    await arrange(agent, [
+      ['action', 'order'],
+      ...right.map((id): [string, string] => ['left', key(id)]),
+      ...left.map((id): [string, string] => ['right', key(id)]),
+    ]);
   }
 }
 
@@ -300,7 +319,8 @@ describe('arranging the dashboard (TASK-469, TASK-479)', () => {
     await press(agent, 'gamma', 'right');
 
     assert.deepEqual(await columns(agent), [[], ['gamma', 'beta']]);
-    assert.deepEqual(await columns(grace), [['alpha', 'gamma'], ['beta']]);
+    const defaults: [string[], string[]] = [['alpha', 'gamma'], ['beta']];
+    assert.deepEqual(await columns(grace), ODD_CORE_DEFAULTS ? defaults.toReversed() : defaults);
   });
 
   it('puts a widget the arrangement does not mention in the shorter column, and ignores one that is gone (AC #4)', async () => {

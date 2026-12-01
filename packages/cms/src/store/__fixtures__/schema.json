@@ -302,6 +302,12 @@
     },
     {
       "type": "table",
+      "name": "gemini_traffic",
+      "tbl_name": "gemini_traffic",
+      "sql": "CREATE TABLE gemini_traffic (\n        day       TEXT NOT NULL,\n        transport TEXT NOT NULL CHECK (transport IN ('gemini', 'http')),\n        path      TEXT NOT NULL,\n        hits      INTEGER NOT NULL,\n        PRIMARY KEY (day, transport, path)\n      ) WITHOUT ROWID"
+    },
+    {
+      "type": "table",
       "name": "password_resets",
       "tbl_name": "password_resets",
       "sql": "CREATE TABLE password_resets (\n        token_hash TEXT PRIMARY KEY,\n        user_id    INTEGER NOT NULL,\n        created_at TEXT NOT NULL,\n        expires_at TEXT NOT NULL\n      , user_uid TEXT)"
@@ -346,6 +352,6 @@
   "userVersion": 0,
   "ledger": [
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
-    27, 28, 29, 30, 31, 32, 33
+    27, 28, 29, 30, 31, 32, 33, 34
   ]
 }
