@@ -121,7 +121,7 @@ describe('robots.txt', () => {
 });
 
 describe('the sitemap', () => {
-  it('lists the home page, every public post and every public page', async () => {
+  it('lists the home page, every public post and page, and their years and months', async () => {
     const { cms } = await sharedSite({
       'posts/newer.md': post('Newer', {
         date: '2026-09-02T09:00:00Z',
@@ -142,7 +142,10 @@ describe('the sitemap', () => {
     assert.equal(root.attributes['xmlns'], 'http://www.sitemaps.org/schemas/sitemap/0.9');
     assert.deepEqual(locations(root).toSorted(), [
       'https://example.com/',
+      'https://example.com/2026/',
+      'https://example.com/2026/08/',
       'https://example.com/2026/08/older/',
+      'https://example.com/2026/09/',
       'https://example.com/2026/09/newer/',
       'https://example.com/about/',
     ]);

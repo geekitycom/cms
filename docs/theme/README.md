@@ -19,6 +19,7 @@ themes/default/
     wiki-index.gmi.njk  the wiki index's gemtext
     tag.njk      a tag archive, paginated
     category.njk a category archive, paginated
+    date.njk     a year or month archive, paginated
     author.njk   one person's archive, paginated
     search.njk   the search form and what it found, paginated
     404.njk      nothing at this URL

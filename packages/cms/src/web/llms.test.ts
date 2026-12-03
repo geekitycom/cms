@@ -189,7 +189,9 @@ describe('what /llms.txt lists (AC #1)', () => {
     const mapped = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
     assert.deepEqual(
       listed.toSorted(),
-      mapped.filter((url) => url !== `${BASE}/`).toSorted(),
+      mapped
+        .filter((url) => url !== `${BASE}/` && !/\/\d{4}\/(\d{2}\/)?$/.test(url ?? ''))
+        .toSorted(),
       'the same documents as the sitemap',
     );
   });

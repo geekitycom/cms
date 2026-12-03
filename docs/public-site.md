@@ -10,6 +10,7 @@ Booting mounts the public site on the app. The routes are:
 | `/tag/{tag}/`                           | Everything published carrying that tag, paginated at `/tag/{tag}/page/2/`.                                                               |
 | `/category/{name}/`                     | The second taxonomy, paginated the same way at `/category/{name}/page/2/`.                                                               |
 | `/author/{username}/`                   | One user's published posts, headed by their profile, paginated at `/author/{username}/page/2/`.                                          |
+| `/{year}/`, `/{year}/{month}/`          | The posts of one year or month, paginated. See [Year and month archives](#year-and-month-archives).                                      |
 | `/{wikiBase}/`                          | Every published wiki page, A to Z, on one page with no pagination or feed. See [The wiki index](content.md#the-wiki-index).              |
 | `/feed/`, `/feed/atom/`, `/feed/json/`  | The recent posts as RSS 2.0, Atom and JSON Feed.                                                                                         |
 | `/tag/{tag}/feed/` and its two siblings | The same, for one tag, as in `/tag/{tag}/feed/atom/`; `/category/{name}/feed/` likewise.                                                 |
@@ -725,6 +726,7 @@ default.
 - the home archive and each of its pages: `/`, `/page/2/` and so on
 - every published post, page and wiki page, at its permalink
 - the wiki index, while a wiki page is published, dated by its newest page
+- every year and month archive, with each of their pages
 - every tag archive and every category archive, with each of their pages,
   under the site's configured bases
 
@@ -999,6 +1001,20 @@ The link comes from the default theme's `layouts/base.njk`, from the
 `following` value the CMS gives the front page, so a theme that replaces that
 layout draws it itself.
 
+## Year and month archives
+
+`/2026/` lists the public posts of a year and `/2026/09/` those of a month,
+newest first. The dates are read in the site's timezone. Both are paginated as
+the other listings are, at `/2026/page/2/`, and have Markdown, gemtext and
+JSON. A year or month with no public posts is a 404.
+
+The archives are in the sitemap. They have no feeds of their own.
+
+A document with the permalink `/2026/` keeps that URL. An archive takes the URL
+ahead of a redirect, whether from `redirect_from` or the redirect list. The
+page comes from the theme's `layouts/date.njk`, where `title` is the year, or
+the month and year in the site's locale.
+
 ## Table of contents
 
 `/.well-known/toc.opml` is the site's outline, for a Markdown browser such as
@@ -1010,9 +1026,12 @@ before and after it.
 The outline lists, in this order:
 
 1. Home. A homepage that is a page is this line.
-2. The pages, sorted by name.
-3. The wiki pages, sorted by name.
-4. The posts, newest first, by year and month in the site's timezone.
+2. A `Pages` group, with the pages sorted by name.
+3. A `Wiki` group that links the wiki index, with the wiki pages sorted by name.
+4. The posts, newest first, by year and month in the site's timezone. Each
+   year and month links its [archive](#year-and-month-archives).
+
+A group with nothing in it is left out.
 
 It lists the same documents as the [sitemap](#sitemap-and-robotstxt), so
 drafts, scheduled posts, unlisted and private documents and the trash stay
@@ -1020,9 +1039,11 @@ out. Every link is the absolute URL of the document's Markdown:
 
 ```xml
 <outline text="Home" type="link" url="https://example.com/index.md"/>
-<outline text="About" type="link" url="https://example.com/about/index.md"/>
-<outline text="2026" type="calendarYear" name="2026">
-  <outline text="September 2026" type="calendarMonth" name="09">
+<outline text="Pages">
+  <outline text="About" type="link" url="https://example.com/about/index.md"/>
+</outline>
+<outline text="2026" type="calendarYear" name="2026" url="https://example.com/2026/index.md">
+  <outline text="September 2026" type="calendarMonth" name="09" url="https://example.com/2026/09/index.md">
     <outline text="Hello" type="link" name="03" url="https://example.com/2026/09/hello/index.md"/>
   </outline>
 </outline>

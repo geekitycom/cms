@@ -13,6 +13,7 @@ import type {
 import type { GeekityEnv } from './env.ts';
 import { listUsers } from '../site/users.ts';
 import type { User } from '../site/users.ts';
+import { siteTimezone } from '../theme/site-data.ts';
 import type { PermalinkBases } from '../content/taxonomy.ts';
 
 /** The pages the Reading setting names, as documents the site would serve. */
@@ -43,6 +44,8 @@ export interface SiteView {
   readonly store: DocumentLookup & ArchiveReader & TaxonomyReader & CatalogReader & IndexClock;
   readonly pages: FrontPages;
   readonly bases: PermalinkBases;
+  /** The zone a year or month archive's days are counted in. */
+  readonly timezone: string;
   users(): readonly User[];
   author(username: string): AuthorListing | undefined;
 }
@@ -67,6 +70,7 @@ function createSiteView(c: Context<GeekityEnv>): SiteView {
     store,
     pages: frontPages(store, renderer.frontPageSlugs()),
     bases: renderer.permalinkBases(),
+    timezone: siteTimezone(renderer.site()),
     users: readUsers,
     author(username) {
       const all = readUsers();

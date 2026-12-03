@@ -36,7 +36,7 @@ import {
   SEARCH_QUERY_PARAM,
 } from './search.ts';
 import { siteView } from './site-view.ts';
-import { wikiGroups, wikiIndexHref } from './wiki-index.ts';
+import { WIKI_INDEX_TITLE, wikiGroups, wikiIndexHref } from './wiki-index.ts';
 import { NO_PAGE_TAGS } from '../plugins/page-tags.ts';
 import type { DrawnPageTags } from '../plugins/page-tags.ts';
 
@@ -235,8 +235,6 @@ export function search(
 
   return pagedResponse(c, page, { body, documents, available, full });
 }
-
-const WIKI_INDEX_TITLE = 'Wiki';
 
 export function wikiIndex(
   c: Context<GeekityEnv>,

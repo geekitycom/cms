@@ -1,0 +1,17 @@
+{#
+  The posts of one year or one month, at `/2026/` and `/2026/12/`. `title` is
+  the period in the site's locale. It has no feed of its own.
+#}
+{% extends "layouts/base.njk" %}
+
+{% block title %}{{ title }}{% if pagination.pageNumber > 0 %}, page {{ pagination.pageNumber + 1 }}{% endif %} &middot; {{ site.title }}{% endblock %}
+
+{% import "partials/kicker.njk" as kicker with context %}
+{% block content %}
+<header class="archive-header">
+  {{ kicker.line("Archive") }}
+  <h1 class="page-title">{{ title }}</h1>
+</header>
+{% include "partials/post-list.njk" %}
+{% include "partials/pagination.njk" %}
+{% endblock %}
