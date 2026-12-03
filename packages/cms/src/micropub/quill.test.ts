@@ -11,6 +11,7 @@ import { issueTokens } from '../indieauth/tokens.ts';
 import type { Cms } from '../index.ts';
 import { writeUsers } from '../admin/__testing__/users.ts';
 import { findUser } from '../site/users.ts';
+import { postAndSettleDelivery } from './__testing__/post.ts';
 
 remoteHostsDoNotExist();
 
@@ -71,8 +72,7 @@ async function quillPost(cms: Cms, token: string, params: PhpParams): Promise<Re
     if (typeof value === 'string') pairs.push([name, value]);
     else value.forEach((item, i) => pairs.push([`${name}[${i}]`, item]));
   }
-  return await cms.app.request(ENDPOINT, {
-    method: 'POST',
+  return await postAndSettleDelivery(cms, ENDPOINT, {
     headers: {
       authorization: `Bearer ${token}`,
       accept: 'application/json',
@@ -84,8 +84,7 @@ async function quillPost(cms: Cms, token: string, params: PhpParams): Promise<Re
 
 /** Quill's micropub_post for JSON, which carries the token in the header only. */
 async function quillJson(cms: Cms, token: string, body: object): Promise<Response> {
-  return await cms.app.request(ENDPOINT, {
-    method: 'POST',
+  return await postAndSettleDelivery(cms, ENDPOINT, {
     headers: {
       authorization: `Bearer ${token}`,
       accept: 'application/json',

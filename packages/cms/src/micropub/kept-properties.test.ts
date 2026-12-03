@@ -12,6 +12,7 @@ import { findUser } from '../site/users.ts';
 import { feedPathUnder } from '../web/feed-source.ts';
 import { OEMBED_PATH } from '../web/oembed.ts';
 import { KEPT_PROPERTIES, dataPath } from '../files/data-files.ts';
+import { postAndSettleDelivery } from './__testing__/post.ts';
 
 remoteHostsDoNotExist();
 
@@ -54,16 +55,14 @@ async function site(): Promise<Site> {
 }
 
 async function postJson(cms: Cms, token: string, body: unknown): Promise<Response> {
-  return await cms.app.request(ENDPOINT, {
-    method: 'POST',
+  return await postAndSettleDelivery(cms, ENDPOINT, {
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
 }
 
 async function postForm(cms: Cms, token: string, fields: [string, string][]): Promise<Response> {
-  return await cms.app.request(ENDPOINT, {
-    method: 'POST',
+  return await postAndSettleDelivery(cms, ENDPOINT, {
     headers: {
       authorization: `Bearer ${token}`,
       'content-type': 'application/x-www-form-urlencoded',

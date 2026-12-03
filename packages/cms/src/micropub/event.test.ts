@@ -18,6 +18,7 @@ import { writeSiteSettings } from '../__testing__/site-settings.ts';
 import { writeUsers } from '../admin/__testing__/users.ts';
 import { findUser } from '../site/users.ts';
 import { siteSettingsIn } from '../__testing__/site-settings.ts';
+import { postAndSettleDelivery } from './__testing__/post.ts';
 
 remoteHostsDoNotExist();
 
@@ -65,16 +66,14 @@ async function site(timezone = 'UTC'): Promise<Site> {
 }
 
 async function postJson(cms: Cms, token: string, body: unknown): Promise<Response> {
-  return await cms.app.request(ENDPOINT, {
-    method: 'POST',
+  return await postAndSettleDelivery(cms, ENDPOINT, {
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
 }
 
 async function postForm(cms: Cms, token: string, fields: [string, string][]): Promise<Response> {
-  return await cms.app.request(ENDPOINT, {
-    method: 'POST',
+  return await postAndSettleDelivery(cms, ENDPOINT, {
     headers: {
       authorization: `Bearer ${token}`,
       'content-type': 'application/x-www-form-urlencoded',
@@ -150,6 +149,7 @@ describe('creating an event (AC #1)', () => {
       action: 'publish',
     });
     assert.equal(saved.status, 303);
+    await editorSite.cms.delivery.settled();
 
     const micropubSite = await site('America/Chicago');
     await created(
@@ -364,8 +364,6 @@ describe('reading an event back (AC #2)', () => {
 
     const second = await site();
     const again = await created(await postJson(second.cms, second.token, answer));
-    // Each post's activitypub stamp is written once its delivery settles.
-    await Promise.all([first.cms.delivery.settled(), second.cms.delivery.settled()]);
     assert.equal(await fileOf(second.cms, again), await fileOf(first.cms, location));
   });
 });

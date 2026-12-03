@@ -20,6 +20,7 @@ import { issueTokens } from '../indieauth/tokens.ts';
 import type { Cms, GeekityConfig } from '../index.ts';
 import { writeUsers } from '../admin/__testing__/users.ts';
 import { findUser } from '../site/users.ts';
+import { postAndSettleDelivery } from './__testing__/post.ts';
 
 remoteHostsDoNotExist();
 
@@ -74,8 +75,7 @@ async function editorSite(): Promise<EditorSite> {
 }
 
 async function postForm(cms: Cms, token: string, fields: [string, string][]): Promise<Response> {
-  return await cms.app.request(ENDPOINT, {
-    method: 'POST',
+  return await postAndSettleDelivery(cms, ENDPOINT, {
     headers: {
       authorization: `Bearer ${token}`,
       'content-type': 'application/x-www-form-urlencoded',
@@ -85,8 +85,7 @@ async function postForm(cms: Cms, token: string, fields: [string, string][]): Pr
 }
 
 async function postJson(cms: Cms, token: string, body: unknown): Promise<Response> {
-  return await cms.app.request(ENDPOINT, {
-    method: 'POST',
+  return await postAndSettleDelivery(cms, ENDPOINT, {
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
@@ -188,6 +187,7 @@ describe('what a Micropub post is (AC #2)', () => {
       action: 'publish',
     });
     assert.equal(saved.status, 303);
+    await editor.cms.delivery.settled();
 
     const micropubSite = await site();
     const created = await postForm(micropubSite.cms, micropubSite.token, [
@@ -230,6 +230,7 @@ describe('what a Micropub post is (AC #2)', () => {
       action: 'publish',
     });
     assert.equal(saved.status, 303);
+    await editor.cms.delivery.settled();
 
     const micropubSite = await site();
     const created = await postJson(micropubSite.cms, micropubSite.token, {
@@ -646,6 +647,7 @@ describe('a like, a repost and a bookmark (TASK-169 AC #5)', () => {
       action: 'publish',
     });
     assert.equal(saved.status, 303);
+    await editor.cms.delivery.settled();
 
     const micropubSite = await site();
     const created = await postForm(micropubSite.cms, micropubSite.token, [
