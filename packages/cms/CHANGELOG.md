@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.65.0](https://github.com/geekitycom/cms/compare/v0.64.0...v0.65.0) (2026-12-03)
+
+
+### Features
+
+* **cms:** list posts by year and month and group the table of contents ([fde9495](https://github.com/geekitycom/cms/commit/fde94954a121d5a8f2649ebb1c3a82587c865b87))
+* **cms:** list posts by year and month and group the table of contents ([8daaef5](https://github.com/geekitycom/cms/commit/8daaef594710082468e1c1aa45b564bb984de3bb))
+
 ## [0.64.0](https://github.com/geekitycom/cms/compare/v0.63.0...v0.64.0) (2026-12-03)
 
 
