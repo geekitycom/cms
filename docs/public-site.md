@@ -31,6 +31,7 @@ Booting mounts the public site on the app. The routes are:
 | `/.well-known/about.md`                 | The site author's profile as Markdown. See [SocialSpec profile](#socialspec-profile).                                                    |
 | `/.well-known/contact.vcf`              | The same profile as a vCard 3.0, with no email address in it.                                                                            |
 | `/.well-known/following.opml`           | The feeds the site follows, as flat OPML. See [FollowSpec following list](#followspec-following-list).                                   |
+| `/.well-known/toc.opml`                 | Every page and post the site lists, as an outline. See [Table of contents](#table-of-contents).                                          |
 | `/feed.xml`, `/feed.json`               | A 301 to `/feed/` and to `/feed/json/`, the feed addresses SocialSpec suggests.                                                          |
 | `/_geekity/comments`                    | `POST` only. Where the comment form under a post submits.                                                                                |
 | `/_geekity/contact`                     | `POST` only. Where the contact form on a page submits.                                                                                   |
@@ -993,6 +994,39 @@ find it:
 The link comes from the default theme's `layouts/base.njk`, from the
 `following` value the CMS gives the front page, so a theme that replaces that
 layout draws it itself.
+
+## Table of contents
+
+`/.well-known/toc.opml` is the site's outline, for a Markdown browser such as
+[BonBon](https://github.com/scripting/bonBon) or
+[md.geekity.com](https://md.geekity.com/). The browser can show it as a menu.
+A page with no `urlPrev` or `urlNext` of its own gets its arrows from the lines
+before and after it.
+
+The outline lists, in this order:
+
+1. Home. A homepage that is a page is this line.
+2. The pages, sorted by name.
+3. The wiki pages, sorted by name.
+4. The posts, newest first, by year and month in the site's timezone.
+
+It lists the same documents as the [sitemap](#sitemap-and-robotstxt), so
+drafts, scheduled posts, unlisted and private documents and the trash stay
+out. Every link is the absolute URL of the document's Markdown:
+
+```xml
+<outline text="Home" type="link" url="https://example.com/index.md"/>
+<outline text="About" type="link" url="https://example.com/about/index.md"/>
+<outline text="2026" type="calendarYear" name="2026">
+  <outline text="September 2026" type="calendarMonth" name="09">
+    <outline text="Hello" type="link" name="03" url="https://example.com/2026/09/hello/index.md"/>
+  </outline>
+</outline>
+```
+
+The file is OPML 2.0, `text/x-opml; charset=utf-8`. It sends
+`Access-Control-Allow-Origin: *` and an ETag, and a matching `If-None-Match`
+gets `304 Not Modified`.
 
 ## IndexNow
 

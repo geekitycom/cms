@@ -6,12 +6,13 @@ import { calendarDayIn } from '../content/time.ts';
 import type { GeekityEnv } from './env.ts';
 import { capsuleUrl } from '../gemini/capsule.ts';
 import { absoluteUrl, encodePath } from '../util/url.ts';
-import { siteTimezone } from '../theme/site-data.ts';
+import { siteLocale, siteTimezone } from '../theme/site-data.ts';
 import { feedExcerpt } from '../content/excerpt.ts';
 import { archiveOf, homeListing } from './listing-subject.ts';
 import type { ListingSubject } from './listing-subject.ts';
 import { generatedLlmsTxt, llmsTxtResponse, ownLlmsTxt } from './llms.ts';
 import type { LlmsEntry, LlmsIndex } from './llms.ts';
+import { HOME_LINK } from './markdown-page.ts';
 import { siteUrlFor } from './markdown-representation.ts';
 import { navigationLinks } from '../site/navigation.ts';
 import { lastModifiedOf, latestModified } from './negotiate.ts';
@@ -22,6 +23,9 @@ import { servedPath, siteView } from './site-view.ts';
 import { sitemapResponse } from './sitemap.ts';
 import { wikiIndexHref } from './wiki-index.ts';
 import type { SitemapUrl } from './sitemap.ts';
+import { profileFileResponse } from './social-profile.ts';
+import { TOC_OPML_TYPE, tocOpml } from './toc-opml.ts';
+import type { TocEntry, TocIndex } from './toc-opml.ts';
 
 /**
  * The sitemap, or one of its children once the site is too big for one file.
@@ -48,6 +52,11 @@ export function llmsTxt(c: Context<GeekityEnv>): Response {
     ownLlmsTxt(contentDir) ??
     generatedLlmsTxt(llmsIndex(c), baseUrl, siteUrlFor(c, '/', 'markdown'));
   return llmsTxtResponse(file, conditionalHeaders(c));
+}
+
+/** The site's outline for a Markdown browser. */
+export function tableOfContents(c: Context<GeekityEnv>): Response {
+  return profileFileResponse(c, tocOpml(tocIndex(c)), TOC_OPML_TYPE);
 }
 
 /**
@@ -114,9 +123,9 @@ function sitemapUrls(c: Context<GeekityEnv>): SitemapUrl[] {
 
 /**
  * Every post, page and wiki page the public site lists, posts newest first,
- * read in one query: what the sitemap and `/llms.txt` both publish, so the two
- * cannot disagree. The index's query already excludes drafts, the trash, documents
- * whose date has not arrived and unlisted or private ones; {@link isListed} is
+ * read in one query: what the sitemap, `/llms.txt` and the table of contents
+ * publish, so they cannot disagree. The index's query already excludes drafts,
+ * the trash, documents whose date has not arrived and unlisted or private ones; {@link isListed} is
  * asked again with the store's own clock so the two answers cannot drift apart.
  */
 function listedDocuments(c: Context<GeekityEnv>): Record<'posts' | 'pages' | 'wiki', Document[]> {
@@ -165,6 +174,41 @@ function llmsIndex(c: Context<GeekityEnv>): LlmsIndex {
       ...entry(document),
       date: document.date === undefined ? undefined : calendarDayIn(document.date, timezone),
       description: feedExcerpt(document),
+    })),
+  };
+}
+
+/**
+ * What the table of contents lists: home, the pages and the wiki pages by
+ * label, then the posts newest first. The homepage is the home line.
+ */
+function tocIndex(c: Context<GeekityEnv>): TocIndex {
+  const site = c.var.renderer.site();
+  const timezone = siteTimezone(site);
+  const home = siteView(c).pages.home;
+  const markdownUrl = siteUrlFor(c, '/', 'markdown');
+  const { posts, pages, wiki } = listedDocuments(c);
+
+  const link = (title: string, href: string): TocEntry => ({
+    title,
+    url: absoluteUrl(markdownUrl(href), c.var.config.baseUrl),
+  });
+  const entry = (document: Document): TocEntry =>
+    link(documentLabel(c, document), encodePath(document.permalink));
+  const byTitle = (documents: readonly Document[]): TocEntry[] =>
+    documents
+      .filter((document) => document.path !== home?.path)
+      .map(entry)
+      .sort((a, b) => a.title.localeCompare(b.title));
+
+  return {
+    title: site.title,
+    locale: siteLocale(site),
+    changedAt: latestModified([...posts, ...pages, ...wiki]),
+    pages: [link(HOME_LINK.label, HOME_LINK.url), ...byTitle(pages), ...byTitle(wiki)],
+    posts: posts.map((document) => ({
+      ...entry(document),
+      day: document.date === undefined ? undefined : calendarDayIn(document.date, timezone),
     })),
   };
 }
