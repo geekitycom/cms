@@ -391,13 +391,13 @@ The CMS adds these front matter keys:
 | Key               | Value                                                                                                 |
 | ----------------- | ----------------------------------------------------------------------------------------------------- |
 | `home`            | `/index.md`, on every document and listing.                                                           |
-| `previous`        | A post's older neighbour, the same one the HTML post navigation links. On a listing, its newer page.  |
-| `next`            | A post's newer neighbour. On a listing, its older page.                                               |
+| `urlPrev`         | A post's older neighbour, the same one the HTML post navigation links. On a listing, its newer page.  |
+| `urlNext`         | A post's newer neighbour. On a listing, its older page.                                               |
 | `author`          | The author's display name, when the post's `author` names a user.                                     |
 | `author_username` | That user's username, beside `author`.                                                                |
 | `feeds`           | The feeds the page lists, as its HTML head advertises them. Each has a `url`, a `title` and a `type`. |
 
-Each of `previous` and `next` is absent when there is no neighbour on that
+Each of `urlPrev` and `urlNext` is absent when there is no neighbour on that
 side. A page has neither. All three URLs are root-relative `.md` URLs.
 
 `feeds` lists the same feeds as the footer's Feeds section, in the same order:
@@ -470,7 +470,7 @@ HTML does. A site theme can add the bio there.
 
 The search's Markdown has the listing's shape. Its front matter has the
 `title` its HTML page carries, the `permalink` with the query, the `query`
-when there is one, and `previous` and `next` for the pages of results on
+when there is one, and `urlPrev` and `urlNext` for the pages of results on
 either side, each with the query kept. Under the heading is a line that says
 how many results the query found, or how to search when there is no query.
 Then come the results, best match first, each with the snippet that matched
@@ -482,7 +482,7 @@ title: Search results for “otters”
 permalink: /search/?q=otters
 query: otters
 home: /index.md
-next: /search/index.md?q=otters&page=2
+urlNext: /search/index.md?q=otters&page=2
 ---
 
 # Search results for “otters”

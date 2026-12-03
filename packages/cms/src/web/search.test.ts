@@ -235,8 +235,8 @@ describe('GET /search/', () => {
     const second = await (await cms.app.request('/search/index.md?q=shared&page=2')).text();
     assert.match(second, /^title: Search results for “shared”, page 2$/m);
     assert.match(second, /^permalink: \/search\/\?q=shared&page=2$/m);
-    assert.match(second, /^previous: \/search\/index\.md\?q=shared$/m);
-    assert.match(second, /^next: \/search\/index\.md\?q=shared&page=3$/m);
+    assert.match(second, /^urlPrev: \/search\/index\.md\?q=shared$/m);
+    assert.match(second, /^urlNext: \/search\/index\.md\?q=shared&page=3$/m);
     assert.match(
       second,
       /## More results\n\n- \[Previous results\]\(\/search\/index\.md\?q=shared\)\n- \[More results\]\(\/search\/index\.md\?q=shared&page=3\)/,
