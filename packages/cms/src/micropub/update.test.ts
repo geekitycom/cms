@@ -18,6 +18,7 @@ import type { Cms, GeekityConfig } from '../index.ts';
 import { writeUsers } from '../admin/__testing__/users.ts';
 import type { TestUser } from '../admin/__testing__/users.ts';
 import { findUser } from '../site/users.ts';
+import { postAndSettleDelivery } from './__testing__/post.ts';
 
 remoteHostsDoNotExist();
 
@@ -78,16 +79,14 @@ async function tokenFor(cms: Cms, username: string, scopes: Scope[]): Promise<st
 }
 
 async function postJson(cms: Cms, token: string, body: unknown): Promise<Response> {
-  return await cms.app.request(ENDPOINT, {
-    method: 'POST',
+  return await postAndSettleDelivery(cms, ENDPOINT, {
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
 }
 
 async function postForm(cms: Cms, token: string, fields: [string, string][]): Promise<Response> {
-  return await cms.app.request(ENDPOINT, {
-    method: 'POST',
+  return await postAndSettleDelivery(cms, ENDPOINT, {
     headers: {
       authorization: `Bearer ${token}`,
       'content-type': 'application/x-www-form-urlencoded',
