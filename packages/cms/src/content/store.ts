@@ -83,6 +83,12 @@ export interface DocumentLookup {
   getBySlug(slug: string): Document | undefined;
 }
 
+/** A span of time as UTC instants, the end left out. */
+export interface DateRange {
+  readonly from: string;
+  readonly until: string;
+}
+
 export interface ArchiveReader {
   /** Published, untrashed, already-due, listed posts, newest first. */
   listPosts(options?: ListOptions): Document[];
@@ -135,6 +141,8 @@ export interface ArchiveReader {
    * of the furniture of the site rather than of anybody's body of work.
    */
   listByAuthor(names: readonly string[], options?: ListOptions): Document[];
+  /** Published posts dated in a range, newest first: a year's or a month's archive. */
+  listByDate(range: DateRange, options?: ListOptions): Document[];
   /**
    * The posts of one user's archive that carry a `pinned` key, most recently
    * pinned first and capped at `PINNED_POST_LIMIT`: their featured collection.
@@ -148,6 +156,8 @@ export interface ArchiveReader {
   countByCategory(category: string, options?: ListByTagOptions): number;
   /** How many published posts one user's archive holds. See {@link ArchiveReader.listByAuthor}. */
   countByAuthor(names: readonly string[]): number;
+  /** How many published posts a range holds. See {@link ArchiveReader.listByDate}. */
+  countByDate(range: DateRange): number;
 }
 
 export interface TaxonomyReader {

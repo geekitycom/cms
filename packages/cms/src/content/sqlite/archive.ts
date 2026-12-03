@@ -1,6 +1,6 @@
 import { featuredPosts } from '../pinned.ts';
 import { dateSortKey } from '../store.ts';
-import type { ArchiveReader, DocumentNeighbours, ListByTagOptions } from '../store.ts';
+import type { ArchiveReader, DateRange, DocumentNeighbours, ListByTagOptions } from '../store.ts';
 import type { Document } from '../document.ts';
 import { authorClause, LISTED_CLAUSE, PINNED_CLAUSE, TERM_TABLES, termFilter } from './clauses.ts';
 import type { TermTable } from './clauses.ts';
@@ -27,6 +27,13 @@ export function archiveReader(index: IndexDatabase): ArchiveReader {
             [nowKey(index), ...names],
             options,
           ),
+    listByDate: (range, options = {}) =>
+      selectNewestFirst(
+        index,
+        ["type = 'post'", LISTED_CLAUSE, DATE_RANGE_CLAUSE],
+        [nowKey(index), ...dateRangeParams(range)],
+        options,
+      ),
     listPinnedByAuthor: (names) =>
       names.length === 0
         ? []
@@ -42,7 +49,23 @@ export function archiveReader(index: IndexDatabase): ArchiveReader {
     countByCategory: (category, options = {}) =>
       countByTerm(index, TERM_TABLES.category, category, options),
     countByAuthor: (names) => countByAuthor(index, names),
+    countByDate: (range) => countByDate(index, range),
   };
+}
+
+const DATE_RANGE_CLAUSE = 'date_sort >= ? AND date_sort < ?';
+
+function dateRangeParams({ from, until }: DateRange): (string | null)[] {
+  return [dateSortKey(from), dateSortKey(until)];
+}
+
+function countByDate(index: IndexDatabase, range: DateRange): number {
+  const row = cachedStatement(
+    index,
+    `SELECT COUNT(*) AS count FROM documents
+     WHERE type = 'post' AND ${LISTED_CLAUSE} AND ${DATE_RANGE_CLAUSE}`,
+  ).get(...([nowKey(index), ...dateRangeParams(range)] as never[])) as Row;
+  return Number(row['count']);
 }
 
 function neighbours(index: IndexDatabase, document: Document): DocumentNeighbours {

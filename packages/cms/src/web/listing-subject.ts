@@ -1,9 +1,12 @@
 import type { Document } from '../content/document.ts';
 import type { ListOptions } from '../content/store.ts';
+import { periodHref, periodLabel, periodRange } from './date-archive.ts';
+import type { Period } from './date-archive.ts';
 import { authorFeedHref } from './feed-source.ts';
 import { authorHref } from '../content/authors.ts';
 import { profileContext } from '../site/authors.ts';
 import type { AuthorContext } from '../site/authors.ts';
+import { siteLocale } from '../theme/site-data.ts';
 import type { SiteData } from '../theme/site-data.ts';
 import { feedPathUnder } from './feeds.ts';
 import type { FeedFormat } from './feeds.ts';
@@ -16,7 +19,8 @@ import type { TaxonomyBases, TaxonomyTerm } from '../content/taxonomy.ts';
 export type ListingSubject =
   | { kind: 'home'; postsPage: Document | undefined }
   | { kind: 'term'; term: TaxonomyTerm }
-  | { kind: 'author'; author: AuthorListing };
+  | { kind: 'author'; author: AuthorListing }
+  | { kind: 'date'; period: Period };
 
 /** Which page of which listing a request is for. */
 export interface ListingRequest {
@@ -42,7 +46,7 @@ export interface Archive {
 }
 
 export function archiveOf(
-  view: Pick<SiteView, 'store' | 'bases'>,
+  view: Pick<SiteView, 'store' | 'bases' | 'timezone'>,
   subject: ListingSubject,
 ): Archive {
   const { store, bases } = view;
@@ -88,6 +92,23 @@ export function archiveOf(
         term.taxonomy === 'tag'
           ? { tag: term.term, template: TEMPLATES.tag }
           : { category: term.term, template: TEMPLATES.category },
+    };
+  }
+
+  if (subject.kind === 'date') {
+    const { period } = subject;
+    const range = periodRange(period, view.timezone);
+    return {
+      count: () => (range === undefined ? 0 : store.countByDate(range)),
+      list: (paging) => (range === undefined ? [] : store.listByDate(range, paging)),
+      href: (index) => listingPageHref(periodHref(period), index),
+      // A period that has passed gets no new posts, so its feed is the site's.
+      feedHref: (format) => feedPathUnder('/', format),
+      pageTitle: (site) => periodLabel(period, siteLocale(site)),
+      feedTitle: (site) => site.title,
+      description: () => '',
+      author: undefined,
+      context: { template: TEMPLATES.date },
     };
   }
 

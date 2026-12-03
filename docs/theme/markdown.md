@@ -257,6 +257,7 @@ template, `layouts/wiki-index.md.njk`.
 | `layouts/tag.md.njk`        | A tag archive.                                                        |
 | `layouts/category.md.njk`   | A category archive.                                                   |
 | `layouts/author.md.njk`     | An author archive.                                                    |
+| `layouts/date.md.njk`       | A year or month archive.                                              |
 | `layouts/search.md.njk`     | The search.                                                           |
 | `layouts/comment.md.njk`    | A comment's own page.                                                 |
 

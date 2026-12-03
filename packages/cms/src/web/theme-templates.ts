@@ -11,6 +11,7 @@ export const TEMPLATES = {
   tag: 'layouts/tag.njk',
   category: 'layouts/category.njk',
   author: 'layouts/author.njk',
+  date: 'layouts/date.njk',
   search: 'layouts/search.njk',
   comment: 'layouts/comment.njk',
   notFound: 'layouts/404.njk',

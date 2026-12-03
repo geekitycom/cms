@@ -8,6 +8,8 @@ import { capsuleUrl } from '../gemini/capsule.ts';
 import { absoluteUrl, encodePath } from '../util/url.ts';
 import { siteLocale, siteTimezone } from '../theme/site-data.ts';
 import { feedExcerpt } from '../content/excerpt.ts';
+import { periodHref, periodLabel, periodsOf } from './date-archive.ts';
+import { classifyPath } from './paths.ts';
 import { archiveOf, homeListing } from './listing-subject.ts';
 import type { ListingSubject } from './listing-subject.ts';
 import { generatedLlmsTxt, llmsTxtResponse, ownLlmsTxt } from './llms.ts';
@@ -21,7 +23,7 @@ import { conditionalHeaders, documentLabel } from './request.ts';
 import { notFound } from './status-pages.ts';
 import { servedPath, siteView } from './site-view.ts';
 import { sitemapResponse } from './sitemap.ts';
-import { wikiIndexHref } from './wiki-index.ts';
+import { WIKI_INDEX_TITLE, wikiIndexHref } from './wiki-index.ts';
 import type { SitemapUrl } from './sitemap.ts';
 import { profileFileResponse } from './social-profile.ts';
 import { TOC_OPML_TYPE, tocOpml } from './toc-opml.ts';
@@ -62,7 +64,7 @@ export function tableOfContents(c: Context<GeekityEnv>): Response {
 /**
  * Every URL the public site publishes, in the order the sitemap lists them:
  * the home archive's pages, then every post, page and wiki page, the wiki
- * index, then every tag archive and every category archive with their own
+ * index, then every year and month archive, then every tag archive and every category archive with their own
  * pages.
  */
 function sitemapUrls(c: Context<GeekityEnv>): SitemapUrl[] {
@@ -116,6 +118,18 @@ function sitemapUrls(c: Context<GeekityEnv>): SitemapUrl[] {
       term: { taxonomy: 'category', term: category },
     })),
   ];
+  for (const period of periodsOf(
+    posts.map(({ date }) => date),
+    view.timezone,
+  )) {
+    const subject: ListingSubject = { kind: 'date', period };
+    // A document at the period's URL is listed already.
+    const href = archiveOf(view, subject).href(0);
+    if (classifyPath(view, href)?.kind === 'listing') {
+      listingPages(subject, archiveOf(view, subject).list());
+    }
+  }
+
   for (const term of terms) listingPages(term, archiveOf(view, term).list());
 
   return urls;
@@ -180,7 +194,8 @@ function llmsIndex(c: Context<GeekityEnv>): LlmsIndex {
 
 /**
  * What the table of contents lists: home, the pages and the wiki pages by
- * label, then the posts newest first. The homepage is the home line.
+ * label, then the posts newest first with their years and months. The homepage
+ * is the home line.
  */
 function tocIndex(c: Context<GeekityEnv>): TocIndex {
   const site = c.var.renderer.site();
@@ -203,9 +218,22 @@ function tocIndex(c: Context<GeekityEnv>): TocIndex {
 
   return {
     title: site.title,
-    locale: siteLocale(site),
     changedAt: latestModified([...posts, ...pages, ...wiki]),
-    pages: [link(HOME_LINK.label, HOME_LINK.url), ...byTitle(pages), ...byTitle(wiki)],
+    home: link(HOME_LINK.label, HOME_LINK.url),
+    pages: byTitle(pages),
+    wiki:
+      wiki.length === 0
+        ? undefined
+        : { ...link(WIKI_INDEX_TITLE, wikiIndexHref(siteView(c).bases)), entries: byTitle(wiki) },
+    periods: new Map(
+      periodsOf(
+        posts.map(({ date }) => date),
+        timezone,
+      ).map((period) => {
+        const href = periodHref(period);
+        return [href, link(periodLabel(period, siteLocale(site)), href)];
+      }),
+    ),
     posts: posts.map((document) => ({
       ...entry(document),
       day: document.date === undefined ? undefined : calendarDayIn(document.date, timezone),

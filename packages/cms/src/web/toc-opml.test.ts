@@ -66,19 +66,21 @@ async function lines(cms: Cms): Promise<string[]> {
 }
 
 describe('/.well-known/toc.opml', () => {
-  it('lists home, pages, wiki pages, then posts by year and month, and nothing hidden', async () => {
+  it('lists home, pages and the wiki in groups, then posts by year and month, and nothing hidden', async () => {
     assert.deepEqual(await lines(await site()), [
       'Home | /index.md',
-      'About | /about/index.md',
-      'Zed | /zed/index.md',
-      'A note | /wiki/note/index.md',
-      '2026 | 2026',
-      '  September 2026 | 09',
+      'Pages',
+      '  About | /about/index.md',
+      '  Zed | /zed/index.md',
+      'Wiki | /wiki/index.md',
+      '  A note | /wiki/note/index.md',
+      '2026 | 2026 | /2026/index.md',
+      '  September 2026 | 09 | /2026/09/index.md',
       '    New | 03 | /new/index.md',
-      '  August 2026 | 08',
+      '  August 2026 | 08 | /2026/08/index.md',
       '    Edge <b> & "q" | 31 | /edge/index.md',
-      '2025 | 2025',
-      '  December 2025 | 12',
+      '2025 | 2025 | /2025/index.md',
+      '  December 2025 | 12 | /2025/12/index.md',
       '    Old | 31 | /old/index.md',
     ]);
   });
@@ -89,13 +91,27 @@ describe('/.well-known/toc.opml', () => {
     assert.ok(!listed.some((line) => line.includes('/about/')));
   });
 
+  it('has no Wiki line when no wiki page is public', async () => {
+    const { 'wiki/note.md': _, ...noWiki } = FILES;
+    const hidden = {
+      ...noWiki,
+      'wiki/draft.md': '---\ntitle: Draft\ndraft: true\n---\n\nN.\n',
+      'wiki/unlisted.md': '---\ntitle: Unlisted\nvisibility: unlisted\n---\n\nN.\n',
+    };
+    for (const files of [noWiki, hidden]) {
+      const listed = await lines(await site(files));
+      assert.ok(listed.includes('Pages'));
+      assert.ok(!listed.some((line) => /wiki/i.test(line)), listed.join('\n'));
+    }
+  });
+
   it('lists only home on an empty site', async () => {
     assert.deepEqual(await lines(await site({})), ['Home | /index.md']);
   });
 
   it('names months in the site locale', async () => {
     const listed = await lines(await site(FILES, { locale: 'fr-FR' }));
-    assert.ok(listed.includes('  septembre 2026 | 09'));
+    assert.ok(listed.includes('  septembre 2026 | 09 | /2026/09/index.md'));
   });
 
   it('is OPML with a title, open to other origins, and revalidates', async () => {
@@ -118,7 +134,7 @@ describe('/.well-known/toc.opml', () => {
     const cms = await site();
     const listed = await lines(cms);
     const urls = listed.flatMap((line) => line.split(' | ').filter((part) => part.startsWith('/')));
-    assert.equal(urls.length, 7);
+    assert.equal(urls.length, 13);
     for (const url of urls) {
       const response = await cms.app.request(url);
       assert.equal(response.status, 200, url);

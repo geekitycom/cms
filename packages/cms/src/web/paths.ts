@@ -2,6 +2,7 @@ import type { Document } from '../content/document.ts';
 import { decodedPath } from '../content/redirects.ts';
 import { parseAuthorPath } from '../content/authors.ts';
 import { publicDocumentAt } from '../content/permalinks.ts';
+import { parsePeriod } from './date-archive.ts';
 import { commentsFeedPath, COMMENTS_ROOT, splitFeedPath } from './feeds.ts';
 import type { FeedFormat } from './feeds.ts';
 import { archiveOf, homeListing, SITE_POSTS } from './listing-subject.ts';
@@ -47,7 +48,11 @@ export function classifyPath(view: SiteView, pathname: string): PathMatch | unde
   if (isWikiIndex(view, pathname)) return { kind: 'wiki-index' };
 
   const document = publicDocumentAt(view.store, pathname);
-  return document === undefined ? undefined : { kind: 'document', document };
+  if (document !== undefined) return { kind: 'document', document };
+
+  // After the documents, so one at `/2026/` keeps its URL.
+  const dated = dateArchiveAt(view, pathname);
+  return dated === undefined ? undefined : { kind: 'listing', ...dated };
 }
 
 export function canonicalHref(view: SiteView, match: PathMatch): string {
@@ -63,6 +68,24 @@ export function canonicalHref(view: SiteView, match: PathMatch): string {
     case 'document':
       return encodePath(servedPath(match.document, view.pages.home));
   }
+}
+
+/** `/2026/` and `/2026/12/`, and their later pages, while a public post is dated in them. */
+function dateArchiveAt(view: SiteView, pathname: string): ListingRequest | undefined {
+  if (!pathname.endsWith('/')) return undefined;
+  const parsed = parsePeriod(pathname.split('/').slice(1, -1));
+  if (parsed === undefined) return undefined;
+  const { period, rest } = parsed;
+  const subject: ListingSubject = { kind: 'date', period };
+
+  const pageNumber =
+    rest.length === 0
+      ? 0
+      : rest.length === 2 && rest[0] === PAGE_SEGMENT
+        ? pageIndex(rest[1])
+        : undefined;
+  if (pageNumber === undefined || archiveOf(view, subject).count() === 0) return undefined;
+  return { subject, pageNumber };
 }
 
 function isWikiIndex(view: SiteView, pathname: string): boolean {

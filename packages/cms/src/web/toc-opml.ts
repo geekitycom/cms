@@ -18,18 +18,21 @@ export interface TocEntry {
 /** What the table of contents says. */
 export interface TocIndex {
   readonly title: string;
-  readonly locale: string;
   readonly changedAt: Date | undefined;
-  /** Home, then the pages and wiki pages, each a line of its own. */
-  readonly pages: readonly TocEntry[];
+  readonly home: TocEntry;
   /** Newest first. */
   readonly posts: readonly TocEntry[];
+  /** The archive of each year and month with posts, by its path: `/2026/`, `/2026/12/`. */
+  readonly periods: ReadonlyMap<string, TocEntry>;
+  readonly pages: readonly TocEntry[];
+  /** The wiki index and its pages, absent on a site with no wiki. */
+  readonly wiki: (TocEntry & { readonly entries: readonly TocEntry[] }) | undefined;
 }
 
 /**
- * The site's outline as OPML 2.0, in the shape BonBon reads: a line for each
- * page, then years holding months holding posts. Pages stay out of any group,
- * because BonBon's calendar takes a top-level group for a year.
+ * The site's outline as OPML 2.0, in the shape BonBon reads: home, a group for
+ * the pages and one for the wiki, then years holding months holding posts. A
+ * closed group is one line, so the pages do not push the posts down.
  */
 export function tocOpml(index: TocIndex): string {
   const undated = index.posts.filter((post) => post.day === undefined);
@@ -44,8 +47,12 @@ export function tocOpml(index: TocIndex): string {
     '    <docs>http://opml.org/spec2.opml</docs>',
     '  </head>',
     '  <body>',
-    ...index.pages.map((entry) => leaf(entry, '    ')),
-    ...yearLines(index.posts, index.locale),
+    leaf(index.home, '    '),
+    ...group({ text: 'Pages' }, index.pages),
+    ...(index.wiki === undefined
+      ? []
+      : group({ text: index.wiki.title, type: 'link', url: index.wiki.url }, index.wiki.entries)),
+    ...yearLines(index),
     ...undated.map((entry) => leaf(entry, '    ')),
     '  </body>',
     '</opml>',
@@ -53,23 +60,31 @@ export function tocOpml(index: TocIndex): string {
   ].join('\n');
 }
 
-function yearLines(posts: readonly TocEntry[], locale: string): string[] {
-  const monthName = new Intl.DateTimeFormat(locale, {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+function group(values: Record<string, string>, entries: readonly TocEntry[]): string[] {
+  if (entries.length === 0) return [];
+  return [open('    ', values), ...entries.map((entry) => leaf(entry, '      ')), '    </outline>'];
+}
+
+function yearLines({ posts, periods }: TocIndex): string[] {
+  const period = (type: string, name: string, href: string): Record<string, string> => {
+    const archive = periods.get(href);
+    return {
+      text: archive?.title ?? name,
+      type,
+      name,
+      ...(archive === undefined ? {} : { url: archive.url }),
+    };
+  };
   return [...groupBy(posts, 4)].flatMap(([year, ofYear]) => [
-    open('    ', { text: year, type: 'calendarYear', name: year }),
-    ...[...groupBy(ofYear, 7)].flatMap(([month, ofMonth]) => [
-      open('      ', {
-        text: monthName.format(new Date(`${month}-01T00:00:00Z`)),
-        type: 'calendarMonth',
-        name: month.slice(5),
-      }),
-      ...ofMonth.map((entry) => leaf(entry, '        ')),
-      '      </outline>',
-    ]),
+    open('    ', period('calendarYear', year, `/${year}/`)),
+    ...[...groupBy(ofYear, 7)].flatMap(([key, ofMonth]) => {
+      const month = key.slice(5);
+      return [
+        open('      ', period('calendarMonth', month, `/${year}/${month}/`)),
+        ...ofMonth.map((entry) => leaf(entry, '        ')),
+        '      </outline>',
+      ];
+    }),
     '    </outline>',
   ]);
 }

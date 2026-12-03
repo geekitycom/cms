@@ -1,5 +1,8 @@
 import type { PermalinkBases } from '../content/taxonomy.ts';
 
+/** What the wiki index is called. */
+export const WIKI_INDEX_TITLE = 'Wiki';
+
 /** The pages of the wiki index that start with one letter. */
 export interface WikiGroup<T> {
   /** The letter, upper-cased and without its accent, or `#` for a page that starts with no letter. */
