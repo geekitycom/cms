@@ -313,7 +313,7 @@ describe('the author archive as Markdown (TASK-289)', () => {
         'title: Ada Lovelace',
         'permalink: /author/ada/',
         'home: /index.md',
-        'next: /author/ada/page/2/index.md',
+        'urlNext: /author/ada/page/2/index.md',
         'feeds:',
         '  - url: /feed/',
         '    title: A Site',

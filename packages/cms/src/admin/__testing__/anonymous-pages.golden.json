@@ -407,6 +407,7 @@
     "headers": {
       "cache-control": "no-cache",
       "content-disposition": "inline",
+      "content-location": "/2026/09/hello-world/index.md",
       "content-security-policy": "frame-ancestors 'self'",
       "content-type": "text/markdown; charset=utf-8",
       "cross-origin-opener-policy": "same-origin",

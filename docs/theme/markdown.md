@@ -107,7 +107,7 @@ inside it. The `markdownLinks` filter passes each of them through
 `home`, `previous`, `next` and `byline` are each a `label` and a `url`. So is
 each of `bio.links`, each `navigation` item, and each of `categories` and
 `tags`. A term's `label` is the term as the file writes it, and its `url` is
-its archive. The front matter carries `home`, `previous` and `next` already,
+its archive. The front matter carries `home`, `urlPrev` and `urlNext` already,
 for a Markdown browser.
 
 Each of `backlinks` is a `label`, a `url` and a `date`, the linking

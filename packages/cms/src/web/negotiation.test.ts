@@ -150,7 +150,7 @@ describe('the Markdown representation', () => {
       ].join('\n');
     assert.equal(
       await markdown('/note/'),
-      navigated(note, 'next: /headed/index.md', [
+      navigated(note, 'urlNext: /headed/index.md', [
         '- [Next: Headed](/headed/index.md)',
         '',
         '## Feeds',
@@ -160,7 +160,7 @@ describe('the Markdown representation', () => {
     );
     assert.equal(
       await markdown('/headed/'),
-      navigated(headed, 'previous: /note/index.md', [
+      navigated(headed, 'urlPrev: /note/index.md', [
         '- [Previous: Just a thought.](/note/index.md)',
         '',
         '## Feeds',
@@ -665,7 +665,7 @@ describe('a listing as Markdown (TASK-289)', () => {
         'title: notes',
         'permalink: /tag/notes/',
         'home: /index.md',
-        'next: /tag/notes/page/2/index.md',
+        'urlNext: /tag/notes/page/2/index.md',
         feedsYaml([
           ...siteFeeds('Archive'),
           ['/tag/notes/feed/', "'Archive: notes'", 'application/rss+xml'],
@@ -705,7 +705,7 @@ describe('a listing as Markdown (TASK-289)', () => {
 
     assert.match(body, /^- \[2026-08-30 Four\]\(\/four\/index\.md\)$/m);
     assert.match(body, /^- \[Newer posts\]\(\/tag\/notes\/index\.md\)$/m);
-    assert.match(body, /^previous: \/tag\/notes\/index\.md$/m);
+    assert.match(body, /^urlPrev: \/tag\/notes\/index\.md$/m);
     assert.doesNotMatch(body, /Older posts/);
   });
 
@@ -746,7 +746,7 @@ describe('a listing as Markdown (TASK-289)', () => {
         'title: Archive',
         'permalink: /',
         'home: /index.md',
-        'next: /page/2/index.md',
+        'urlNext: /page/2/index.md',
         feedsYaml(siteFeeds('Archive')),
         '---',
         '',
