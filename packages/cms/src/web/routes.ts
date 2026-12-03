@@ -55,7 +55,8 @@ import {
 import { gone, notFound } from './status-pages.ts';
 import { robotsResponse, ROBOTS_PATH } from './robots.ts';
 import { SEARCH_PATH } from './search.ts';
-import { llmsTxt, sitemap } from './site-index.ts';
+import { llmsTxt, sitemap, tableOfContents } from './site-index.ts';
+import { TOC_OPML_PATH } from './toc-opml.ts';
 import { siteView } from './site-view.ts';
 import type { SiteView } from './site-view.ts';
 import { SITEMAP_CHILD_ROUTE, SITEMAP_PATH } from './sitemap.ts';
@@ -223,6 +224,9 @@ export function mountPublicSite(
   // The index for language models, a fixed path at the root for
   // the same reason.
   app.get(LLMS_TXT_PATH, llmsTxt);
+
+  // The outline for Markdown browsers, at the one place they look.
+  app.get(TOC_OPML_PATH, tableOfContents);
 
   // The IndexNow key file, at the root because that is where an
   // engine checks for it. Any other `.txt` path is not this route's: it falls

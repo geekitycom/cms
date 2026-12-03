@@ -31,6 +31,7 @@ Booting mounts the public site on the app. The routes are:
 | `/.well-known/about.md`                 | The site author's profile as Markdown. See [SocialSpec profile](#socialspec-profile).                                                    |
 | `/.well-known/contact.vcf`              | The same profile as a vCard 3.0, with no email address in it.                                                                            |
 | `/.well-known/following.opml`           | The feeds the site follows, as flat OPML. See [FollowSpec following list](#followspec-following-list).                                   |
+| `/.well-known/toc.opml`                 | Every page and post the site lists, as an outline. See [Table of contents](#table-of-contents).                                          |
 | `/feed.xml`, `/feed.json`               | A 301 to `/feed/` and to `/feed/json/`, the feed addresses SocialSpec suggests.                                                          |
 | `/_geekity/comments`                    | `POST` only. Where the comment form under a post submits.                                                                                |
 | `/_geekity/contact`                     | `POST` only. Where the contact form on a page submits.                                                                                   |
@@ -343,6 +344,10 @@ The server chooses the representation in this order:
 4. A request that accepts none of the representations gets `406` with a JSON
    body listing what it could have asked for.
 
+Markdown carries its own URL in `Content-Location`, with the search's query
+kept, so a Markdown browser that asked for `/about/` can find
+`/about/index.md` in the [table of contents](#table-of-contents).
+
 A static homepage is served at `/` in every representation, at `/`,
 `/index.md`, `/index.gmi` and `/index.json`. Its Markdown front matter says `permalink: /`
 and its JSON `url` is the site root, whatever permalink the page's file
@@ -391,13 +396,13 @@ The CMS adds these front matter keys:
 | Key               | Value                                                                                                 |
 | ----------------- | ----------------------------------------------------------------------------------------------------- |
 | `home`            | `/index.md`, on every document and listing.                                                           |
-| `previous`        | A post's older neighbour, the same one the HTML post navigation links. On a listing, its newer page.  |
-| `next`            | A post's newer neighbour. On a listing, its older page.                                               |
+| `urlPrev`         | A post's older neighbour, the same one the HTML post navigation links. On a listing, its newer page.  |
+| `urlNext`         | A post's newer neighbour. On a listing, its older page.                                               |
 | `author`          | The author's display name, when the post's `author` names a user.                                     |
 | `author_username` | That user's username, beside `author`.                                                                |
 | `feeds`           | The feeds the page lists, as its HTML head advertises them. Each has a `url`, a `title` and a `type`. |
 
-Each of `previous` and `next` is absent when there is no neighbour on that
+Each of `urlPrev` and `urlNext` is absent when there is no neighbour on that
 side. A page has neither. All three URLs are root-relative `.md` URLs.
 
 `feeds` lists the same feeds as the footer's Feeds section, in the same order:
@@ -470,7 +475,7 @@ HTML does. A site theme can add the bio there.
 
 The search's Markdown has the listing's shape. Its front matter has the
 `title` its HTML page carries, the `permalink` with the query, the `query`
-when there is one, and `previous` and `next` for the pages of results on
+when there is one, and `urlPrev` and `urlNext` for the pages of results on
 either side, each with the query kept. Under the heading is a line that says
 how many results the query found, or how to search when there is no query.
 Then come the results, best match first, each with the snippet that matched
@@ -482,7 +487,7 @@ title: Search results for “otters”
 permalink: /search/?q=otters
 query: otters
 home: /index.md
-next: /search/index.md?q=otters&page=2
+urlNext: /search/index.md?q=otters&page=2
 ---
 
 # Search results for “otters”
@@ -993,6 +998,39 @@ find it:
 The link comes from the default theme's `layouts/base.njk`, from the
 `following` value the CMS gives the front page, so a theme that replaces that
 layout draws it itself.
+
+## Table of contents
+
+`/.well-known/toc.opml` is the site's outline, for a Markdown browser such as
+[BonBon](https://github.com/scripting/bonBon) or
+[md.geekity.com](https://md.geekity.com/). The browser can show it as a menu.
+A page with no `urlPrev` or `urlNext` of its own gets its arrows from the lines
+before and after it.
+
+The outline lists, in this order:
+
+1. Home. A homepage that is a page is this line.
+2. The pages, sorted by name.
+3. The wiki pages, sorted by name.
+4. The posts, newest first, by year and month in the site's timezone.
+
+It lists the same documents as the [sitemap](#sitemap-and-robotstxt), so
+drafts, scheduled posts, unlisted and private documents and the trash stay
+out. Every link is the absolute URL of the document's Markdown:
+
+```xml
+<outline text="Home" type="link" url="https://example.com/index.md"/>
+<outline text="About" type="link" url="https://example.com/about/index.md"/>
+<outline text="2026" type="calendarYear" name="2026">
+  <outline text="September 2026" type="calendarMonth" name="09">
+    <outline text="Hello" type="link" name="03" url="https://example.com/2026/09/hello/index.md"/>
+  </outline>
+</outline>
+```
+
+The file is OPML 2.0, `text/x-opml; charset=utf-8`. It sends
+`Access-Control-Allow-Origin: *` and an ETag, and a matching `If-None-Match`
+gets `304 Not Modified`.
 
 ## IndexNow
 

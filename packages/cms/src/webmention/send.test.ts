@@ -882,6 +882,7 @@ describe('syndication on the federation screen (TASK-155 AC #9)', () => {
     const cms = await site({ files: { '_data/syndicationTargets.json': TARGETS_FILE } });
     const agent = signedInAs(cms, FIRST_ADMIN.username);
     await publish(agent, 'Nothing linked.', { tags: 'news', 'syndicate-to-friend': '1' });
+    await cms.delivery.settled();
     await cms.webmentions.settled();
 
     const html = await (await agent.get('/admin/federation')).text();

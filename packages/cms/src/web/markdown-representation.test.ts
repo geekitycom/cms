@@ -185,8 +185,8 @@ describe('the front matter a Markdown browser navigates by (AC #1, #7)', () => {
         'author: Ada Lovelace',
         'author_username: ada',
         'home: /index.md',
-        'previous: /2026/09/one/index.md',
-        'next: /2026/09/three/index.md',
+        'urlPrev: /2026/09/one/index.md',
+        'urlNext: /2026/09/three/index.md',
         'feeds:',
         '  - url: /feed/',
         '    title: Field *Notes*',
@@ -208,12 +208,12 @@ describe('the front matter a Markdown browser navigates by (AC #1, #7)', () => {
   it('leaves out a neighbour there is none of, and both on a page', async () => {
     const cms = await sharedSite();
     const first = frontMatterOf(await markdown(cms, '/2026/09/one/index.md'));
-    assert.match(first, /^next: \/2026\/09\/two\/index\.md$/m);
-    assert.doesNotMatch(first, /^previous:/m);
+    assert.match(first, /^urlNext: \/2026\/09\/two\/index\.md$/m);
+    assert.doesNotMatch(first, /^(previous|urlPrev):/m);
 
     const about = frontMatterOf(await markdown(cms, '/about/index.md'));
     assert.match(about, /^home: \/index\.md$/m);
-    assert.doesNotMatch(about, /^(previous|next):/m);
+    assert.doesNotMatch(about, /^(previous|next|urlPrev|urlNext):/m);
   });
 
   it('gives a page of a listing its newer and older pages', async () => {
@@ -225,7 +225,7 @@ describe('the front matter a Markdown browser navigates by (AC #1, #7)', () => {
         'title: Field *Notes*',
         'permalink: /page/2/',
         'home: /index.md',
-        'previous: /index.md',
+        'urlPrev: /index.md',
         'feeds:',
         '  - url: /feed/',
         '    title: Field *Notes*',
@@ -243,8 +243,8 @@ describe('the front matter a Markdown browser navigates by (AC #1, #7)', () => {
       ].join('\n'),
     );
     const firstPage = frontMatterOf(await markdown(cms, '/index.md'));
-    assert.match(firstPage, /^next: \/page\/2\/index\.md$/m);
-    assert.doesNotMatch(firstPage, /^previous:/m);
+    assert.match(firstPage, /^urlNext: \/page\/2\/index\.md$/m);
+    assert.doesNotMatch(firstPage, /^(previous|urlPrev):/m);
   });
 });
 

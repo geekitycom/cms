@@ -10,6 +10,7 @@ import type { Cms } from '../index.ts';
 import { issueTokens } from '../indieauth/tokens.ts';
 import { writeUsers } from '../admin/__testing__/users.ts';
 import { findUser } from '../site/users.ts';
+import { postAndSettleDelivery } from './__testing__/post.ts';
 
 remoteHostsDoNotExist();
 
@@ -56,8 +57,7 @@ async function site(): Promise<{ cms: Cms; token: string }> {
 }
 
 async function send(cms: Cms, token: string, body: unknown): Promise<Response> {
-  return await cms.app.request(ENDPOINT, {
-    method: 'POST',
+  return await postAndSettleDelivery(cms, ENDPOINT, {
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
