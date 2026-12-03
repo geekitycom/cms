@@ -375,6 +375,12 @@ export function representationResponse(options: RepresentationResponseOptions): 
     headers.set('x-robots-tag', 'noindex');
   }
 
+  // A Markdown browser finds a page in the table of contents by its `.md` URL,
+  // which it only learns from here when it asked at the canonical one.
+  if (options.representation === 'markdown') {
+    headers.set('content-location', representationHref(options.href, 'markdown'));
+  }
+
   const personal = options.private === true;
   if (!personal) {
     if (options.etag !== undefined) headers.set('etag', options.etag);

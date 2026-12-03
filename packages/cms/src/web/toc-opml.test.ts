@@ -126,3 +126,41 @@ describe('/.well-known/toc.opml', () => {
     }
   });
 });
+
+describe('Content-Location', () => {
+  const asMarkdown = { accept: 'text/markdown' };
+
+  it('names the Markdown of a page asked for at its canonical URL', async () => {
+    const cms = await site();
+    for (const [asked, named] of [
+      ['/', '/index.md'],
+      ['/about/', '/about/index.md'],
+      ['/about/index.md', '/about/index.md'],
+      ['/search/?q=body', '/search/index.md?q=body'],
+    ] as const) {
+      const response = await cms.app.request(asked, { headers: asMarkdown });
+      assert.equal(response.status, 200, asked);
+      assert.equal(response.headers.get('content-location'), named);
+    }
+  });
+
+  it('is on a 304 too', async () => {
+    const cms = await site();
+    const first = await cms.app.request('/about/', { headers: asMarkdown });
+    const etag = first.headers.get('etag');
+    assert.ok(etag !== null);
+    const again = await cms.app.request('/about/', {
+      headers: { ...asMarkdown, 'if-none-match': etag },
+    });
+    assert.equal(again.status, 304);
+    assert.equal(again.headers.get('content-location'), '/about/index.md');
+  });
+
+  it('is on no other representation', async () => {
+    const cms = await site();
+    for (const accept of ['text/html', 'application/json', 'text/plain']) {
+      const response = await cms.app.request('/about/', { headers: { accept } });
+      assert.equal(response.headers.get('content-location'), null, accept);
+    }
+  });
+});

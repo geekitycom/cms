@@ -344,6 +344,10 @@ The server chooses the representation in this order:
 4. A request that accepts none of the representations gets `406` with a JSON
    body listing what it could have asked for.
 
+Markdown carries its own URL in `Content-Location`, with the search's query
+kept, so a Markdown browser that asked for `/about/` can find
+`/about/index.md` in the [table of contents](#table-of-contents).
+
 A static homepage is served at `/` in every representation, at `/`,
 `/index.md`, `/index.gmi` and `/index.json`. Its Markdown front matter says `permalink: /`
 and its JSON `url` is the site root, whatever permalink the page's file
