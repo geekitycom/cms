@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.64.0](https://github.com/geekitycom/cms/compare/v0.63.0...v0.64.0) (2026-12-03)
+
+
+### Features
+
+* **cms:** send Content-Location with Markdown representations ([76227ab](https://github.com/geekitycom/cms/commit/76227ab3386b6200a8072605f5fcaaec1565536f))
+* **cms:** serve a table of contents at /.well-known/toc.opml ([4fc4afc](https://github.com/geekitycom/cms/commit/4fc4afc437e32ec2e3195c9f794a637653534194))
+* **cms:** support BonBon navigation with a table of contents ([642081a](https://github.com/geekitycom/cms/commit/642081a26f31111f6948b9baf9035e1831bcc81e))
+* **cms:** write BonBon names urlPrev and urlNext in Markdown front matter ([7fe5a5f](https://github.com/geekitycom/cms/commit/7fe5a5fa2b45166838ed8649d3503f7dcfd44aa8))
+
 ## [0.63.0](https://github.com/geekitycom/cms/compare/v0.62.0...v0.63.0) (2026-12-01)
 
 
