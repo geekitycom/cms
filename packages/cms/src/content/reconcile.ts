@@ -26,6 +26,17 @@ export function changedIndex(outcome: ReconcileOutcome): boolean {
 
 export interface Reconciler {
   reconcile(relativePath: string, origin: ChangeOrigin): Promise<ReconcileOutcome>;
+  /**
+   * As `reconcile`, except that an indexed file found gone keeps its row and
+   * answers `gone`. The watcher decides what a gone file means only when its
+   * burst of events is over, because a rename may still be arriving. The
+   * answer comes from the same read as the row, so a rename that lands
+   * between a check and the read cannot delete the post.
+   */
+  reconcileUnlessGone(
+    relativePath: string,
+    origin: ChangeOrigin,
+  ): Promise<ReconcileOutcome | 'gone'>;
 }
 
 export interface CreateReconcilerOptions {
@@ -73,7 +84,11 @@ export function createReconciler(options: CreateReconcilerOptions): Reconciler {
     return 'deleted';
   }
 
-  async function reconcile(relativePath: string, origin: ChangeOrigin): Promise<ReconcileOutcome> {
+  async function reconcile(
+    relativePath: string,
+    origin: ChangeOrigin,
+    keepGone = false,
+  ): Promise<ReconcileOutcome | 'gone'> {
     // The file and its row are read as one step against the admin's save and
     // the federation's stamp, which write the file and then the row: read on
     // either side of one, the stamp would look like an edit.
@@ -81,7 +96,10 @@ export function createReconciler(options: CreateReconcilerOptions): Reconciler {
       const read = await readSource(path.join(contentDir, relativePath));
       return { source: read, previous: store.getByPath(relativePath) };
     });
-    if (source === undefined) return await remove(relativePath, previous, origin);
+    if (source === undefined) {
+      if (keepGone && previous !== undefined) return 'gone';
+      return await remove(relativePath, previous, origin);
+    }
 
     let document: Document;
     try {
@@ -114,7 +132,11 @@ export function createReconciler(options: CreateReconcilerOptions): Reconciler {
     return type;
   }
 
-  return { reconcile };
+  return {
+    reconcile: (relativePath, origin) =>
+      reconcile(relativePath, origin) as Promise<ReconcileOutcome>,
+    reconcileUnlessGone: (relativePath, origin) => reconcile(relativePath, origin, true),
+  };
 }
 
 function warnAboutIgnoredFields(
