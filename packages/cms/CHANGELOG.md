@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.66.0](https://github.com/geekitycom/cms/compare/v0.65.0...v0.66.0) (2026-12-04)
+
+
+### Features
+
+* **cms:** advertise llms.txt from every public page ([a94bd98](https://github.com/geekitycom/cms/commit/a94bd98ae1797c95380619213926addd59819965))
+* **cms:** advertise llms.txt from every public page ([8fcd7b8](https://github.com/geekitycom/cms/commit/8fcd7b825cbe28de29575df067c8938082bd63ce))
+
 ## [0.65.0](https://github.com/geekitycom/cms/compare/v0.64.0...v0.65.0) (2026-12-03)
 
 
