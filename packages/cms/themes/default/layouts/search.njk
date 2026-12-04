@@ -33,6 +33,9 @@
   {{ pagination.total | plural({ one: "One result", other: "# results" }, "en") }} for &ldquo;{{ query }}&rdquo;.
   {%- endif -%}
 </p>
+{% if pagination.total == 0 %}
+<p class="search-empty">Try fewer or different words{% if archivePage %}, or browse the <a href="{{ archivePage.url | url }}">archive</a>{% endif %}.</p>
+{% endif %}
 {% if posts.length %}
 <div class="search-results">
   {% for post in posts %}

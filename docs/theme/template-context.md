@@ -62,7 +62,7 @@ listing, adds:
 | `backlinks`                                 | The site's listed posts, pages and wiki pages that link to it, newest first, each `{ title, url, date }`. Empty with none.                                                                                           |
 | `newestPosts`                               | A function, front page only: `newestPosts(5)` is the five newest published posts, as entries.                                                                                                                        |
 | `postsPage`                                 | The page carrying the listing, as `{ title, url }`, on the front page only. Absent when the site names none.                                                                                                         |
-| `archiveMonths`                             | Every published post as `{ month, posts }`, newest month first. Only on a page that says `archive: true`.                                                                                                            |
+| `archiveMonths`                             | Every published post as `{ year, month, posts }`, newest month first. Only on a page that says `archive: true`.                                                                                                      |
 | `webmention`                                | Where a webmention about this page is sent. Only on a rendered document, and only while the site takes them.                                                                                                         |
 | `noindex`                                   | `true` on an unlisted or unpublished page, which the base layout prints as a robots `noindex` meta. Else absent.                                                                                                     |
 | `conversation`                              | The replies, likes and boosts under the post. Only when there are any. See [The conversation](conversation.md).                                                                                                      |
@@ -84,6 +84,9 @@ author archive, adds:
 | `tag`                                      | The tag, on a tag archive only.                                                   |
 | `category`                                 | The category, on a category archive only.                                         |
 | `author`                                   | The person, on an author archive only. Same shape as a post's `author`.           |
+
+The 404 and a search with no results add `archivePage`, the listed page that
+says `archive: true`, as `{ title, url }`. It is absent when there is none.
 
 The wiki index adds `wikiGroups`, and the 404 at a wiki page's URL adds
 `createWikiPage` for a signed-in user. See

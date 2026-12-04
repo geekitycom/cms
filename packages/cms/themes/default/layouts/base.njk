@@ -10,7 +10,7 @@
   One home for each kind of link (TASK-105). The header carries the site menu,
   on every page. `partials/bio.njk` carries the person whose page or post it
   is. The footer carries `menus.footer`, the site's own list, and nothing read
-  off an account. The search form is on the search page and nowhere else.
+  off an account. The search form is on the search page and the 404.
 
   Blocks a site can override without copying the whole file:
     title             the contents of <title>
@@ -71,7 +71,7 @@
 {#- Where this page sits, as `{ name, url }` from the front page down to it
     (TASK-150): a post under its first category, and an archive under the
     front page, with a crumb of its own past page one. The visible breadcrumb
-    and the JSON-LD both print this list, so they cannot say different things.
+    and the JSON-LD both print this list; on a post the breadcrumb leaves the post itself out.
     Every other page has no hierarchy worth showing and an empty trail. -#}
 {% set crumbs = [] %}
 {% if pagination and category %}

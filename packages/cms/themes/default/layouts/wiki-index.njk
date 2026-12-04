@@ -17,7 +17,7 @@
   {{ kicker.line("Wiki") }}
   <h1 class="page-title">{{ title }}</h1>
 </header>
-<nav class="wiki-index-letters" aria-label="Jump to a letter">
+<nav class="wiki-index-letters archive-jump" aria-label="Jump to a letter">
   {% for group in wikiGroups %}
   <a href="#wiki-index-{{ group.letter | urlencode }}">{{ group.letter }}</a>
   {% endfor %}

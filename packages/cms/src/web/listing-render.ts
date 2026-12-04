@@ -36,6 +36,9 @@ export function createListingPages(
 
     return render(listingTemplate(deps, listing), {
       ...document,
+      // A posts page's front matter is spread above; `query` is search's alone,
+      // and the pager reads it.
+      query: '',
       title: listing.title,
       url: listing.url,
       page: { ...document?.page, url: listing.url },
@@ -70,6 +73,7 @@ export function createListingPages(
       url: search.url,
       page: { url: search.url },
       ...contexts.capsuleContext(search.url),
+      ...(search.hits.length === 0 ? contexts.archivePageContext() : {}),
       query: search.query,
       posts: items,
       pagination: { ...search.pagination, items },

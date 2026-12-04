@@ -5,7 +5,8 @@
 <article class="not-found">
   {{ kicker.line("Not found") }}
   <h1 class="page-title">Content not found.</h1>
-  <p>Go <a href="{{ "/" | url }}">home</a>, or <a href="{{ "/search/" | url }}">search the site</a>.</p>
+  <p>Go <a href="{{ "/" | url }}">home</a>{% if archivePage %}, browse the <a href="{{ archivePage.url | url }}">archive</a>{% endif %}, or <a href="{{ "/search/" | url }}">search the site</a>.</p>
+  {% include "partials/search-form.njk" %}
   {% if createWikiPage %}
   <p class="create-wiki-page"><a href="{{ createWikiPage.url }}">Create {{ createWikiPage.title }}</a></p>
   {% endif %}

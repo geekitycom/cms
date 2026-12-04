@@ -2154,11 +2154,17 @@ describe('breadcrumbs (TASK-150)', () => {
     ]);
   });
 
+  it('leaves a post’s own crumb out of the visible trail', async () => {
+    assert.deepEqual(visibleTrail(await body(await filedSite(), '/2026/09/filed/')), [
+      ['Home', '/'],
+      ['general', '/category/general/'],
+    ]);
+  });
+
   it('prints the same trail in a labelled nav, the current page unlinked (AC #2)', async () => {
     const cms = await filedSite({ postsPerPage: 1 });
 
     for (const pathname of [
-      '/2026/09/filed/',
       '/category/general/',
       '/category/general/page/2/',
       '/tag/notes/',

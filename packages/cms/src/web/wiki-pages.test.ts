@@ -90,6 +90,11 @@ describe('where wiki pages are listed', () => {
     assert.match(html, /<span class="kicker-kind">Wiki<\/span>/);
   });
 
+  it('on an index each page links from its kicker', async () => {
+    const html = await body(await sharedSite(), '/wiki/garden-tools/');
+    assert.match(html, /<span class="kicker-kind"><a href="\/wiki\/">Wiki<\/a><\/span>/);
+  });
+
   it('in the sitemap', async () => {
     const cms = await sharedSite();
     const xml = await body(cms, '/sitemap.xml');

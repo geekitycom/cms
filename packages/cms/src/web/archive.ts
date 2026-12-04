@@ -42,6 +42,8 @@ export interface ArchiveEntry {
 
 /** One month of an archive page: the heading, and what was published under it. */
 export interface ArchiveMonth {
+  /** The calendar year the month is in, "2026". */
+  year: string;
   /** The month as a reader sees it, "September 2026". */
   month: string;
   /** The posts published in it, newest first. */
@@ -82,7 +84,11 @@ export function archiveMonths(
     const key = day.slice(0, 7);
     if (key !== current) {
       current = key;
-      months.push({ month: formatDate(date, 'month', timezone, locale), posts: [] });
+      months.push({
+        year: day.slice(0, 4),
+        month: formatDate(date, 'month', timezone, locale),
+        posts: [],
+      });
     }
 
     months.at(-1)?.posts.push({

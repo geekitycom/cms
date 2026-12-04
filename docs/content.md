@@ -739,7 +739,7 @@ not to read a listing. Drafts and posts whose date has not arrived are absent,
 as everywhere else.
 
 The default theme renders it from `partials/archive.njk`. The CMS passes the
-layout `archiveMonths`, which is `{ month, posts }` per month. The month is
+layout `archiveMonths`, which is `{ year, month, posts }` per month. The month is
 already converted to the site's `timezone`, so the heading and the dates agree.
 The page's Markdown lists the same posts after its own text. See
 [The Markdown](public-site.md#the-markdown).

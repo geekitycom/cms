@@ -9,16 +9,29 @@
   than this file's, because a date is an instant and the month it falls in
   depends on the site's timezone (decision-11).
 
+  An archive that spans years opens on a link to each one's first month.
+
   No dates and no excerpts: the page is a way of finding one piece of writing
   among hundreds, and a summary under each of them would make it a listing
   rather than an index.
 #}
 {% if archiveMonths.length %}
+{% set years = [] %}
+{% for group in archiveMonths %}
+{% if group.year not in years %}{% set _ = years.push(group.year) %}{% endif %}
+{% endfor %}
 {#- The month headings are in the site's locale, so a page in another
     language hands the section back to the site's language. -#}
 <section class="archive"{% if lang and lang != (site.language | default("en")) %} lang="{{ site.language | default("en") }}"{% endif %}>
+  {% if years.length > 1 %}
+  <nav class="archive-jump" aria-label="Jump to a year">
+    {% for year in years %}
+    <a href="#archive-{{ year }}">{{ year }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
   {% for group in archiveMonths %}
-  <h2>{{ group.month }}</h2>
+  <h2{% if years.length > 1 and (loop.first or archiveMonths[loop.index0 - 1].year != group.year) %} id="archive-{{ group.year }}"{% endif %}>{{ group.month }}</h2>
   <ol class="list-none">
     {% for entry in group.posts %}
     <li><a href="{{ entry.url | url }}"><span>{{ entry.title }}</span></a></li>

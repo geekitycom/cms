@@ -236,7 +236,8 @@ export function createRenderer(options: CreateRendererOptions): Renderer {
       renderPage(document, { extra, viewer }).html,
     renderFrontPage: (document, extra = {}, viewer = undefined) =>
       renderPage(document, { frontPage: true, extra, viewer }).html,
-    renderNotFound: (url, extra = {}) => statusPage(STATUS_PAGES.notFound, url, extra),
+    renderNotFound: (url, extra = {}) =>
+      statusPage(STATUS_PAGES.notFound, url, { ...contexts.archivePageContext(), ...extra }),
     renderGone: (url) => statusPage(STATUS_PAGES.gone, url),
     renderServerError: (url) => statusPage(STATUS_PAGES.serverError, url),
     renderMaintenance: (url, until) =>

@@ -363,18 +363,19 @@ describe('paging and the page that is not there (AC #4)', () => {
     assert.match(first, /<nav class="pagination" aria-label="Pagination">/, 'no pager on page one');
     assert.match(
       first,
-      /<a class="pagination-next" rel="next" href="\/page\/2\/">Next <span aria-hidden="true">&rarr;<\/span><\/a>/,
-      'there is no next arrow',
+      /<a class="pagination-previous" rel="next" href="\/page\/2\/"><span aria-hidden="true">&larr;<\/span> Previous<\/a>/,
+      'there is no way to the older posts',
     );
-    assert.doesNotMatch(first, /pagination-previous/, 'page one links to a page before it');
+    assert.doesNotMatch(first, /pagination-next/, 'page one links to newer posts');
+    assert.match(first, /Page 1 of \d+</, 'page one does not say where it is');
 
     const second = await body(cms, '/page/2/');
     assert.match(
       second,
-      /<a class="pagination-previous" rel="prev" href="\/"><span aria-hidden="true">&larr;<\/span> Previous<\/a>/,
-      'there is no previous arrow',
+      /<a class="pagination-next" rel="prev" href="\/">Next <span aria-hidden="true">&rarr;<\/span><\/a>/,
+      'there is no way to the newer posts',
     );
-    assert.doesNotMatch(second, /pagination-next/, 'the last page links to a page after it');
+    assert.doesNotMatch(second, /pagination-previous/, 'the last page links to older posts');
 
     assert.doesNotMatch(
       await body(await sharedSite(), '/'),
@@ -403,5 +404,7 @@ describe('paging and the page that is not there (AC #4)', () => {
       /<a href="\/search\/">search the site<\/a>/,
       'the 404 does not link the search',
     );
+    assert.match(inside, /<form class="search-form"/, 'the 404 has no search form');
+    assert.doesNotMatch(inside, />archive</, 'the 404 links an archive the site has not got');
   });
 });
