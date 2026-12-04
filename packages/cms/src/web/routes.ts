@@ -25,7 +25,7 @@ import { feedPathUnder, FEED_FORMATS, REPLIES_ROOT, splitFeedPath } from './feed
 import { indexNowKeyPath, indexNowKeyResponse } from '../site/indexnow-key.ts';
 import { listing, search, wikiIndex } from './listing-pages.ts';
 import { feedHref, SITE_POSTS } from './listing-subject.ts';
-import { LLMS_TXT_LINK, LLMS_TXT_PATH } from './llms.ts';
+import { LLMS_TXT_PATH } from './llms.ts';
 import { FAVICON_PATH, manifestResponse, MANIFEST_PATH, webManifest } from './manifest.ts';
 import {
   DOCUMENT_REPRESENTATIONS,
@@ -128,11 +128,8 @@ export function mountPublicSite(
       home === undefined
         ? listing(c, { subject: SITE_POSTS, pageNumber: 0 })
         : negotiateDocument(c, home, selectFromAccept(c, DOCUMENT_REPRESENTATIONS));
-    // The home page is where a tool that found the site looks for its index
-    // and its MCP server: headers, so they are found without parsing the page.
-    if (c.var.siteAtRequestStart.llms_txt) {
-      response.headers.append('link', LLMS_TXT_LINK);
-    }
+    // The home page is where a tool that found the site looks for its MCP
+    // server: a header, so it is found without parsing the page.
     response.headers.append('link', `<${MCP_SERVER_CARD_PATH}>; rel="mcp"`);
     return response;
   });

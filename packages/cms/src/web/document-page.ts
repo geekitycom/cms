@@ -11,6 +11,7 @@ import type { GeekityEnv } from './env.ts';
 import { absoluteUrl, encodePath } from '../util/url.ts';
 import { pingbackEndpointFor } from '../webmention/pingback.ts';
 import { WEBMENTION_PATH } from '../webmention/endpoint.ts';
+import { llmsTxtLinks } from './llms.ts';
 import { documentMarkdown } from './markdown-representation.ts';
 import {
   DOCUMENT_REPRESENTATIONS,
@@ -84,7 +85,7 @@ export function negotiateDocument(
     // only a `<link>` because a sender is allowed to find the endpoint without
     // parsing the page, and because the JSON and Markdown representations of a
     // post have no head to put one in.
-    links: webmentionLinks(c),
+    links: [...llmsTxtLinks(c.var.siteAtRequestStart), ...webmentionLinks(c)],
     ...(drawnForSomebody(c, representation) ? { private: true } : {}),
     ...validatorsFor(representation, document, page?.fingerprint ?? markdown),
     conditional: conditionalHeaders(c),

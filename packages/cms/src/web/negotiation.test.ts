@@ -378,23 +378,24 @@ describe('validators and alternates', () => {
   it('advertises Vary and the other representations on every representation', async () => {
     const { cms } = await site(HELLO);
 
-    // Every representation of a document also advertises where a webmention
+    // Every representation of a document also advertises /llms.txt and where a webmention
     // about it is sent, because a sender should not have to parse a page — or
     // ask for the HTML one — to find the endpoint (TASK-51).
-    const webmention = ', </_geekity/webmention>; rel="webmention"';
+    const shared =
+      ', </llms.txt>; rel="describedby"; type="text/markdown", </_geekity/webmention>; rel="webmention"';
 
     for (const [accept, expected] of [
       [
         'text/html',
-        `</2026/09/hello/index.md>; rel="alternate"; type="text/markdown", </2026/09/hello/index.gmi>; rel="alternate"; type="text/gemini", </2026/09/hello/index.json>; rel="alternate"; type="application/json"${webmention}`,
+        `</2026/09/hello/index.md>; rel="alternate"; type="text/markdown", </2026/09/hello/index.gmi>; rel="alternate"; type="text/gemini", </2026/09/hello/index.json>; rel="alternate"; type="application/json"${shared}`,
       ],
       [
         'text/markdown',
-        `</2026/09/hello/>; rel="alternate"; type="text/html", </2026/09/hello/index.gmi>; rel="alternate"; type="text/gemini", </2026/09/hello/index.json>; rel="alternate"; type="application/json"${webmention}`,
+        `</2026/09/hello/>; rel="alternate"; type="text/html", </2026/09/hello/index.gmi>; rel="alternate"; type="text/gemini", </2026/09/hello/index.json>; rel="alternate"; type="application/json"${shared}`,
       ],
       [
         'application/json',
-        `</2026/09/hello/>; rel="alternate"; type="text/html", </2026/09/hello/index.md>; rel="alternate"; type="text/markdown", </2026/09/hello/index.gmi>; rel="alternate"; type="text/gemini"${webmention}`,
+        `</2026/09/hello/>; rel="alternate"; type="text/html", </2026/09/hello/index.md>; rel="alternate"; type="text/markdown", </2026/09/hello/index.gmi>; rel="alternate"; type="text/gemini"${shared}`,
       ],
     ] as const) {
       const response = await cms.app.request('/2026/09/hello/', { headers: { accept } });
@@ -593,7 +594,8 @@ describe('listings', () => {
     assert.equal(
       html.headers.get('link'),
       '</tag/notes/index.md>; rel="alternate"; type="text/markdown", </tag/notes/index.gmi>; rel="alternate"; type="text/gemini", ' +
-        '</tag/notes/index.json>; rel="alternate"; type="application/json"',
+        '</tag/notes/index.json>; rel="alternate"; type="application/json", ' +
+        '</llms.txt>; rel="describedby"; type="text/markdown"',
     );
 
     const response = await cms.app.request('/tag/notes/', {
@@ -605,7 +607,8 @@ describe('listings', () => {
     assert.equal(
       response.headers.get('link'),
       '</tag/notes/>; rel="alternate"; type="text/html", ' +
-        '</tag/notes/index.md>; rel="alternate"; type="text/markdown", </tag/notes/index.gmi>; rel="alternate"; type="text/gemini"',
+        '</tag/notes/index.md>; rel="alternate"; type="text/markdown", </tag/notes/index.gmi>; rel="alternate"; type="text/gemini", ' +
+        '</llms.txt>; rel="describedby"; type="text/markdown"',
     );
     assert.match(etag, /^"[0-9a-f]{32}"$/);
 

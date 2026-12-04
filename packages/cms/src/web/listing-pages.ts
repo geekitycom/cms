@@ -6,6 +6,7 @@ import type { GeekityEnv } from './env.ts';
 import { archiveOf } from './listing-subject.ts';
 import type { ListingRequest } from './listing-subject.ts';
 import { listingMarkdown, searchMarkdown, wikiIndexMarkdown } from './markdown-representation.ts';
+import { llmsTxtLinks } from './llms.ts';
 import {
   documentJson,
   latestModified,
@@ -98,6 +99,7 @@ function pagedResponse(
     representation,
     href,
     available: options.available,
+    links: llmsTxtLinks(c.var.siteAtRequestStart),
     ...(drawnForSomebody(c, representation) ? { private: true } : {}),
     ...(sendsValidators
       ? {

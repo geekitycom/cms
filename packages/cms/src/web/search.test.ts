@@ -153,7 +153,8 @@ describe('GET /search/', () => {
     assert.equal(
       html.headers.get('link'),
       '</search/index.md?q=otters>; rel="alternate"; type="text/markdown", </search/index.gmi?q=otters>; rel="alternate"; type="text/gemini", ' +
-        '</search/index.json?q=otters>; rel="alternate"; type="application/json"',
+        '</search/index.json?q=otters>; rel="alternate"; type="application/json", ' +
+        '</llms.txt>; rel="describedby"; type="text/markdown"',
     );
     assert.equal(html.headers.get('vary'), 'Accept, Accept-Encoding');
 
@@ -162,7 +163,8 @@ describe('GET /search/', () => {
       markdown.headers.get('link'),
       '</search/?q=otters>; rel="alternate"; type="text/html", ' +
         '</search/index.gmi?q=otters>; rel="alternate"; type="text/gemini", ' +
-        '</search/index.json?q=otters>; rel="alternate"; type="application/json"',
+        '</search/index.json?q=otters>; rel="alternate"; type="application/json", ' +
+        '</llms.txt>; rel="describedby"; type="text/markdown"',
     );
   });
 

@@ -318,14 +318,15 @@ export interface RepresentationResponseOptions {
   /** Ask search engines not to index even the HTML: an unlisted document's. */
   noindex?: boolean | undefined;
   /**
-   * Whole `Link` header values to advertise alongside the alternates — the
-   * webmention endpoint is the one that uses it.
+   * Whole `Link` header values to advertise alongside the alternates, such as
+   * `/llms.txt` and the webmention endpoint. Required, so that no route forgets
+   * them.
    *
    * Spelled by the caller rather than built here, because they are not
    * representations of this resource and nothing about them is this module's
    * business beyond joining them to the header.
    */
-  links?: readonly string[] | undefined;
+  links: readonly string[];
   /**
    * Whether this response was drawn for one named reader rather than for
    * everybody.
@@ -361,7 +362,7 @@ export function representationResponse(options: RepresentationResponseOptions): 
     vary: 'Accept',
     link: [
       alternateLinks(options.href, options.representation, options.available),
-      ...(options.links ?? []),
+      ...options.links,
     ]
       .filter((value) => value !== '')
       .join(', '),

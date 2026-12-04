@@ -189,9 +189,9 @@
     <link rel="alternate" type="application/json+oembed" href="{{ (oembed + "json") | absoluteUrl }}" title="{{ metaTitle }}">
     <link rel="alternate" type="text/xml+oembed" href="{{ (oembed + "xml") | absoluteUrl }}" title="{{ metaTitle }}">
     {% endif %}
-    {#- The site's index for language models (TASK-149), from the front page,
-        which is where a tool that found the site looks for it. #}
-    {% if llmsTxt and atRoot %}
+    {#- The site's index for language models (TASK-149), from every page,
+        since a tool may land on any of them. #}
+    {% if llmsTxt %}
     <link rel="describedby" type="text/markdown" href="{{ llmsTxt | url }}">
     {% endif %}
     {% if following and atRoot %}
