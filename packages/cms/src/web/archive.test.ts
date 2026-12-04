@@ -72,6 +72,13 @@ describe('the months an archive page lists', () => {
     assert.deepEqual(printed(archiveMonths(posts, 'America/Chicago')), ['August 2026: Late']);
   });
 
+  it('names the year in the site’s own zone', () => {
+    const posts = [post('2026-01-01T00:30:00Z', 'Late')];
+
+    assert.equal(archiveMonths(posts, 'UTC')[0]?.year, '2026');
+    assert.equal(archiveMonths(posts, 'America/Chicago')[0]?.year, '2025');
+  });
+
   it('leaves out a post with no date at all rather than heading a month with nothing', () => {
     const undated: Document = { ...post('2026-09-10T09:00:00Z', 'Undated'), date: undefined };
 

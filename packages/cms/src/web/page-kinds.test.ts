@@ -94,7 +94,7 @@ function main(html: string): string {
 
 /** Every month of an archive page, as `Month Year: title, title`. */
 function months(html: string): string[] {
-  return [...html.matchAll(/<h2>([^<]*)<\/h2>\s*<ol class="list-none">([\s\S]*?)<\/ol>/g)].map(
+  return [...html.matchAll(/<h2[^>]*>([^<]*)<\/h2>\s*<ol class="list-none">([\s\S]*?)<\/ol>/g)].map(
     (match) =>
       `${match[1] ?? ''}: ${[...(match[2] ?? '').matchAll(/<a [^>]*>([\s\S]*?)<\/a>/g)]
         .map((link) => (link[1] ?? '').replace(/<[^>]*>/g, '').trim())
@@ -149,6 +149,28 @@ describe('a page whose front matter says archive: true (AC #3)', () => {
       'December 2025: Epsilon',
     ]);
     assert.match(html, /<a href="\/posts\/alpha\/"/, 'the links are the posts’ permalinks');
+  });
+
+  it('links each year to its first month', async () => {
+    const html = await body(await site(), '/archive/');
+
+    assert.deepEqual(
+      [...html.matchAll(/<a href="#archive-(\d+)">/g)].map((link) => link[1]),
+      ['2026', '2025'],
+    );
+    assert.match(html, /<h2 id="archive-2026">September 2026</);
+    assert.match(html, /<h2 id="archive-2025">December 2025</);
+    assert.equal(html.match(/id="archive-/g)?.length, 2, 'an id is printed twice');
+  });
+
+  it('is linked from the 404 and from a search that found nothing', async () => {
+    const cms = await site();
+
+    for (const path of ['/nothing-here/', '/search/?q=zzzunfound']) {
+      const html = await (await cms.app.request(path)).text();
+      assert.match(main(html), /<a href="\/archive\/">archive<\/a>/, path);
+    }
+    assert.doesNotMatch(main(await body(cms, '/search/?q=alpha')), /search-empty/);
   });
 
   it('leaves out a draft and a post whose date has not arrived', async () => {

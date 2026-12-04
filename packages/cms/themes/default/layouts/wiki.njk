@@ -11,7 +11,7 @@
 {% set entryUrl = page.url or url %}
 <article class="blog-post wiki-page h-entry"{{ language.attr(lang) }}>
   <header class="post-header">
-    {{ kicker.line("Wiki") }}
+    {{ kicker.line("Wiki", kindUrl="/" + (site.wikiBase or "wiki") + "/") }}
     {% if title %}
     <h1 class="p-name">{{ title }}</h1>
     {% endif %}

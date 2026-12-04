@@ -21,6 +21,7 @@
       { "label": "Home", "url": "/" },
       { "label": "Posts", "url": "/posts/" },
       { "label": "Archive", "url": "/archive/" },
+      { "label": "Search", "url": "/search/" },
       { "label": "Contact", "url": "/contact/" }
     ],
     "footer": [

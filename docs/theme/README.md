@@ -47,7 +47,7 @@ themes/default/
     contact-form.njk  the form on a page whose front matter says contact: true
     archive.njk       every post by month, on a page that says archive: true
     backlinks.njk     the site's own posts and pages that link to this one
-    search-form.njk   the search box, on the search page
+    search-form.njk   the search box, on the search page and the 404
     head-end.njk      empty: what a site adds to the end of every <head>
     body-end.njk      empty: what a site adds to the end of every <body>
     markdown-header.md.njk  the top of every page's Markdown

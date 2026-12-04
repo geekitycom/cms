@@ -4,6 +4,7 @@ import type { Document } from '../content/document.ts';
 import { postLabel, replyTarget } from '../content/post-type.ts';
 import { capsuleUrl } from '../gemini/capsule.ts';
 import type { ImageLoading } from '../images/markup.ts';
+import { isListed } from '../content/served.ts';
 import { authorContext } from '../site/authors.ts';
 import type { User } from '../site/users.ts';
 import { frontPageSlugs, siteLocale, siteTimezone } from '../theme/site-data.ts';
@@ -32,6 +33,7 @@ export interface PageContexts {
   archiveOf(document: Document): ArchiveMonth[] | undefined;
   archiveContext(document: Document): Record<string, unknown>;
   postsPageContext(): Record<string, unknown>;
+  archivePageContext(): Record<string, unknown>;
   capsuleContext(url: string): { capsuleUrl?: string };
 }
 
@@ -97,6 +99,14 @@ export function createPageContexts(deps: RenderDeps): PageContexts {
       : { postsPage: { title: postLabel(found), url: found.permalink } };
   }
 
+  function archivePageContext(): Record<string, unknown> {
+    const now = config.now();
+    const found = pages().find((document) => archiveOpen(document) && isListed(document, now));
+    return found === undefined
+      ? {}
+      : { archivePage: { title: postLabel(found), url: found.permalink } };
+  }
+
   function capsuleContext(url: string): { capsuleUrl?: string } {
     const { pathname, search } = new URL(absoluteUrl(url, config.baseUrl));
     const capsule = capsuleUrl(
@@ -114,6 +124,7 @@ export function createPageContexts(deps: RenderDeps): PageContexts {
     archiveOf,
     archiveContext,
     postsPageContext,
+    archivePageContext,
     capsuleContext,
   };
 }

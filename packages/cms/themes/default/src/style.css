@@ -481,6 +481,17 @@
 
   body {
     @apply bg-paper font-body leading-relaxed text-ink antialiased;
+    overflow-wrap: anywhere;
+  }
+
+  /* A table column keeps its words whole; only a link in it breaks. */
+  th,
+  td {
+    overflow-wrap: break-word;
+  }
+
+  :is(th, td) a {
+    overflow-wrap: anywhere;
   }
 
   h1,
@@ -651,6 +662,10 @@
      crumbs are links like the kicker's; the last is the page itself. */
   .breadcrumbs ol {
     @apply mb-6 gap-x-2 font-sans text-sm text-muted;
+  }
+
+  .kicker-kind a {
+    @apply text-accent;
   }
 
   .breadcrumbs a {
@@ -917,6 +932,10 @@
      only entry with a headline; a note or a reply is its words. */
   .feed {
     @apply mt-2;
+  }
+
+  .page-body + .feed {
+    @apply mt-12;
   }
 
   .feed-separator {
@@ -1253,6 +1272,18 @@
     @apply list-none space-y-1 p-0;
   }
 
+  .archive-jump {
+    @apply flex flex-wrap gap-x-4 gap-y-1 font-sans text-sm;
+  }
+
+  .archive .archive-jump {
+    @apply mt-6;
+  }
+
+  .archive-jump a {
+    @apply target quiet-link;
+  }
+
   .archive a {
     @apply target;
   }
@@ -1277,13 +1308,18 @@
     @apply ms-1 text-muted;
   }
 
-  /* Pagination: two words, the newer at the start and the older at the end. */
+  /* Pagination: two words, previous at the start and next at the end, and
+     which page this is between them. */
   .pagination {
-    @apply mt-12 flex flex-wrap gap-4 font-sans text-sm;
+    @apply mt-12 flex flex-wrap items-center gap-4 font-sans text-sm;
   }
 
   .pagination a {
     @apply target quiet-link gap-1;
+  }
+
+  .pagination-page {
+    @apply m-0 text-muted;
   }
 
   .pagination-next {
@@ -1293,6 +1329,10 @@
   /* Search: the box, what it found, and each result as a feed entry. */
   .search-form {
     @apply mb-8 flex gap-2;
+  }
+
+  .not-found .search-form {
+    @apply mt-6;
   }
 
   .search-form label {
@@ -1316,7 +1356,7 @@
   }
 
   /* The error pages. */
-  :is(.not-found, .server-error, .maintenance) > p {
+  :is(.not-found, .server-error, .maintenance) > p:not(.kicker) {
     @apply text-[1.08rem];
   }
 

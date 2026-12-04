@@ -82,7 +82,7 @@ inside it. The `markdownLinks` filter passes each of them through
 | `soloAuthor`      | The site's author, on a site whose author is a user. The same object the HTML has.                                                                     |
 | `newestPosts`     | On the homepage, when it is a page: the function the front page layout has. See [Template context](template-context.md).                               |
 | `staticFrontPage` | True on the homepage when it is a page, false everywhere else.                                                                                         |
-| `archiveMonths`   | On a page whose front matter says `archive: true`: every published post as `{ month, posts }`, newest month first.                                     |
+| `archiveMonths`   | On a page whose front matter says `archive: true`: every published post as `{ year, month, posts }`, newest month first.                               |
 | `type`            | `post`, `page`, `wiki`, `listing`, `comment` or `status`. The search and the wiki index are a `listing`, and a 404, 410, 500 or 503 is a `status`.     |
 | `categories`      | On a post: its categories, in the order the file lists them.                                                                                           |
 | `tags`            | On a post: its tags, in the order the file lists them.                                                                                                 |

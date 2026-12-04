@@ -16,7 +16,7 @@ Paper's (doc-9).
 - The header carries the site menu, on every page.
 - [The bio](#the-bio) carries the person whose page or post it is.
 - The footer carries the site's own links.
-- The search box is on the search page only.
+- The search box is on the search page and the 404 page.
 
 **The header has one rule, and the menu under it.** On the front page, the
 header is the site title as `h1.main-heading`, linked home, with
@@ -73,10 +73,10 @@ author archive. It is `nav.breadcrumbs`, labelled `Breadcrumb`, holding an
 3. `Page N`, past page one.
 
 Every crumb except the last is a link. The last crumb is the page itself, a
-`span` with `aria-current="page"`. The trail is `breadcrumbs`, a list of
+`span` with `aria-current="page"`. A post's own crumb is not
+printed, because its title is the heading below. The trail is `breadcrumbs`, a list of
 `{ name, url }` that `layouts/base.njk` sets before it prints anything. The
-JSON-LD prints the same list, so the visible trail and the JSON-LD always
-match. Every other page has an empty trail and prints nothing. To hide the
+JSON-LD prints the whole list, so the two match except for a post's own crumb. Every other page has an empty trail and prints nothing. To hide the
 visible breadcrumb, empty the `breadcrumbs` block. The `BreadcrumbList` stays
 in the graph.
 
@@ -787,10 +787,13 @@ before the include, so the outline never skips a level:
 
 A listing with no posts prints `No posts found.` in `p.empty`.
 
-`partials/pagination.njk` prints two links in `nav.pagination`: `← Previous`
-to the page before this one and `Next →` to the page after it, with
-`rel="prev"` and `rel="next"`. A listing of one page prints nothing. The arrows
-are `aria-hidden`, so a screen reader reads only the word.
+`partials/pagination.njk` prints two links in `nav.pagination`, with
+`Page 2 of 3` between them in `p.pagination-page`. On a listing, `← Previous`
+leads to older posts and `Next →` to newer ones, as they do under a post. On
+search results, which are ranked, `← Previous` is the page before and `Next →`
+the page after. `rel` always follows the page order, so `rel="next"` is the
+page after this one. A listing of one page prints nothing. The arrows are
+`aria-hidden`, so a screen reader reads only the word.
 
 Each listing layout heads its own page:
 
@@ -805,7 +808,8 @@ The category archive's header is also a `header.category-header`. It prints a
 sets one today, and the header is only the heading.
 
 `layouts/404.njk` says `Content not found.` under a `Not found` kicker and
-links home and to the search. On a missing wiki page, a signed-in user's 404
+links home, to the archive page when the site has one (`archivePage`), and to
+the search, with the search form below. On a missing wiki page, a signed-in user's 404
 also has `createWikiPage`. See [A wiki page and the wiki index](#a-wiki-page-and-the-wiki-index). The 500 and 503 pages below also open on a
 kicker.
 
@@ -842,6 +846,8 @@ answers with its own plain HTML page.
 - A `p.search-summary` with the number of documents that matched.
 - A `div.search-results` of `article.search-result` entries.
 - The standard pager.
+- With no results, a `p.search-empty` that links the archive page when the
+  site has one (`archivePage`, as `{ title, url }`).
 
 Its `head` block has `<meta name="robots" content="noindex">`, so search
 engines do not index it.
@@ -857,8 +863,8 @@ The results are best match first, not newest first. They only ever include
 what the public site serves.
 
 `partials/search-form.njk` is a `GET` form to `/search/` with the words in `q`.
-It needs no JavaScript, and every search has a URL. This layout is the only
-template that includes it. The box used to be in the footer of every page.
+It needs no JavaScript, and every search has a URL. This layout and the 404
+include it. The box used to be in the footer of every page.
 Search is now a menu item, a `Search | /search/` line like any other. The
 search page takes the path `/search/` ahead of any document permalinked there.
 
@@ -941,7 +947,11 @@ under its own words, newest month first:
 
 ```html
 <section class="archive">
-  <h2>September 2026</h2>
+  <nav class="archive-jump" aria-label="Jump to a year">
+    <a href="#archive-2026">2026</a>
+    <a href="#archive-2025">2025</a>
+  </nav>
+  <h2 id="archive-2026">September 2026</h2>
   <ol class="list-none">
     <li>
       <a href="/2026/09/hello/"><span>Hello</span></a>
@@ -968,7 +978,8 @@ for it:
 {% endif %}
 ```
 
-Each entry is `{ month, posts }`. `month` is the heading, such as
+Each entry is `{ year, month, posts }`. `year` is the calendar year, such as
+`2026`. The year links print when there is more than one. `month` is the heading, such as
 `September 2026`. `posts` is `{ title, url, date, description }` for each
 post in that month, newest first. `description` is absent when the post has
 none. The CMS decides which month a post belongs to, not the
@@ -1004,6 +1015,7 @@ prints its date, it prints `Last updated` and the `updated` date as a
 `p.page-meta`, which the stylesheet hides. Then come
 [the backlinks](#backlinks), and the conversation and the comment form when the
 page has them. It has no bio, no contact form and no taxonomy.
+Its kicker links the wiki index.
 
 The base layout treats a wiki page as an entry, as it does a post or a page:
 `og:type` is `article`, and the JSON-LD names it an `Article`.
@@ -1022,7 +1034,7 @@ letter, then one `h2` and one `ol.list-none` of links for each group, inside
 `section.archive.wiki-index`, as an archive page prints its months:
 
 ```html
-<nav class="wiki-index-letters" aria-label="Jump to a letter">
+<nav class="wiki-index-letters archive-jump" aria-label="Jump to a letter">
   <a href="#wiki-index-G">G</a>
 </nav>
 <section class="archive wiki-index">

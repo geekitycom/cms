@@ -121,6 +121,10 @@ describe('the default theme stylesheet', () => {
     assert.equal(declared('html').get('scrollbar-gutter'), 'stable');
   });
 
+  it('breaks a long word rather than widening the page', () => {
+    assert.equal(declared('body').get('overflow-wrap'), 'anywhere');
+  });
+
   it('balances every heading and wraps body copy prettily', () => {
     for (const heading of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6']) {
       assert.equal(declared(heading).get('text-wrap'), 'balance', heading);
@@ -136,6 +140,7 @@ describe('the default theme stylesheet', () => {
       '.post-categories a',
       '.blog-post-nav a',
       '.pagination a',
+      '.archive-jump a',
       '.comment-metadata a',
       '.reply a',
       '.comment-error a',

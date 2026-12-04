@@ -336,7 +336,11 @@ describe('GET /search/', () => {
 
     const first = await (await cms.app.request('/search/?q=shared')).text();
     assert.equal(resultTitles(first).length, 1);
-    assert.match(first, /rel="next" href="\/search\/\?q=shared&amp;page=2"/);
+    assert.match(
+      first,
+      /class="pagination-next" rel="next" href="\/search\/\?q=shared&amp;page=2">Next/,
+    );
+    assert.match(first, /Page 1 of 2</);
 
     const second = await cms.app.request('/search/?q=shared&page=2');
     assert.equal(second.status, 200);
@@ -380,16 +384,20 @@ describe('GET /search/', () => {
 });
 
 describe('the search box in the theme', () => {
-  it('is on the search page and on no other page at all (TASK-105 AC #6)', async () => {
+  it('is on the search page and the 404, and on no page with content (TASK-105 AC #6)', async () => {
     // It used to be in the footer of every page and at the top of this one.
     // Search is a menu item now — a `Search | /search/` line like any other —
-    // so the box is on the page that is about searching and nowhere else.
+    // so the box is on the page that is about searching, and on the 404, whose
+    // reader has nothing else to try.
     const cms = await sharedSite(corpus());
 
     const results = await (await cms.app.request('/search/?q=otters')).text();
     assert.equal(results.match(/<form class="search-form"/g)?.length, 1);
 
-    for (const pathname of ['/', '/otters/', '/about/', '/nothing-here/']) {
+    const missing = await (await cms.app.request('/nothing-here/')).text();
+    assert.equal(missing.match(/<form class="search-form"/g)?.length, 1);
+
+    for (const pathname of ['/', '/otters/', '/about/']) {
       const html = await (await cms.app.request(pathname)).text();
       assert.doesNotMatch(html, /class="search-form"/, `${pathname} carries a search form`);
     }
