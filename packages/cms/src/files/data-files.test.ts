@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 
 import { databaseFiles, discardDatabase } from '../cache.ts';
 import { guardFileFor, lockFileFor, withLockFile } from './lock-file.ts';
@@ -24,8 +24,16 @@ import {
 } from './data-files.ts';
 import type { DataClass } from './data-files.ts';
 
+const made: string[] = [];
+
+after(async () => {
+  await Promise.all(made.map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
 async function dataDir(): Promise<string> {
-  return mkdtemp(path.join(tmpdir(), 'geekity-data-files-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'geekity-data-files-'));
+  made.push(dir);
+  return dir;
 }
 
 function classOf(relative: string): DataClass['kind'] | undefined {

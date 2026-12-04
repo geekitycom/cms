@@ -1,12 +1,10 @@
-import path from 'node:path';
-
 import { messageOf } from '../util/errors.ts';
-import { exists } from '../util/files.ts';
 import { createSerialQueue } from '../util/queue.ts';
 import { isDocumentPath, walk } from './content-tree.ts';
 import { createContentWatcher } from './content-watcher.ts';
 import type { Document } from './document.ts';
 import { changedIndex, createReconciler } from './reconcile.ts';
+import type { ReconcileOutcome } from './reconcile.ts';
 import { documentsUnder, scanContent } from './scan.ts';
 import { isServed } from './served.ts';
 import type { CatalogReader, DocumentLookup, IndexClock, IndexWriter } from './store.ts';
@@ -203,11 +201,21 @@ export function createContentSync(options: CreateContentSyncOptions): ContentSyn
   // single re-parse and no two reconciles of one path ever interleave.
   const queue = createSerialQueue();
   const settled = createSettledListeners(logger);
+
+  // While `start` runs, a path the watcher settles waits here until the scan
+  // has read the directory. macOS can report a file written just before the
+  // watch began, and a file already on disk is the scan's to index, not news
+  // from the watch. The held paths are read after the scan, so a write the
+  // scan missed is still reported.
+  let heldUntilScanned: Set<string> | undefined;
   const watcher = createContentWatcher({
     contentDir,
     logger,
     debounce: options.debounce ?? defaultWatchDebounce,
-    onSettledPath: (relativePath) => void queue.run(() => reconcileWatched(relativePath)),
+    onSettledPath: (relativePath) => {
+      if (heldUntilScanned === undefined) void queue.run(() => reconcileWatched(relativePath));
+      else heldUntilScanned.add(relativePath);
+    },
   });
 
   async function scanAndSettle(): Promise<SyncResult> {
@@ -233,8 +241,7 @@ export function createContentSync(options: CreateContentSyncOptions): ContentSyn
       ? [relativePath]
       : await documentsUnder(tree, relativePath);
     for (const documentPath of paths) {
-      if (await indexedFileIsGone(documentPath)) goneInBurst.add(documentPath);
-      else await reconcileOne(documentPath);
+      if ((await reconcileOne(documentPath, true)) === 'gone') goneInBurst.add(documentPath);
     }
     if (!burstIsOver()) return;
     if (goneInBurst.size > 0) {
@@ -247,20 +254,20 @@ export function createContentSync(options: CreateContentSyncOptions): ContentSyn
     if (settled.isUnsettled()) await settled.settle();
   }
 
-  async function indexedFileIsGone(documentPath: string): Promise<boolean> {
-    return (
-      store.getByPath(documentPath) !== undefined &&
-      !(await exists(path.join(contentDir, documentPath)).catch(() => true))
-    );
-  }
-
-  async function reconcileOne(documentPath: string): Promise<void> {
+  /** Read one path; with `keepGone`, a file gone from under its row answers `gone`. */
+  async function reconcileOne(
+    documentPath: string,
+    keepGone = false,
+  ): Promise<ReconcileOutcome | 'gone' | undefined> {
     try {
-      if (changedIndex(await reconciler.reconcile(documentPath, 'watch'))) {
-        settled.markUnsettled();
-      }
+      const outcome = keepGone
+        ? await reconciler.reconcileUnlessGone(documentPath, 'watch')
+        : await reconciler.reconcile(documentPath, 'watch');
+      if (outcome !== 'gone' && changedIndex(outcome)) settled.markUnsettled();
+      return outcome;
     } catch (error) {
       logger.warn(`Could not sync ${documentPath}: ${messageOf(error)}`);
+      return undefined;
     }
   }
 
@@ -284,13 +291,27 @@ export function createContentSync(options: CreateContentSyncOptions): ContentSyn
 
     // The watch goes first and the scan after it hears changes, so a file
     // written at any moment of the boot is either found by the scan or
-    // reported by the watch.
+    // reported by the watch. The paths held during the scan are read before
+    // `start` resolves, so a write made once it has can never be mistaken for
+    // one of them.
     async start() {
-      if (options.watch !== false) await watcher.start();
-      return await queue.run(scanAndSettle);
+      const held = new Set<string>();
+      heldUntilScanned = held;
+      let result: SyncResult;
+      try {
+        if (options.watch !== false) await watcher.start();
+        result = await queue.run(scanAndSettle);
+      } finally {
+        heldUntilScanned = undefined;
+      }
+      await Promise.all(
+        [...held].map((relativePath) => queue.run(() => reconcileWatched(relativePath))),
+      );
+      return result;
     },
 
     async stop() {
+      heldUntilScanned?.clear();
       watcher.stop();
       // Anything already past its debounce is allowed to finish, so stopping
       // never leaves a half-applied write behind.

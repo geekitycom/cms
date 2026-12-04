@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -65,6 +66,12 @@ export interface Sandbox {
 export function sandbox(): Sandbox {
   const started: Cms[] = [];
   const dirs: string[] = [];
+  // A close can wait on a fetch that ends only when its AbortSignal.timeout
+  // fires, a timer that does not keep the process alive, so the test file can
+  // exit before `cleanup` reaches its `rm`. The directories go on exit too.
+  process.once('exit', () => {
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  });
 
   return {
     async cleanup() {
