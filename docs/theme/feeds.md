@@ -85,7 +85,7 @@ It comes from `pingback` on the context. That key is there only when the site
 takes webmentions, on every post and page. The CMS sends the same endpoint in an
 `X-Pingback` header under the same rule.
 
-On the front page, the base layout also writes the site's index for language
+On every page, the base layout also writes the site's index for language
 models:
 
 ```html
@@ -93,7 +93,8 @@ models:
 ```
 
 It comes from `llmsTxt` on the context, which is absent when the site turns the
-file off. The CMS sends the same link as a `Link` header on the front page.
+file off. The CMS sends the same link as a `Link` header on every document,
+listing, search page and comment page.
 
 `layouts/tag.njk` and `layouts/category.njk` override the `alternates` block,
 call `super()`, and add the archive's own three feeds:

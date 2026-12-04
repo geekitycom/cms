@@ -869,9 +869,11 @@ published. The file is served as `text/markdown` and carries an `ETag` and a `La
 among its entries. It answers a conditional request with 304, as the sitemap
 does.
 
-The home page advertises the file twice. The response carries
+Every document, listing, search page and comment page advertises the file, so
+a tool that lands on any of them can find it. The response carries
 `Link: </llms.txt>; rel="describedby"; type="text/markdown"`, for a tool that
-reads no HTML. The default theme's head carries
+reads no HTML. The Markdown and the other representations carry the same
+header. The default theme's head carries
 `<link rel="describedby" type="text/markdown" href="/llms.txt">`. A theme
 gets the path as `llmsTxt` while the site serves the file.
 
@@ -886,7 +888,7 @@ To write the file yourself, put it at `content/llms.txt`. The CMS serves it
 as written, in place of the generated one, dated by the file. To serve
 no file at all, clear **Serve /llms.txt** under Settings → Reading. This
 writes `"llmsTxt": false` to `site.json`. `/llms.txt` then answers 404, even
-when `content/llms.txt` exists, and the home page stops advertising it.
+when `content/llms.txt` exists, and no page advertises it.
 
 ## SocialSpec profile
 

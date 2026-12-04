@@ -17,6 +17,7 @@ import type { CommentFeedSource, FeedComment, FeedFormat, FeedSource } from './f
 import { commentPageHref } from '../content/guids.ts';
 import { archiveOf } from './listing-subject.ts';
 import type { ListingSubject } from './listing-subject.ts';
+import { llmsTxtLinks } from './llms.ts';
 import { commentMarkdown } from './markdown-representation.ts';
 import {
   COMMENT_REPRESENTATIONS,
@@ -179,6 +180,7 @@ export function commentPage(
     href,
     available: COMMENT_REPRESENTATIONS,
     noindex: true,
+    links: llmsTxtLinks(c.var.siteAtRequestStart),
     ...(format === undefined ? {} : { etag: representationEtag(representation, body) }),
     conditional: conditionalHeaders(c),
   });

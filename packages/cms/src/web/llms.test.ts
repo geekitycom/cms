@@ -95,6 +95,29 @@ async function site(options: SiteOptions = {}): Promise<{ cms: Cms; contentDir: 
     `---\ntitle: Binned post\ndate: '2026-02-04T09:00:00Z'\npermalink: /binned/\n---\n\nGone.\n`,
     'utf8',
   );
+  await mkdir(path.join(contentDir, '_data', 'comments'), { recursive: true });
+  await writeFile(
+    path.join(contentDir, '_data', 'comments', 'third.json'),
+    JSON.stringify({
+      post: '/third/',
+      comments: [
+        {
+          id: '00000000000000a1',
+          source: 'comment',
+          kind: 'reply',
+          status: 'approved',
+          author: { name: 'Ada', url: null, email: null, avatar: null },
+          content: { markdown: 'Hello.', html: '<p>Hello.</p>' },
+          submitted: '2026-03-02T10:00:00.000Z',
+          addressHash: null,
+          inReplyTo: null,
+          url: null,
+          notify: false,
+        },
+      ],
+    }),
+    'utf8',
+  );
   if (options.ownFile !== undefined) {
     await writeFile(path.join(contentDir, 'llms.txt'), options.ownFile, 'utf8');
   }
@@ -125,6 +148,20 @@ function links(body: string): { label: string; url: string }[] {
 
 const DESCRIBEDBY = '</llms.txt>; rel="describedby"; type="text/markdown"';
 const LINK_ELEMENT = /<link rel="describedby" type="text\/markdown" href="\/llms\.txt">/;
+
+const INNER_PAGES = [
+  '/third/',
+  '/about/',
+  '/2026/',
+  '/search/?q=third',
+  '/comment/00000000000000a1/',
+];
+const INNER_MARKDOWN = ['/third/index.md', '/about/index.md', '/comment/00000000000000a1/index.md'];
+
+/** How many times a response's Link header names the file. */
+function advertisements(response: Response): number {
+  return (response.headers.get('link') ?? '').split(DESCRIBEDBY).length - 1;
+}
 
 describe('what /llms.txt lists (AC #1)', () => {
   it('opens with the site title and its description', async () => {
@@ -221,7 +258,7 @@ describe('what /llms.txt lists (AC #1)', () => {
   });
 });
 
-describe('how the home page advertises it (AC #2)', () => {
+describe('how every page advertises it (AC #2)', () => {
   it('in a Link header and a link element on the latest-posts home page', async () => {
     const { cms } = await sharedSite();
     const response = await cms.app.request('/');
@@ -236,11 +273,34 @@ describe('how the home page advertises it (AC #2)', () => {
     assert.match(await response.text(), LINK_ELEMENT);
   });
 
-  it('nowhere but the home page', async () => {
+  it('in both on every inner HTML page', async () => {
     const { cms } = await sharedSite();
-    const response = await cms.app.request('/third/');
-    assert.equal(response.headers.get('link')?.includes('describedby'), false);
-    assert.doesNotMatch(await response.text(), /rel="describedby"/);
+    for (const url of INNER_PAGES) {
+      const response = await cms.app.request(url);
+      assert.equal(response.status, 200, url);
+      assert.equal(advertisements(response), 1, url);
+      assert.match(await response.text(), LINK_ELEMENT, url);
+    }
+  });
+
+  it('in the Link header of their Markdown', async () => {
+    const { cms } = await sharedSite();
+    for (const url of INNER_MARKDOWN) {
+      const response = await cms.app.request(url);
+      assert.equal(response.status, 200, url);
+      assert.equal(advertisements(response), 1, url);
+    }
+  });
+
+  it('exactly once on the home page, in HTML and in Markdown', async () => {
+    for (const siteJson of [{}, { homepage: 'about' }]) {
+      const { cms } = await sharedSite({ siteJson });
+      for (const url of ['/', '/index.md']) {
+        assert.equal(advertisements(await cms.app.request(url)), 1, url);
+      }
+      const html = await (await cms.app.request('/')).text();
+      assert.equal(html.split('rel="describedby"').length - 1, 1);
+    }
   });
 });
 
@@ -279,9 +339,12 @@ describe('a site that turns it off or writes its own (AC #4)', () => {
     const { cms } = await sharedSite({ siteJson: { llmsTxt: false } });
     assert.equal((await cms.app.request('/llms.txt')).status, 404);
 
-    const home = await cms.app.request('/');
-    assert.equal(home.headers.get('link')?.includes('describedby') ?? false, false);
-    assert.doesNotMatch(await home.text(), /rel="describedby"/);
+    for (const url of ['/', ...INNER_PAGES, ...INNER_MARKDOWN]) {
+      const response = await cms.app.request(url);
+      assert.equal(response.status, 200, url);
+      assert.equal(response.headers.get('link')?.includes('describedby') ?? false, false, url);
+      assert.doesNotMatch(await response.text(), /rel="describedby"/, url);
+    }
   });
 
   it('serves content/llms.txt as it is written, validated and advertised', async () => {
