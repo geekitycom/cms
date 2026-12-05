@@ -1609,13 +1609,21 @@ describe('the code highlighter in the shell (TASK-86 AC #2)', () => {
 
   it('ships no JavaScript at all on a page without one', async () => {
     const cms = await sharedSite();
+    const loaded = async (pathname: string): Promise<string[]> =>
+      scripts(await body(cms, pathname))
+        .filter(
+          (script) => script.type !== 'application/ld+json' && script.type !== 'speculationrules',
+        )
+        .map((script) => script.src.replace(/\?.*$/, ''));
 
-    for (const pathname of ['/', '/about/', '/2026/09/hello/', '/tag/notes/']) {
-      const other = scripts(await body(cms, pathname)).filter(
-        (script) => script.type !== 'application/ld+json' && script.type !== 'speculationrules',
+    for (const pathname of ['/', '/about/', '/tag/notes/']) {
+      assert.deepEqual(
+        await loaded(pathname),
+        [],
+        `${pathname} ships JavaScript and has no code on it`,
       );
-      assert.deepEqual(other, [], `${pathname} ships JavaScript and has no code on it`);
     }
+    assert.deepEqual(await loaded('/2026/09/hello/'), ['/theme/interact.js']);
   });
 
   it('serves the bundle the script tag points at', async () => {
@@ -1639,6 +1647,73 @@ describe('the code highlighter in the shell (TASK-86 AC #2)', () => {
 
     const cms = await site({ theme: 'quiet' }, { themesDir });
     assert.doesNotMatch(await body(cms, '/code/'), /highlight\.js/);
+  });
+});
+
+describe("Like, Boost and Reply from the visitor's own server", () => {
+  function dialog(html: string): string {
+    return /<dialog id="interact-dialog"[\s\S]*?<\/dialog>/.exec(html)?.[0] ?? '';
+  }
+
+  it('offers all three on a post nobody has reacted to', async () => {
+    const html = await body(await sharedSite(), '/2026/09/hello/');
+
+    for (const action of ['like', 'boost', 'reply']) {
+      assert.match(
+        html,
+        new RegExp(
+          `<button type="button" commandfor="interact-dialog" command="show-modal" data-interact="${action}">`,
+        ),
+        `no ${action} button`,
+      );
+    }
+    assert.match(html, /<script src="\/theme\/interact\.js\?v=[0-9a-f]{12}" defer><\/script>/);
+  });
+
+  it("opens a dialog that asks for a server and shows the post's address to paste", async () => {
+    const cms = await sharedSite();
+    const postUrl = new URL('/2026/09/hello/', cms.config.baseUrl).href;
+    const html = dialog(await body(cms, '/2026/09/hello/'));
+
+    assert.notEqual(html, '', 'the post has no dialog');
+    assert.match(html, /aria-labelledby="interact-dialog-title"/);
+    assert.match(html, new RegExp(`data-uri="${postUrl}"`));
+    assert.match(html, /<label for="interact-server">Your server or handle<\/label>/);
+    assert.match(
+      html,
+      /<form class="interact-form" hidden>/,
+      'the form shows before its script runs',
+    );
+    assert.match(
+      html,
+      new RegExp(`<input id="interact-url" type="text" value="${postUrl}" readonly>`),
+    );
+    assert.match(html, /command="close">Cancel<\/button>/);
+  });
+
+  it('is not on a listing', async () => {
+    const html = await body(await sharedSite(), '/');
+
+    assert.doesNotMatch(html, /interact-dialog/);
+    assert.doesNotMatch(html, /interact\.js/);
+  });
+
+  it('serves the script the tag points at', async () => {
+    const response = await (await sharedSite()).app.request('/theme/interact.js');
+
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type') ?? '', /text\/javascript/);
+  });
+
+  it('lets a site theme remove it with an empty partial', async () => {
+    const themesDir = await box.dir('geekity-shell-themes-');
+    await writeTree(path.join(themesDir, 'still'), {
+      'theme.json': JSON.stringify({ name: 'Still', kind: 'site' }),
+      'partials/interact.njk': '',
+    });
+
+    const html = await body(await site({ theme: 'still' }, { themesDir }), '/2026/09/hello/');
+    assert.doesNotMatch(html, /interact/);
   });
 });
 

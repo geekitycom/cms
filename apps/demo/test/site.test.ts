@@ -485,10 +485,14 @@ describe('the demo highlights code where there is code', () => {
     );
     const withoutCode = await text(WITHOUT_CODE);
     assert.doesNotMatch(withoutCode, /highlight\.js/, 'a post with no code ships JavaScript');
-    assert.doesNotMatch(
-      withoutCode,
-      /<script(?![^>]*(?:application\/ld\+json|speculationrules))/,
-      'and any script',
+    assert.deepEqual(
+      [
+        ...withoutCode.matchAll(
+          /<script(?![^>]*(?:application\/ld\+json|speculationrules))[^>]*>/g,
+        ),
+      ].map(([tag]) => /src="([^"?]*)/.exec(tag)?.[1] ?? '(inline)'),
+      ['/theme/interact.js'],
+      'and no script but Like, Boost and Reply',
     );
     assert.doesNotMatch(await text('/'), /highlight\.js/);
   });

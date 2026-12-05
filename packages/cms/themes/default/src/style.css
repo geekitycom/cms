@@ -1405,6 +1405,66 @@
     @apply text-xs;
   }
 
+  .interact {
+    @apply mt-10;
+  }
+
+  .interact-title {
+    @apply mb-2 font-sans text-[0.72rem] font-normal tracking-[0.14em] text-muted uppercase;
+  }
+
+  .interact-buttons {
+    @apply flex flex-wrap gap-2;
+  }
+
+  .interact-buttons button {
+    @apply cursor-pointer rounded-md border border-edge bg-transparent px-3 py-1.5 font-sans text-sm text-ink hover:border-accent hover:text-accent;
+  }
+
+  .interact-dialog {
+    @apply m-auto w-[min(28rem,calc(100vw-2rem))] rounded-md border border-edge bg-paper p-6 text-ink;
+  }
+
+  .interact-dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+
+  .interact-dialog-title {
+    @apply mb-2 text-xl;
+  }
+
+  .interact-help {
+    @apply mb-5 text-[0.95rem] text-muted;
+  }
+
+  .interact-dialog label {
+    @apply mb-1 block font-sans text-sm;
+  }
+
+  .interact-row {
+    @apply flex gap-2;
+  }
+
+  .interact-row input {
+    @apply min-w-0 flex-1;
+  }
+
+  .interact-row button {
+    @apply shrink-0;
+  }
+
+  .interact-error {
+    @apply mt-1 font-sans text-sm text-error empty:hidden;
+  }
+
+  .interact-fallback {
+    @apply mt-5 font-sans text-sm text-muted;
+  }
+
+  .interact-close {
+    @apply mt-5 cursor-pointer border-0 bg-transparent p-0 font-sans text-sm text-muted underline hover:text-ink;
+  }
+
   /* The thread: every reply from every door, each one an h-entry. */
   .comments-area {
     @apply mt-14;
@@ -1543,13 +1603,14 @@
     @apply text-error;
   }
 
-  :is(.comment-respond, .search-form) :is(input:not([type='checkbox'], [type='hidden']), textarea) {
+  :is(.comment-respond, .search-form, .interact-dialog)
+    :is(input:not([type='checkbox'], [type='hidden']), textarea) {
     @apply block w-full rounded-md border border-edge bg-surface px-3 py-2 font-body text-base text-ink;
   }
 
   /* A field the reader has left invalid, or one a refused submission marked,
      says so with a heavier border in the error colour, without JavaScript. */
-  :is(.comment-respond, .search-form)
+  :is(.comment-respond, .search-form, .interact-dialog)
     :is(input, textarea):is(:user-invalid, [aria-invalid='true']) {
     @apply border-2 border-error px-[calc(0.75rem-1px)] py-[calc(0.5rem-1px)];
   }
@@ -1579,6 +1640,7 @@
   }
 
   .search-form button,
+  .interact-form button[type='submit'],
   .comment-respond .form-submit button,
   .comment-respond .form-submit input[type='submit'],
   .create-wiki-page a {
@@ -1645,6 +1707,7 @@
    which the forced palette redraws in its own colour. */
 @media (forced-colors: active) {
   .search-form button,
+  .interact-form button[type='submit'],
   .comment-respond .form-submit button,
   .comment-respond .form-submit input[type='submit'],
   .create-wiki-page a {
@@ -1672,5 +1735,9 @@
   .facepile > a,
   .facepile > span {
     outline: 1px solid CanvasText;
+  }
+
+  .interact-buttons button {
+    border-color: ButtonText;
   }
 }

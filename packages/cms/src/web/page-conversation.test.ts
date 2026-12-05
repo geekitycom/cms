@@ -121,10 +121,15 @@ async function body(cms: Cms, pathname: string): Promise<string> {
   return response.text();
 }
 
+const CONVERSATION_ENDS = ['<section class="interact"', '<section class="comment-respond"'];
+
 function conversation(html: string): string {
   const start = html.indexOf('<div class="reactions-section">');
   if (start < 0) return '';
-  return html.slice(start, html.indexOf('<section class="comment-respond"', start));
+  const ends = CONVERSATION_ENDS.map((marker) => html.indexOf(marker, start)).filter(
+    (index) => index >= 0,
+  );
+  return html.slice(start, Math.min(...ends));
 }
 
 describe('a page that takes comments', () => {

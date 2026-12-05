@@ -43,6 +43,7 @@ themes/default/
     feeds.njk         macros for the feed links in <head>
     conversation.njk  the replies, likes and boosts under a post or an open page
     comment.njk       one reply and its answers, as the thread and a comment page print it
+    interact.njk      Like, Boost and Reply from the visitor's own server
     comment-form.njk  the form under a post or page that is taking comments
     contact-form.njk  the form on a page whose front matter says contact: true
     archive.njk       every post by month, on a page that says archive: true
@@ -67,6 +68,7 @@ themes/default/
   static/
     style.css    the compiled stylesheet, served at /theme/style.css
     highlight.js the code highlighter
+    interact.js  sends a visitor to their own server to like, boost or reply
 ```
 
 The theme is plain Nunjucks templates and one stylesheet. The stylesheet
@@ -119,6 +121,7 @@ properties. See [Colours](page-shell.md#colours).
 - [Navigation](navigation.md). Menu areas and how the theme prints them.
 - [Feeds](feeds.md). The feed links a theme prints.
 - [The conversation](conversation.md). Replies, likes and boosts under a post.
+- [Like, Boost and Reply](interact.md). Acting on a post from the visitor's own server.
 - [The comment form](comment-form.md). The form, its refusals, and a signed-in commenter.
 - [The contact form](contact-form.md). The form on a page that asks for one.
 - [Taxonomy macros](taxonomy-macros.md). The tag and category link macros.

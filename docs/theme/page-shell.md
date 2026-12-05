@@ -1571,8 +1571,9 @@ take focus.
 This theme highlights with **[highlight.js](https://highlightjs.org/)**,
 self-hosted at `static/highlight.js` and pinned. Nothing comes from a CDN. The
 `scripts` block of `layouts/base.njk` loads it, deferred, **only on a page
-whose rendered body holds a `language-` class**. A page with no code ships no
-JavaScript. Auto-detection is off. A block with no language, or with a language
+whose rendered body holds a `language-` class**. A page with no code loads no
+highlighter. A post also loads `interact.js`; see
+[Like, Boost and Reply](interact.md). Auto-detection is off. A block with no language, or with a language
 the bundle does not include, stays as the renderer wrote it: its class, its
 plain text, and no highlighting.
 
