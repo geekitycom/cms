@@ -146,11 +146,12 @@ async function refused(cms: Cms, url: string, fields: Record<string, string>): P
   return await response.text();
 }
 
-function scriptSources(page: string): string[] {
+function scriptSourcesButInteract(page: string): string[] {
   return [...page.matchAll(/<script\b([^>]*)>/g)]
     .map((match) => match[1] ?? '')
     .filter((attributes) => !/type="(?:application\/ld\+json|speculationrules)"/.test(attributes))
-    .map((attributes) => /src="([^"]*)"/.exec(attributes)?.[1] ?? '(inline)');
+    .map((attributes) => /src="([^"]*)"/.exec(attributes)?.[1] ?? '(inline)')
+    .filter((source) => !source.startsWith('/theme/interact.js'));
 }
 
 function drawnWidget(page: string): { group: string; widget: string } | undefined {
@@ -167,13 +168,14 @@ function assertChallenged(page: string, submit: string): void {
   const label = /aria-labelledby="([^"]+)"/.exec(drawn.group)?.[1];
   assert.ok(label !== undefined, 'the group names its label');
   assert.match(drawn.group, new RegExp(`id="${label}"[^>]*>[^<]+<`), 'the label is visible text');
-  const form = page.slice(page.indexOf('<form'), page.indexOf('</form>'));
+  const end = page.indexOf(submit);
+  const form = page.slice(page.lastIndexOf('<form', end), page.indexOf('</form>', end));
   assert.ok(form.includes(drawn.widget), 'the widget is inside the form');
   assert.ok(form.indexOf(drawn.widget) < form.indexOf(submit), 'and before the submit button');
 
   assert.match(drawn.group, /manual check/);
 
-  const scripts = scriptSources(page);
+  const scripts = scriptSourcesButInteract(page);
   assert.equal(scripts.length, 1, `one script loads the widget: ${scripts.join(', ')}`);
   assert.match(scripts[0] ?? '', /^\/theme\/hcaptcha\.js\?v=[0-9a-f]{12}$/);
   assert.match(
@@ -186,7 +188,7 @@ function assertChallenged(page: string, submit: string): void {
 function assertUnchallenged(page: string): void {
   assert.equal(drawnWidget(page), undefined, 'no widget is drawn');
   assert.doesNotMatch(page, /h-captcha|hcaptcha/i, 'nothing about hCaptcha is on the page');
-  assert.deepEqual(scriptSources(page), [], 'no script runs');
+  assert.deepEqual(scriptSourcesButInteract(page), [], 'no script runs');
 }
 
 describe('the default theme draws the widget (AC #2, #4, #5)', () => {

@@ -1,0 +1,45 @@
+{#
+  Like, Boost and Reply under every post, for a visitor whose account is on
+  another fediverse server. A like has to come from the visitor's own account,
+  so each button opens one dialog that asks for their server or handle and
+  sends the browser to that server's page for acting on this post. The site
+  stores nothing and handles nothing: the visitor's own server does the rest.
+
+  Rendered from `layouts/post.njk` on every post, whether or not anything has
+  reacted to it yet. `interactUrl` is the post's absolute URL, which is its
+  ActivityPub id and what a remote server looks it up by. A site replaces the
+  whole section with a `partials/interact.njk` of its own in the theme it
+  wears, or removes it with an empty one; see docs/theme/interact.md.
+
+  The buttons open the dialog through invoker commands, so it opens with
+  JavaScript switched off in a browser that has them. The server form stays
+  hidden until `static/interact.js` runs, because without the script there is
+  nothing to send it to; the paste-the-address line below it is always there.
+#}
+{% set interactUrl = (page.url or "/") | absoluteUrl %}
+<section class="interact" aria-labelledby="interact-title">
+  <h2 class="interact-title" id="interact-title">On the fediverse</h2>
+  <div class="interact-buttons">
+    <button type="button" commandfor="interact-dialog" command="show-modal" data-interact="like">Like</button>
+    <button type="button" commandfor="interact-dialog" command="show-modal" data-interact="boost">Boost</button>
+    <button type="button" commandfor="interact-dialog" command="show-modal" data-interact="reply">Reply</button>
+  </div>
+  <dialog id="interact-dialog" class="interact-dialog" aria-labelledby="interact-dialog-title" aria-describedby="interact-dialog-help" data-uri="{{ interactUrl }}">
+    <h2 class="interact-dialog-title" id="interact-dialog-title">Like, boost or reply</h2>
+    <p class="interact-help" id="interact-dialog-help">Likes, boosts and replies come from your own Mastodon or other fediverse account. Enter your server and it opens this post for you.</p>
+    <form class="interact-form" hidden>
+      <label for="interact-server">Your server or handle</label>
+      <div class="interact-row">
+        <input id="interact-server" name="server" type="text" placeholder="mastodon.social" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="submit">Go</button>
+      </div>
+      <p class="interact-error" id="interact-error" aria-live="assertive"></p>
+    </form>
+    <p class="interact-fallback">
+      <label for="interact-url">Or paste this post's address into your app's search:</label>
+      <input id="interact-url" type="text" value="{{ interactUrl }}" readonly>
+    </p>
+    <button type="button" class="interact-close" commandfor="interact-dialog" command="close">Cancel</button>
+  </dialog>
+</section>
+<script src="{{ "interact.js" | asset }}" defer></script>

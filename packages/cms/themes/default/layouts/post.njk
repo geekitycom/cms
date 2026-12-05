@@ -10,8 +10,8 @@
   reply answers, and what a like, repost or bookmark cites, opens a post with
   no title and follows the header of one with a title, before its words.
   Then the Published line, the tags, a rule and the bio. The site's own posts
-  that link to it, the neighbouring posts, the conversation and the comment
-  form follow the entry.
+  that link to it, the neighbouring posts, the conversation, the Like, Boost
+  and Reply buttons and the comment form follow the entry.
 
   The Published line is inside the `e-content` on purpose. It is what the
   source design does, and it is what makes a reader who copies the words out
@@ -153,6 +153,8 @@
 {% set conversationPart = "reactions" if postType == "reply" else "all" %}
 {% include "partials/conversation.njk" %}
 {% endif %}
+
+{% include "partials/interact.njk" %}
 
 {# And only one that is still taking comments has a form (TASK-50). #}
 {% if commentForm %}
