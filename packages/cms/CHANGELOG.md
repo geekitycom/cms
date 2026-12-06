@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.67.0](https://github.com/geekitycom/cms/compare/v0.66.0...v0.67.0) (2026-12-05)
+
+
+### Features
+
+* **cms:** fix reading and navigation in the default theme ([1db234c](https://github.com/geekitycom/cms/commit/1db234c84c0677017dfb30bf175308ebba0930ac))
+* **cms:** fix reading and navigation in the default theme ([970c40b](https://github.com/geekitycom/cms/commit/970c40b2632183200694327c30e0042f68eeb2d3))
+* **cms:** like, boost or reply from your own fediverse server ([66f0097](https://github.com/geekitycom/cms/commit/66f0097ed6ae90d85aa8c94f2248a436656af0e5))
+* **cms:** like, boost or reply from your own fediverse server ([7d6baf6](https://github.com/geekitycom/cms/commit/7d6baf6608deadd5c11415a531c9c18c4ec3c2f7))
+
+
+### Bug Fixes
+
+* **cms:** index files already on disk at boot as scan results, and keep a renamed post ([6b230fd](https://github.com/geekitycom/cms/commit/6b230fd74e27a06119907a9ae1b32dc753fda4be))
+* **cms:** index files already on disk at boot as scan results, and keep a renamed post ([182fafb](https://github.com/geekitycom/cms/commit/182fafba2e274e41af027aa824c9eabd66fe6ea3))
+
 ## [0.66.0](https://github.com/geekitycom/cms/compare/v0.65.0...v0.66.0) (2026-12-04)
 
 
