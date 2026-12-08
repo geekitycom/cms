@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/geekitycom/cms/compare/plugin-wordpress-v0.15.1...plugin-wordpress-v0.16.0) (2026-12-08)
+
+
+### Features
+
+* **cms:** share each post with a card drawn from its words and picture ([5e356e5](https://github.com/geekitycom/cms/commit/5e356e5562bba98c5e37ea770fa0c8c1750bdec6))
+
 ## [0.15.1](https://github.com/geekitycom/cms/compare/plugin-wordpress-v0.15.0...plugin-wordpress-v0.15.1) (2026-11-22)
 
 

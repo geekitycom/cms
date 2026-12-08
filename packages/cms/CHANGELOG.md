@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.68.0](https://github.com/geekitycom/cms/compare/v0.67.0...v0.68.0) (2026-12-08)
+
+
+### Features
+
+* **cms:** choose what a post's share card says and which picture it shows ([7e14b19](https://github.com/geekitycom/cms/commit/7e14b195bea98454f032dfcb9b212015eb0a2c5b))
+* **cms:** draw share cards from a post's words, picture and site colours ([50fbbf5](https://github.com/geekitycom/cms/commit/50fbbf5320eb413e9d6bbc61b04496c505efc353))
+* **cms:** keep YouTube's large still for a cited video ([d528b0e](https://github.com/geekitycom/cms/commit/d528b0e45edc6d530d56b68f04f7b8c7ca71205e))
+* **cms:** share each post with a card drawn from its words and picture ([5e356e5](https://github.com/geekitycom/cms/commit/5e356e5562bba98c5e37ea770fa0c8c1750bdec6))
+* **cms:** share each post with its drawn card ([d09c9eb](https://github.com/geekitycom/cms/commit/d09c9eb2c1154ce7268129723de93d473b0543bf))
+
+
+### Bug Fixes
+
+* **cms:** describe archives, reposts and image-first posts by more than the tagline ([aaabbed](https://github.com/geekitycom/cms/commit/aaabbed146a586d67db7797c7ef9799e56244bea))
+* **cms:** describe archives, reposts and image-first posts by more than the tagline ([22d7929](https://github.com/geekitycom/cms/commit/22d79295da1786e909343a5dbcec91a5c2110d7d))
+
 ## [0.67.0](https://github.com/geekitycom/cms/compare/v0.66.0...v0.67.0) (2026-12-05)
 
 
