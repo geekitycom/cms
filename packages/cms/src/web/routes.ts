@@ -58,6 +58,7 @@ import { SEARCH_PATH } from './search.ts';
 import { llmsTxt, sitemap, tableOfContents } from './site-index.ts';
 import { TOC_OPML_PATH } from './toc-opml.ts';
 import { siteView } from './site-view.ts';
+import { SHARE_CARD_ROUTE, shareCard } from './share-cards.ts';
 import type { SiteView } from './site-view.ts';
 import { SITEMAP_CHILD_ROUTE, SITEMAP_PATH } from './sitemap.ts';
 import { redirectedTerm, termHref } from '../content/taxonomy.ts';
@@ -91,6 +92,7 @@ export function mountPublicSite(
   // is not under `content/uploads/` at all.
   app.get(`${VARIANT_ASSET_PREFIX}*`, imageVariant);
   app.get(`${UPLOAD_ASSET_PREFIX}*`, upload);
+  app.get(SHARE_CARD_ROUTE, shareCard);
 
   // Where the comment form under a post posts to. A POST at a fixed
   // path of the CMS's own, so no permalink can ever shadow it and the route

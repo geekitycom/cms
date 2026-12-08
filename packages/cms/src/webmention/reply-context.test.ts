@@ -829,6 +829,7 @@ describe('fetchReplyContext with a known oEmbed provider', () => {
 describe('fetchReplyContext and the cited page’s picture', () => {
   const GIF = 'https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif';
   const THUMBNAIL = 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg';
+  const LARGER = { url: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg', width: 1280 };
 
   function json(body: unknown): Response {
     return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
@@ -864,7 +865,12 @@ describe('fetchReplyContext and the cited page’s picture', () => {
     const fetched = await fetchReplyContext(target, { lookup });
 
     assert.ok(fetched.ok);
-    assert.deepEqual(fetched.picture, { url: THUMBNAIL, kind: 'thumbnail', video: true });
+    assert.deepEqual(fetched.picture, {
+      url: THUMBNAIL,
+      kind: 'thumbnail',
+      video: true,
+      larger: LARGER,
+    });
   });
 
   it('takes a thumbnail when a photo answer has no image of its own', async () => {
@@ -874,7 +880,7 @@ describe('fetchReplyContext and the cited page’s picture', () => {
     const fetched = await fetchReplyContext(target, { lookup });
 
     assert.ok(fetched.ok);
-    assert.deepEqual(fetched.picture, { url: THUMBNAIL, kind: 'thumbnail' });
+    assert.deepEqual(fetched.picture, { url: THUMBNAIL, kind: 'thumbnail', larger: LARGER });
   });
 
   it('falls back to the page’s og:image, resolved against the page', async () => {
@@ -934,7 +940,12 @@ describe('fetchReplyContext and the cited page’s picture', () => {
     const fetched = await fetchReplyContext(target, { lookup });
 
     assert.ok(fetched.ok);
-    assert.deepEqual(fetched.picture, { url: THUMBNAIL, kind: 'thumbnail', video: true });
+    assert.deepEqual(fetched.picture, {
+      url: THUMBNAIL,
+      kind: 'thumbnail',
+      video: true,
+      larger: LARGER,
+    });
   });
 
   it('keeps no picture that is not an http or https address', async () => {

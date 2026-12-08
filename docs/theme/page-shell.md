@@ -440,6 +440,12 @@ these that the page has:
 3. Its `og:image`.
 4. Its `twitter:image`.
 
+For a YouTube video, the oEmbed thumbnail is the 480 × 360 `hqdefault`
+still, with black bars above and below the picture. The CMS asks YouTube for
+the 1280 × 720 `maxresdefault` still of the same video first, and keeps it when
+YouTube has one. YouTube does not have it for every video. When it answers 404
+or a small placeholder image, the CMS keeps the oEmbed thumbnail.
+
 The CMS copies the picture into `content/uploads/cited/` when the post is
 saved, and writes its path into the citing key's `photo`. A
 visitor's browser never requests anything from the cited site or its CDN. The
@@ -542,8 +548,8 @@ photo on the entry. When the upload has resizes, the `<img>` sits in a
 - A listing prints the photos the same way, above each entry.
 - The JSON-LD `BlogPosting` lists each photo as an `ImageObject`, with its
   absolute `url` and its alt text as `caption`.
-- The first photo is the post's share image when its front matter names no
-  `image`.
+- The first photo is the picture on the post's share card when its front
+  matter names no `image`. See **The share card** under [The head](#the-head).
 
 After the entry, a post prints:
 
@@ -1146,8 +1152,41 @@ A theme with no schemes prints the manifest's `colorScheme` and its two
   plain words: the user a post or page is by, and the site's author on the
   front page of a solo-author site.
 
-**The picture** is the first of these that the page has, on the context as
-`shareImage`:
+**The share card** is the picture of a published post whose front matter names
+no `image`. The CMS draws it as a 1200 × 630 PNG in the site's colour scheme,
+with fonts bundled in the package. The card shows:
+
+- The post's words. A titled post shows its title and its description, else the
+  start of its text. A note shows its first sentences. A review shows its kind,
+  its stars, the item's name and its first sentences. A repost, like or
+  bookmark has a line above the words that names the verb.
+- A picture from the post, when it has one: the first photo, else the review's
+  cover, else the cited page's picture, else the first image in the body. A
+  card with no picture runs its words the full width.
+- The site's avatar (`site.avatar`), its title and the host of its URL.
+
+The card is served at the post's permalink followed by `share-card.png`, as in
+`/2026/09/hello/share-card.png`. The head names it with `?v=` and a hash of
+everything the card shows: the words, the picture, the avatar, the site's
+title and host, the colour scheme, the fonts and the CMS version. That URL is
+cached for a year. The same path with any other `v`, or none, gets the current
+card for an hour. On the post the context's `shareImage` is the card, with
+`og:image:width` 1200, `og:image:height` 630, the card's words as the alt text,
+and `twitter:card` `summary_large_image`. The JSON-LD `BlogPosting` names it as
+its `image`. A photo post's JSON-LD lists its photos and then the card.
+
+The CMS draws a card the first time a client requests it and keeps it in
+`data/share-cards/`, one folder for each post. It draws the card again when
+the hash changes, and replaces the old file. The folder is rebuildable: delete
+it and each card is drawn again on its next request.
+
+To share a post with a picture of your own instead, name it in the post's
+`image` front matter, with `imageAlt` for its alt text. A page, a listing, a
+draft preview and a post with its own `image` get no card. They use the
+picture below.
+
+**The picture** of every other page is the first of these that the page has,
+on the context as `shareImage`:
 
 1. The `image` in the entry's front matter.
 2. `site.avatar`, which only a hand edit of `site.json` sets.
@@ -1223,7 +1262,9 @@ with:
 
 - The title, the author and their archive.
 - The site as provider.
-- A thumbnail, when the post's own `image` has a recorded size.
+- A thumbnail. For a post with a share card it is the card, at 1200 × 630.
+  For a page, or a post with its own `image`, it is that `image` when its size
+  is recorded.
 - An `html` card. The card is a blockquote of escaped text and links with no
   script, followed by a hidden, sandboxed `<iframe>` of
   `/_geekity/embed?url=…`.

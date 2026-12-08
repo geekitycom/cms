@@ -24,6 +24,8 @@ import { LLMS_TXT_PATH } from './llms.ts';
 import type { RenderDeps } from './render.ts';
 import { pluginTagsContext, requestDevMode, requestSignedIn } from './render-scope.ts';
 import { shareImage } from './share-image.ts';
+import type { ShareImage } from './share-image.ts';
+import { isRecord } from '../util/guards.ts';
 
 export type ThemeRender = (template: string, context?: Record<string, unknown>) => string;
 
@@ -52,8 +54,8 @@ export function createThemeEnvironment(deps: RenderDeps): ThemeEnvironment {
       site,
       ...headContext(site, chosen, icons, fonts),
       ...chromeContext(site, context, icons, siteOwner),
-      ...shareImageContext(config, site, context, siteOwner),
       ...context,
+      ...shareImageContext(config, site, context, siteOwner),
       ...licenseContext(site, context),
       ...followingContext(config, site, context),
       devMode: requestDevMode(),
@@ -100,7 +102,9 @@ function shareImageContext(
   site: SiteData,
   context: Record<string, unknown>,
   siteOwner: AuthorContext | undefined,
-): Record<string, unknown> {
+): { shareImage: ShareImage | undefined } {
+  const given = context['shareImage'];
+  if (isDrawnCard(given)) return { shareImage: given };
   const title = [context['title'], context['label']].find(
     (value): value is string => typeof value === 'string' && value !== '',
   );
@@ -120,7 +124,11 @@ function shareImageContext(
       { url: iconSetting(site), describedAs: site.title },
     ],
   });
-  return image === undefined ? {} : { shareImage: image };
+  return { shareImage: image };
+}
+
+function isDrawnCard(value: unknown): value is ShareImage {
+  return isRecord(value) && value['drawn'] === true;
 }
 
 export function siteColorsWithTokens(

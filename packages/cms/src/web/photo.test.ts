@@ -116,13 +116,12 @@ describe('photos in the default theme (AC #2, AC #7)', () => {
 });
 
 describe('a photo post’s share image', () => {
-  it('is its first photo, described by its alt text', async () => {
+  it('is its share card, which draws its first photo', async () => {
     const html = await page('/2026/09/beach/');
     assert.match(
       html,
-      /<meta property="og:image" content="https:\/\/blog\.example\/uploads\/2026\/09\/beach\.jpg">/,
+      /<meta property="og:image" content="https:\/\/blog\.example\/2026\/09\/beach\/share-card\.png\?v=[0-9a-f]{12}">/,
     );
-    assert.match(html, /<meta property="og:image:alt" content="Waves breaking at dusk">/);
   });
 });
 
@@ -136,8 +135,11 @@ describe('photos in the JSON-LD (AC #8)', () => {
     return node;
   }
 
-  it('lists each photo as an ImageObject with its absolute URL and its alt as the caption', async () => {
-    assert.deepEqual(entryNode(await page('/2026/09/beach/'))['image'], [
+  it('lists each photo as an ImageObject with its absolute URL and its alt as the caption, then the card', async () => {
+    const html = await page('/2026/09/beach/');
+    const shareCard = /<meta property="og:image" content="([^"]*)">/.exec(html)?.[1];
+    assert.ok(shareCard?.includes('/share-card.png?v='), 'the post has no share card');
+    assert.deepEqual(entryNode(html)['image'], [
       {
         '@type': 'ImageObject',
         url: `${BASE}/uploads/2026/09/beach.jpg`,
@@ -149,6 +151,7 @@ describe('photos in the JSON-LD (AC #8)', () => {
         caption: 'A dog asleep on a rug',
       },
       { '@type': 'ImageObject', url: 'https://cdn.example/cat.webp', caption: 'A cat on a wall' },
+      shareCard,
     ]);
   });
 });

@@ -341,6 +341,12 @@ export const IMAGES = declareDataFile({
   lost: 'Image variants and icons, derived again from content/uploads/ when a page asks for them.',
 });
 
+export const SHARE_CARDS = declareDataFile({
+  pattern: 'share-cards/**',
+  dataClass: REBUILDABLE,
+  lost: "Posts' share cards, drawn again when a page or a link preview asks for one.",
+});
+
 export const AVATARS = declareDataFile({
   pattern: 'avatars/*',
   dataClass: REBUILDABLE,
@@ -411,6 +417,7 @@ export const CORE_DATA_FILES: readonly DataFileDeclaration[] = [
   DATABASE,
   DATABASE_LOG,
   IMAGES,
+  SHARE_CARDS,
   AVATARS,
   FONTS,
   QUEUE,

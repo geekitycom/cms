@@ -18,7 +18,7 @@ export const EXCERPT_WORDS = 55;
  * whole post: the content element is where the whole post goes, and a reader
  * that shows both should have something to choose between.
  */
-export function feedExcerpt(document: Document): string {
+export function feedExcerpt(document: Pick<Document, 'description' | 'html'>): string {
   if (document.description !== undefined) return document.description;
   return excerptFromHtml(document.html);
 }

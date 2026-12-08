@@ -135,22 +135,23 @@ declares its own file.
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | kept        | The site cannot be rebuilt without it: every file in the table above apart from those below, `dev-mode.json`, `dev-mode.jsonl`, each plugin's `settings.json`, each plugin file the plugin declares `kept`, and every file but `secrets.json` in the folder of a plugin that is not loaded. See **Data files** in [Writing a plugin](plugins.md#writing-a-plugin).                         |
 | credential  | Typed in again from another service: `mail.json`, `akismet.json` and each plugin's `secrets.json`.                                                                                                                                                                                                                                                                                         |
-| rebuildable | Made again, fetched again or reset to a default: `geekity.db` with its `-wal` and `-shm`, `images/`, `avatars/`, `fonts/`, `maintenance.json`, `notification-digests.json`, `following.json`, `indieauth-activity.json`, `mcp-activity.json`, `micropub-media.json`, and each plugin file the plugin declares `rebuildable`.                                                               |
+| rebuildable | Made again, fetched again or reset to a default: `geekity.db` with its `-wal` and `-shm`, `images/`, `share-cards/`, `avatars/`, `fonts/`, `maintenance.json`, `notification-digests.json`, `following.json`, `indieauth-activity.json`, `mcp-activity.json`, `micropub-media.json`, and each plugin file the plugin declares `rebuildable`.                                               |
 | pending     | Work not done yet, tied to this host: `queue.sqlite` with its `-wal` and `-shm`, `webmention-checks.json`, `notification-log.json` and `autosave/`.                                                                                                                                                                                                                                        |
 | scratch     | Left by a write or a lock in flight: the `<file>.<pid>-<n>.tmp` files of atomic writes, the `*.lock` files with their `.lock.takeover`, under `data/` and under `content/_data/`. Also `exports/`, for site exports written inside `data/`, and what `geekity import` leaves while it runs or after `--replace`: `.geekity-import`, `.geekity-importing/` and `.geekity-before-import-*/`. |
 
 `geekity export` follows these classes: it exports `kept` files, and
 `credential` files only when asked. See [Exporting a site](cli.md#exporting-a-site).
 
-You may delete four things under `data/` while the site is stopped. Do not
+You may delete five things under `data/` while the site is stopped. Do not
 delete anything else in either directory.
 
-| Path              | What it is                                                                                                                                                                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data/geekity.db` | The SQLite cache, with its `-wal` and `-shm`. `geekity rebuild` deletes and rebuilds it.                                                                                                                                  |
-| `data/images/`    | Image variants derived from `content/uploads/` (decision-10), with their `image.json` sidecars. Delete it with `rm -r`.                                                                                                   |
-| `data/avatars/`   | Remote avatars served from `/_geekity/avatars/` (TASK-134). The server fetches and shrinks them, so a visitor's browser never contacts the server that hosts them. Delete it with `rm -r`. The server fetches them again. |
-| `data/fonts/`     | The Google Fonts the site hosts (decision-61). Delete it with `rm -r`. Pages use the theme's system fonts until a `fetch-font` job downloads the files again.                                                             |
+| Path                | What it is                                                                                                                                                                                                                |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data/geekity.db`   | The SQLite cache, with its `-wal` and `-shm`. `geekity rebuild` deletes and rebuilds it.                                                                                                                                  |
+| `data/images/`      | Image variants derived from `content/uploads/` (decision-10), with their `image.json` sidecars. Delete it with `rm -r`.                                                                                                   |
+| `data/share-cards/` | The share cards drawn for posts (decision-70). Delete it with `rm -r`. The server draws each card again the next time it is requested.                                                                                    |
+| `data/avatars/`     | Remote avatars served from `/_geekity/avatars/` (TASK-134). The server fetches and shrinks them, so a visitor's browser never contacts the server that hosts them. Delete it with `rm -r`. The server fetches them again. |
+| `data/fonts/`       | The Google Fonts the site hosts (decision-61). Delete it with `rm -r`. Pages use the theme's system fonts until a `fetch-font` job downloads the files again.                                                             |
 
 The next boot builds the database from the files with no manual step. A request
 for a missing image variant derives it and serves it. `geekity rebuild` rebuilds
@@ -659,6 +660,14 @@ citation that holds nothing but the URL, and it never changes a field that the
 file already has. So a map you write is never fetched or overwritten. Writing
 the map does not change `updated`. A copy of the page's picture goes under
 `content/uploads/cited/` and is deleted when no post's map names it.
+
+A post saved before the CMS kept YouTube's large still holds the 480 × 360
+thumbnail. Each time the site starts, the CMS looks for a cited video whose
+`photo` is a copy under `/uploads/cited/` at 480 × 360 and asks YouTube for the
+1280 × 720 still. When YouTube has it, the CMS copies it and changes the
+`photo` map's `url`, `width` and `height`, and keeps `alt` and the other keys.
+The small copy is deleted once no post names it. When YouTube has no large
+still, the post stays as it is, and the CMS asks again at the next start.
 
 Two posts that cite the same page each hold their own copy of what it says.
 

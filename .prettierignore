@@ -32,3 +32,5 @@ packages/cms/templates/site/content/
 # A maintainer's local scratch folder. Git ignores it through a global
 # excludes file, which prettier and eslint do not read.
 _local/
+
+packages/cms/fonts/

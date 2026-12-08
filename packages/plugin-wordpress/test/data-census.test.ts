@@ -455,6 +455,9 @@ async function micropub(cms: Cms, token: string): Promise<void> {
     ),
   );
   assert.equal(note.status, 201, 'the note was created');
+  const permalink = new URL(note.headers.get('location') ?? '').pathname;
+  const card = await cms.app.request(`${permalink}share-card.png`);
+  assert.equal(card.status, 200, 'the note’s share card was drawn');
   const ate = await cms.app.request('/_geekity/micropub', {
     method: 'POST',
     headers: { ...authorization, 'content-type': 'application/json' },

@@ -52,7 +52,8 @@
     page a repost reposts, else the site's tagline. `metaImage` is
     `shareImage.url`; with none, nothing is printed rather than an empty tag.
     The CMS works out `shareImage` because its alt text and its size live in files a
-    template cannot read. `isEntry` is a rendered post
+    template cannot read. On a published post with no `image` of its own it is
+    the card the CMS draws, `summary_large_image` at 1200×630. `isEntry` is a rendered post
     or page, which is what Open Graph calls an article: a listing has
     `pagination`, and the posts page is a listing carrying a page's front
     matter, so it is a website like every other listing. -#}

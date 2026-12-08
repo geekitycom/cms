@@ -16,6 +16,8 @@ export interface ShareImage {
   readonly size?: { readonly width: number; readonly height: number } | undefined;
   /** The Twitter card it fits: a large picture above the words, or a small one beside them. */
   readonly card: 'summary' | 'summary_large_image';
+  /** Whether it is the post's share card, drawn by the CMS, rather than a picture of the site's. */
+  readonly drawn?: true | undefined;
 }
 
 /**
