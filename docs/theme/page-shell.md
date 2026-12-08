@@ -1093,8 +1093,14 @@ graph. All of it is in the `head` block. An override that only adds a tag calls
 post with no title uses its `label` in place of a title. A page with no title,
 and the front page, use the site title alone.
 
-**The description** is the page's own `description` from the front matter,
-else the entry's `summary` (the line the feeds publish), else `site.tagline`.
+**The description** of a listing whose layout sets `listingSubject` is that
+subject on the site, with the page number past the first page:
+`Posts tagged rss on Site, page 2.` The tag, category, date and author layouts
+set it, the home layout sets it past the first page, and the page layout sets
+it to the page's title when the page lists the archive and has no words of its
+own. Any other page is described by its own `description` from the front
+matter, else the entry's `summary` (the line the feeds publish), else its
+`repostSummary`, else `site.tagline`.
 It prints once, as `<meta name="description">`. The Open Graph and Twitter
 descriptions use the same text.
 

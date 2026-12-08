@@ -2,6 +2,7 @@
 
 {% block title %}Filed under &ldquo;{{ category }}&rdquo;{% if pagination.pageNumber > 0 %}, page {{ pagination.pageNumber + 1 }}{% endif %} &middot; {{ site.title }}{% endblock %}
 
+{% set listingSubject = "Posts filed under " + category %}
 {% import "partials/feeds.njk" as feeds %}
 {% set categoryRoot = "/" + (site.categoryBase or "category") + "/" + (category | urlencode) + "/" %}
 {% block alternates %}

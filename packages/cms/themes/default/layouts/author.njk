@@ -17,6 +17,7 @@
 
 {% set bioAuthor = author %}
 {% set bioLead = "Posts by" %}
+{% set listingSubject = "Posts by " + author.name %}
 
 {% block title %}{{ author.name }}{% if pagination.pageNumber > 0 %}, page {{ pagination.pageNumber + 1 }}{% endif %} &middot; {{ site.title }}{% endblock %}
 

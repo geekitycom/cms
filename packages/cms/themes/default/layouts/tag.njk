@@ -2,6 +2,7 @@
 
 {% block title %}Tagged &ldquo;{{ tag }}&rdquo;{% if pagination.pageNumber > 0 %}, page {{ pagination.pageNumber + 1 }}{% endif %} &middot; {{ site.title }}{% endblock %}
 
+{% set listingSubject = "Posts tagged " + tag %}
 {% import "partials/feeds.njk" as feeds %}
 {% set tagRoot = "/" + (site.tagBase or "tag") + "/" + (tag | lower | urlencode) + "/" %}
 {% block alternates %}

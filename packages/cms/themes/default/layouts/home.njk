@@ -1,5 +1,9 @@
 {% extends "layouts/base.njk" %}
 
+{% if pagination.pageNumber > 0 %}
+{% set listingSubject = "Posts" %}
+{% endif %}
+
 {% block title %}{% if pagination.pageNumber > 0 %}Page {{ pagination.pageNumber + 1 }} &middot; {% endif %}{% if title and title != site.title %}{{ title }} &middot; {% endif %}{{ site.title }}{% endblock %}
 
 {% block content %}
