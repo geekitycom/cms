@@ -119,7 +119,6 @@ export function oEmbedFor(
   input: EmbedSubject & {
     config: ImageConfig & { baseUrl: string };
     request: OEmbedRequest;
-    /** The post's share card, which is its thumbnail when it has one. */
     shareCard?: PostShareCard | undefined;
   },
 ): OEmbedRich {

@@ -37,7 +37,6 @@ export interface ShareCardContent {
 /** How many words of a post's opening a card aims for when it quotes them. */
 export const CARD_SENTENCE_WORDS = 30;
 
-/** The most words whole sentences may run to before the card cuts at a word instead. */
 const CARD_SENTENCE_WORDS_MOST = 40;
 
 /**
@@ -95,16 +94,10 @@ function titled(title: string, text: string): ShareCardWords {
   return text === '' ? { kind: 'titled', title } : { kind: 'titled', title, text };
 }
 
-/** The first sentences of a post's body, else of its description. */
 function openingSentences(post: ShareCardPost): string {
   return firstSentences(htmlToText(post.html)) || firstSentences(post.description ?? '');
 }
 
-/**
- * The opening of some text, cut at a sentence end once it holds about
- * {@link CARD_SENTENCE_WORDS} words, so a card quotes whole sentences. A first
- * sentence too long for that is cut at a word, with an ellipsis.
- */
 function firstSentences(text: string): string {
   const plain = text.replace(/\s+/g, ' ').trim();
   if (plain === '') return '';
@@ -124,12 +117,6 @@ function firstSentences(text: string): string {
   return `${words.replace(/[\s,;:.–—-]+$/u, '')}…`;
 }
 
-/**
- * The first picture on the site among, in order, the post's photos, the
- * reviewed item's photo, the pictures of the pages it cites, and the images in
- * its body. A picture elsewhere on the web is passed over: the card is drawn
- * from files the site already keeps.
- */
 function pictureOf(post: ShareCardPost): string | undefined {
   const cites = [...citationsOf(post.extra), citeOf(post.inReplyTo)];
   const sources = [

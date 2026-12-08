@@ -18,9 +18,7 @@ import type { ShareCard } from './share-card.ts';
 
 const colours = FALLBACK_CARD_COLOURS;
 
-/** Where the words column ends on a card with a picture, and where the panel's slanted edge starts. */
 const COLUMN_END = 730;
-/** The top of the footer's avatar. */
 const FOOTER_TOP = 510;
 
 const GREEN = { r: 0, g: 200, b: 0 };
@@ -93,7 +91,6 @@ function near(
   return actual.every((channel, index) => Math.abs(channel - (expected[index] ?? 0)) <= tolerance);
 }
 
-/** Whether anything other than the card's ground is drawn in a rectangle. */
 function inked(drawn: Drawn, x0: number, y0: number, x1: number, y1: number): boolean {
   const body = rgb(colours.body);
   for (let y = y0; y < y1; y += 1) {
@@ -104,7 +101,6 @@ function inked(drawn: Drawn, x0: number, y0: number, x1: number, y1: number): bo
   return false;
 }
 
-/** The first and last rows with ink in a band of columns, between two rows. */
 function inkRows(drawn: Drawn, x0: number, x1: number, y0: number, y1: number): [number, number] {
   let first = -1;
   let last = -1;

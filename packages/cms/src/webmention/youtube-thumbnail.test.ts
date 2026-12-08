@@ -10,11 +10,8 @@ import { parseDocument } from '../content/parser.ts';
 
 const box = sandbox();
 
-/** A video YouTube keeps a 1280×720 still of. */
 const LARGE = 'https://youtu.be/LargeStill1';
-/** A video it answers 404 for at maxresdefault. */
 const MISSING = 'https://youtu.be/NoStill0001';
-/** A video it answers its 120×90 placeholder for at maxresdefault. */
 const PLACEHOLDER = 'https://youtu.be/Placeholder';
 
 const original = globalThis.fetch;
@@ -101,7 +98,6 @@ async function open(files: Record<string, string | Uint8Array>): Promise<string>
       dataDir: await box.dir('geekity-youtube-thumbnail-data-'),
       hostLookup: () => Promise.resolve(['203.0.113.7']),
     });
-    // What the site does when it starts serving.
     cms.replyContexts.catchUp();
     await cms.replyContexts.settled();
     return contentDir;

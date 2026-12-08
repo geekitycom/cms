@@ -130,10 +130,6 @@ function documentPageContext(
   return challenge === undefined ? drawn : { ...drawn, pageChallenge: challenge };
 }
 
-/**
- * A carded post's share image is its card, at the size it is drawn; anything
- * else is left to the fallbacks the theme environment works out.
- */
 function shareCardContext(
   deps: RenderDeps,
   document: Document,

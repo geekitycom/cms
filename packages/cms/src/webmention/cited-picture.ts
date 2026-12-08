@@ -65,7 +65,6 @@ interface CopyOptions {
   readonly lookup: HostLookup;
   readonly config: CitedPictureConfig;
   readonly timeoutMs?: number | undefined;
-  /** An image narrower than this is turned down before it is stored. */
   readonly minWidth?: number | undefined;
 }
 

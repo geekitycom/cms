@@ -92,8 +92,6 @@ export function mountPublicSite(
   // is not under `content/uploads/` at all.
   app.get(`${VARIANT_ASSET_PREFIX}*`, imageVariant);
   app.get(`${UPLOAD_ASSET_PREFIX}*`, upload);
-  // A post's share card, under its permalink. Anything else at such a path
-  // goes on to the not-found handler.
   app.get(SHARE_CARD_ROUTE, shareCard);
 
   // Where the comment form under a post posts to. A POST at a fixed

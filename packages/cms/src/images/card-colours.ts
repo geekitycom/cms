@@ -75,7 +75,6 @@ type Rgb = readonly [number, number, number];
 
 const FUNCTION = /^(rgba?|hsla?|oklch|oklab)\(\s*([^)]*)\)$/i;
 
-/** A CSS colour as sRGB channels from 0 to 1, or `undefined` for a form not read here. */
 function srgbOf(value: string): Rgb | undefined {
   if (value.startsWith('#')) return hexChannels(value.slice(1));
   const call = FUNCTION.exec(value);
@@ -95,24 +94,24 @@ function srgbOf(value: string): Rgb | undefined {
     case 'hsl':
     case 'hsla': {
       const hue = degrees(first);
-      const saturation = number(second, 100);
-      const lightness = number(third, 100);
+      const saturation = numberOrShareOf(second, 100);
+      const lightness = numberOrShareOf(third, 100);
       if (hue === undefined || saturation === undefined || lightness === undefined)
         return undefined;
       return hslToRgb(hue, saturation, lightness);
     }
     case 'oklch': {
-      const lightness = number(first, 1);
-      const chroma = number(second, 0.4);
+      const lightness = numberOrShareOf(first, 1);
+      const chroma = numberOrShareOf(second, 0.4);
       const hue = degrees(third);
       if (lightness === undefined || chroma === undefined || hue === undefined) return undefined;
       const radians = (hue * Math.PI) / 180;
       return oklabToRgb(lightness, chroma * Math.cos(radians), chroma * Math.sin(radians));
     }
     default: {
-      const lightness = number(first, 1);
-      const a = number(second, 0.4);
-      const b = number(third, 0.4);
+      const lightness = numberOrShareOf(first, 1);
+      const a = numberOrShareOf(second, 0.4);
+      const b = numberOrShareOf(third, 0.4);
       if (lightness === undefined || a === undefined || b === undefined) return undefined;
       return oklabToRgb(lightness, a, b);
     }
@@ -131,8 +130,7 @@ function hexChannels(digits: string): Rgb | undefined {
   return all(pairs.map((pair) => Number.parseInt(pair, 16) / 255));
 }
 
-/** A number as written, with a percentage read as a share of `whole`. */
-function number(written: string, whole: number): number | undefined {
+function numberOrShareOf(written: string, whole: number): number | undefined {
   const match = /^(-?[\d.]+(?:e-?\d+)?)(%?)$/i.exec(written);
   if (!match) return undefined;
   const value = Number(match[1]);
@@ -140,9 +138,8 @@ function number(written: string, whole: number): number | undefined {
   return match[2] === '%' ? (value / 100) * whole : value;
 }
 
-/** An rgb() channel, 0 to 255 or a percentage, scaled to 0 to 1. */
 function channel(written: string, scale: number): number | undefined {
-  const value = number(written, scale);
+  const value = numberOrShareOf(written, scale);
   return value === undefined ? undefined : value / scale;
 }
 

@@ -1,10 +1,3 @@
-/**
- * Each published post is shared with a card the CMS draws: the head names it,
- * it is served under the post's permalink, it is drawn once into the data
- * directory and again when anything on it changes, and oEmbed gives it as the
- * thumbnail. A post's own `image` still wins, and pages, listings and drafts
- * keep the picture they had. Asserted over HTTP against the packaged theme.
- */
 import assert from 'node:assert/strict';
 import { readdirSync, statSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -34,6 +27,8 @@ const CONTENT: Record<string, string> = {
   'posts/draft.md':
     "---\ntitle: Secret\ndate: '2026-09-05T09:00:00Z'\npermalink: /2026/09/secret/\ndraft: true\n---\n\nNot yet.\n",
   'pages/about.md': '---\ntitle: About\npermalink: /about/\n---\n\nAbout us.\n',
+  'pages/odd.md':
+    '---\ntitle: Odd\npermalink: /odd/\nshareImage: not a picture\n---\n\nA key of the same name.\n',
 };
 
 async function png(width: number, height: number, r = 179): Promise<Buffer> {
@@ -79,7 +74,6 @@ function graphImage(page: string): unknown {
   return nodes.find((node) => node['@type'] === 'BlogPosting')?.['image'];
 }
 
-/** The card URL the head of a post names, as a path with its query. */
 async function cardHref(cms: Cms, pathname: string): Promise<string> {
   const image = meta(await html(cms, pathname), 'og:image');
   assert.ok(image !== undefined, `${pathname} names no image`);
@@ -124,7 +118,7 @@ describe('the head names a post’s share card', () => {
     assert.equal(meta(photo, 'og:image'), `${BASE}${HERO}`);
     assert.equal(graphImage(photo), `${BASE}${HERO}`);
 
-    for (const pathname of ['/about/', '/']) {
+    for (const pathname of ['/about/', '/', '/odd/']) {
       assert.equal(meta(await html(cms, pathname), 'og:image'), `${BASE}${AVATAR}`, pathname);
     }
 

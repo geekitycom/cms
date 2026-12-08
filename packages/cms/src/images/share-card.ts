@@ -8,14 +8,6 @@ import type { Rating } from '../content/review.ts';
 import type { CardColours } from './card-colours.ts';
 
 /**
- * Share cards: the 1200×630 PNG a post is shown with when it is shared.
- *
- * A card is drawn from a plain description of what it says and shows. The
- * words sit in a column on the left, over the site's avatar, name and host; a
- * picture, when there is one, fills a panel on the right with a slanted left
- * edge, and a portrait picture (a book's cover) is tilted on a tinted panel
- * instead of cropped.
- *
  * The fonts are files in the package, handed to sharp as `fontfile`, because
  * the Docker image has no system fonts and pango cannot read the WOFF2 files
  * the font store keeps.
@@ -85,7 +77,6 @@ const SLANT = 90;
 const TOP = 72;
 const AVATAR = 64;
 const FOOTER_TOP = H - AVATAR - 56;
-/** The lowest the words may reach, leaving a gap above the footer. */
 const WORDS_BOTTOM = FOOTER_TOP - 40;
 const NOTE_INDENT = 40;
 const BAR = 10;
@@ -145,7 +136,7 @@ async function wordLayers(
         size,
         width,
         colour: colours.text,
-        spacing: Math.round(size * 0.2),
+        lineSpacing: Math.round(size * 0.2),
       }),
       [44, 40, 36, 32, 28],
       WORDS_BOTTOM - y,
@@ -171,7 +162,7 @@ async function wordLayers(
       size,
       width: column,
       colour: colours.text,
-      spacing: Math.round(size * 0.04),
+      lineSpacing: Math.round(size * 0.04),
     }),
     besidePicture ? [60, 54, 48, 44, 40] : [76, 68, 60, 54, 48],
     description === '' ? room : Math.round(room * 0.62),
@@ -189,7 +180,7 @@ async function wordLayers(
         size,
         width: column,
         colour: colours.muted,
-        spacing: Math.round(size * 0.12),
+        lineSpacing: Math.round(size * 0.12),
       }),
       [30, 28, 26, 24],
       WORDS_BOTTOM - y,
@@ -212,7 +203,7 @@ async function kickerLayers(
     size: 20,
     width: column - stars,
     colour: colours.primary,
-    spacing: 0,
+    lineSpacing: 0,
     letterSpacing: 3,
   });
   if (label === undefined) return [];
@@ -241,7 +232,7 @@ async function footer(
     size: 22,
     width,
     colour,
-    spacing: 0,
+    lineSpacing: 0,
   });
   const name = await oneLine(site.name, style('bold', colours.text));
   const host = await oneLine(site.host, style('regular', colours.muted));
@@ -265,9 +256,7 @@ interface TextStyle {
   readonly size: number;
   readonly width: number;
   readonly colour: string;
-  /** Extra space between lines, in pixels. */
-  readonly spacing: number;
-  /** Extra space between letters, in pixels. */
+  readonly lineSpacing: number;
   readonly letterSpacing?: number;
 }
 
@@ -291,7 +280,7 @@ async function render(text: string, style: TextStyle): Promise<Rendered> {
       width: style.width,
       dpi: 72,
       rgba: true,
-      spacing: style.spacing,
+      spacing: style.lineSpacing,
       wrap: 'word-char',
     },
   })
@@ -300,11 +289,6 @@ async function render(text: string, style: TextStyle): Promise<Rendered> {
   return { input: data, width: info.width, height: info.height };
 }
 
-/**
- * The text at the largest of `sizes` at which it is no taller than
- * `maxHeight`. Text too long even at the smallest size is cut after the most
- * words that fit, with an ellipsis; `undefined` when not even one word fits.
- */
 async function fitted(
   text: string,
   style: (size: number) => TextStyle,
@@ -344,7 +328,6 @@ async function fitted(
   return fits;
 }
 
-/** The text on one line, cut with an ellipsis when it would wrap. */
 async function oneLine(text: string, style: TextStyle): Promise<Rendered | undefined> {
   const line = await render('Hg', style);
   return fitted(text, () => style, [style.size], Math.round(line.height * 1.5));
@@ -367,7 +350,6 @@ function bar(height: number, colour: string): Buffer {
   );
 }
 
-/** Five stars, as many lit in the primary colour as the rating gives and the rest in the rule colour. */
 function starRow(rating: Rating, colours: CardColours): Buffer {
   const outer = STAR / 2;
   const inner = outer * 0.42;
@@ -406,7 +388,6 @@ async function circle(bytes: Uint8Array, size: number): Promise<Buffer | undefin
   }
 }
 
-/** The right-hand panel for a picture, or `undefined` when its bytes do not decode. */
 async function picturePanel(bytes: Uint8Array, colours: CardColours): Promise<Buffer | undefined> {
   try {
     const { autoOrient } = await sharp(bytes).metadata();
@@ -417,7 +398,6 @@ async function picturePanel(bytes: Uint8Array, colours: CardColours): Promise<Bu
   }
 }
 
-/** A landscape picture cropped to the panel, its left edge cut on a slant. */
 async function croppedPanel(bytes: Uint8Array): Promise<Buffer> {
   const mask = Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${String(PANEL)}" height="${String(H)}"><polygon points="${String(SLANT)},0 ${String(PANEL)},0 ${String(PANEL)},${String(H)} 0,${String(H)}"/></svg>`,
@@ -438,7 +418,6 @@ const COVER_LEFT = 150;
 const SHADOW_BLUR = 14;
 const MARGIN = 600;
 
-/** A portrait picture, tilted and shadowed on a tinted panel, running off the card's right edge. */
 async function coverPanel(bytes: Uint8Array, colours: CardColours): Promise<Buffer> {
   const cover = await sharp(bytes)
     .rotate()

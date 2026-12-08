@@ -33,5 +33,4 @@ packages/cms/templates/site/content/
 # excludes file, which prettier and eslint do not read.
 _local/
 
-# The share-card fonts' licence, kept as the font's authors wrote it.
 packages/cms/fonts/

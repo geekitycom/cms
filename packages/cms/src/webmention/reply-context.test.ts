@@ -829,7 +829,6 @@ describe('fetchReplyContext with a known oEmbed provider', () => {
 describe('fetchReplyContext and the cited page’s picture', () => {
   const GIF = 'https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif';
   const THUMBNAIL = 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg';
-  /** YouTube's large still of the same video, tried before the thumbnail. */
   const LARGER = { url: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg', width: 1280 };
 
   function json(body: unknown): Response {

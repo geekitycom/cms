@@ -20,7 +20,7 @@ import {
 } from './cited-picture.ts';
 import type { CitedImage, CitedPictureConfig, PictureSource } from './cited-picture.ts';
 import { fetchReplyContext } from './reply-context.ts';
-import { knownEndpoint } from './reply-context/oembed.ts';
+import { knownEndpoint, OEMBED_THUMBNAIL_SIZE } from './reply-context/oembed.ts';
 import type { FediverseLookup, ReplyContext } from './reply-context.ts';
 
 export const CITED_SLUG_TIMEOUT_MS = 3_000;
@@ -391,10 +391,6 @@ function bareTargetsOf(document: Document | undefined): string[] {
   return [...new Set(bare.map(([target]) => target))];
 }
 
-/**
- * The pages a post cites whose map holds a video thumbnail the CMS copied at
- * 480×360, the size of YouTube's oEmbed thumbnail.
- */
 function smallThumbnailTargetsOf(document: Document): string[] {
   const small = citingValues(document).filter(
     ([target, value]) =>
@@ -408,11 +404,12 @@ function smallThumbnailOf(value: unknown): Record<string, unknown> | undefined {
   if (!isRecord(map) || !isRecord(map['photo'])) return undefined;
   const photo = map['photo'];
   const copied = typeof photo['url'] === 'string' && photo['url'].startsWith(CITED_PICTURE_PREFIX);
-  const small = photo['width'] === 480 && photo['height'] === 360;
+  const small =
+    photo['width'] === OEMBED_THUMBNAIL_SIZE.width &&
+    photo['height'] === OEMBED_THUMBNAIL_SIZE.height;
   return copied && small && photo['video'] === true ? photo : undefined;
 }
 
-/** `value` with its small video thumbnail replaced by `larger`, keeping the photo's other keys. */
 function enlargedCitation(
   value: unknown,
   larger: Required<CitedImage>,

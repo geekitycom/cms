@@ -166,6 +166,9 @@ export async function fetchOembed(endpoint: string, limits: Limits): Promise<Oem
   };
 }
 
+/** The size of YouTube's oEmbed thumbnail, `hqdefault`. */
+export const OEMBED_THUMBNAIL_SIZE = { width: 480, height: 360 } as const;
+
 /**
  * YouTube's oEmbed thumbnail is its 480×360 `hqdefault`, letterboxed. Most
  * videos also have a 1280×720 `maxresdefault`, the still YouTube's own page

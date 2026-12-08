@@ -51,7 +51,6 @@ export interface PostShareCard {
   readonly drawing: CardDrawing;
 }
 
-/** What a card is drawn from, with its picture and avatar still files on disk. */
 interface CardDrawing {
   readonly folder: string;
   readonly kicker?: ShareCardKicker | undefined;
@@ -70,7 +69,6 @@ export const SHARE_CARD_NAME = 'share-card.png';
 
 const CARD_FILE = 'card.png';
 
-/** A file a card draws, as the version knows it. */
 interface FileStamp {
   readonly file: string;
   readonly size: number;
@@ -98,7 +96,7 @@ export function shareCardVersion(parts: ShareCardVersionParts): string {
 }
 
 /** The part of the site a card names: its title, and its avatar as `site.json` writes it. */
-export interface ShareCardSite {
+export interface ShareCardSiteSettings {
   readonly title: string;
   readonly avatar?: unknown;
 }
@@ -112,7 +110,7 @@ export function postShareCard(input: {
   config: ImageConfig & { readonly baseUrl: string };
   post: Document;
   now: Date;
-  site: ShareCardSite;
+  site: ShareCardSiteSettings;
   /** The site's colour scheme's light-mode tokens, or `undefined` for the fallback colours. */
   tokens: ReadonlyMap<string, string> | undefined;
 }): PostShareCard | undefined {
@@ -197,7 +195,6 @@ function hasOwnImage(post: Document): boolean {
   return typeof image === 'string' && image.trim() !== '';
 }
 
-/** The file an upload path names, given with or without {@link UPLOAD_ASSET_PREFIX}. */
 function uploadFile(config: ImageConfig, picture: string | undefined): string | undefined {
   if (picture === undefined) return undefined;
   const source = picture.startsWith(UPLOAD_ASSET_PREFIX)
@@ -225,7 +222,6 @@ async function bytesOf(file: string | undefined): Promise<Uint8Array | undefined
   }
 }
 
-/** One folder per post, named by a hash of its permalink so any permalink makes a safe name. */
 function folderOf(permalink: string): string {
   return createHash('sha256').update(permalink).digest('hex').slice(0, 24);
 }
