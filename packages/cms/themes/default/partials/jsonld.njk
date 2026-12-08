@@ -57,7 +57,8 @@
     A page keeps its title. -#}
 {% set headline = title or (label | truncate(109, false, "…") if type == "post" else "") %}
 {#- A photo post's image is its photos, each an ImageObject captioned with
-    its alt text, in order (TASK-166); anything else's is the share image. -#}
+    its alt text, in order (TASK-166), then its share card when the CMS drew
+    one; anything else's is the share image. -#}
 {% set entryImage = metaImage | absoluteUrl if metaImage else "" %}
 {% if photos and photos.length %}
 {% set entryImage = [] %}
@@ -66,6 +67,7 @@
 {% if photo.alt %}{% set imageObject = { "@type": "ImageObject", "url": photo.url | absoluteUrl, "caption": photo.alt } %}{% endif %}
 {% set _ = entryImage.push(imageObject) %}
 {% endfor %}
+{% if shareImage.drawn %}{% set _ = entryImage.push(metaImage | absoluteUrl) %}{% endif %}
 {% endif %}
 {% set nodes = [] %}
 {% set website %}

@@ -229,9 +229,10 @@ list. Back up:
   records that the site also cannot rebuild.
 - **`compose.yaml` and `.env`**, so the stack can be recreated.
 
-`data/geekity.db` (with `-wal` and `-shm`), `data/images/` and `data/avatars/`
-are derived. You do not need to copy them. The site rebuilds the database on
-the next start, and an image variant the next time a client requests it.
+`data/geekity.db` (with `-wal` and `-shm`), `data/images/`, `data/share-cards/`
+and `data/avatars/` are derived. You do not need to copy them. The site rebuilds
+the database on the next start, and an image variant or a share card the next
+time a client requests it.
 
 The site writes a file by renaming a finished copy over the old one. A backup
 taken while the site runs therefore gets whole files. If the backup must

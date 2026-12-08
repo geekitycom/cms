@@ -10,6 +10,7 @@ import type { EmbedSubject } from './oembed.ts';
 import { classifyPath } from './paths.ts';
 import { conditionalHeaders } from './request.ts';
 import { notFound } from './status-pages.ts';
+import { requestShareCard } from './share-cards.ts';
 import { servedPath, siteView } from './site-view.ts';
 
 /**
@@ -22,7 +23,12 @@ export function oEmbed(c: Context<GeekityEnv>): Response {
   if (found === undefined) return notFound(c);
   if (request.format === undefined) return c.text('Not Implemented', 501);
 
-  const embed = oEmbedFor({ ...embedSubject(c, found), config: c.var.config, request });
+  const embed = oEmbedFor({
+    ...embedSubject(c, found),
+    config: c.var.config,
+    request,
+    shareCard: requestShareCard(c, found.document),
+  });
   return oEmbedResponse(embed, request.format, conditionalHeaders(c));
 }
 

@@ -3,7 +3,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import { writeFileAtomically } from '../files/atomic.ts';
-import { IMAGES, dataFolder } from '../files/data-files.ts';
+import { IMAGES, SHARE_CARDS, dataFolder } from '../files/data-files.ts';
 import { findAsset } from '../files/static-files.ts';
 import type { StaticAsset } from '../files/static-files.ts';
 import { isRecord } from '../util/guards.ts';
@@ -132,11 +132,15 @@ function holds<T>(kind: DerivedKind<T>, set: T | undefined, name: string): boole
 
 /**
  * Wait for every derivation and lookup running under one site's data
- * directory, and for any that starts while those finish. A failure is not this caller's to
- * report: whoever started the derivation was handed it.
+ * directory, image variants and share cards alike, and for any that starts
+ * while those finish. A failure is not this caller's to report: whoever
+ * started the derivation was handed it.
  */
 export async function settleDerivedSets(dataDir: string): Promise<void> {
-  await waitUnder(dataFolder(dataDir, IMAGES));
+  await Promise.all([
+    waitUnder(dataFolder(dataDir, IMAGES)),
+    waitUnder(dataFolder(dataDir, SHARE_CARDS)),
+  ]);
 }
 
 /**

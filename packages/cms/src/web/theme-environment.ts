@@ -95,12 +95,17 @@ function chromeContext(
   };
 }
 
+/**
+ * The page's share image, out of its own picture and the fallbacks. A page
+ * whose context already names one, a post with its drawn card, keeps it.
+ */
 function shareImageContext(
   config: ResolvedConfig,
   site: SiteData,
   context: Record<string, unknown>,
   siteOwner: AuthorContext | undefined,
 ): Record<string, unknown> {
+  if (context['shareImage'] !== undefined) return {};
   const title = [context['title'], context['label']].find(
     (value): value is string => typeof value === 'string' && value !== '',
   );

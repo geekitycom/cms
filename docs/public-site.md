@@ -17,6 +17,7 @@ Booting mounts the public site on the app. The routes are:
 | `/author/{username}/feed/` and siblings | The same, for one person, as in `/author/ada/feed/atom/`.                                                                                |
 | `/comments/feed/`                       | Every reply the inbox has been sent, as RSS 2.0.                                                                                         |
 | `{permalink}feed/`                      | One post's replies, the same way.                                                                                                        |
+| `{permalink}share-card.png`             | The post's share card, the picture its link previews show. See [The head](theme/page-shell.md#the-head).                                 |
 | `/comment/{key}/`                       | One comment left through the form, on a page of its own: see [Comments](comments.md#comments). Noindex and on no list.                   |
 | `/sitemap.xml`                          | Every public URL with its `lastmod`, for a search engine, split into an index past 50,000 of them.                                       |
 | `/sitemap-{n}.xml`                      | One file of a sitemap too big to be a single one.                                                                                        |

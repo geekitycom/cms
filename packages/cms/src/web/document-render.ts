@@ -19,6 +19,9 @@ import { neighbourContext } from './page-context.ts';
 import type { PageContexts } from './page-context.ts';
 import type { RenderDeps, RenderedPage, RenderPageOptions } from './render.ts';
 import { requestMailConfigured, requestSite } from './render-scope.ts';
+import { postShareCard } from '../images/share-cards.ts';
+import type { ShareImage } from './share-image.ts';
+import { siteColorsWithTokens } from './theme-environment.ts';
 import type { ThemeRender } from './theme-environment.ts';
 import {
   DOCUMENT_TEMPLATES,
@@ -120,10 +123,39 @@ function documentPageContext(
     ...syndicationContext(deps, document, settings),
     ...(shared === undefined ? {} : { location: locationContext(shared) }),
     ...(visibilityOf(document) === 'unlisted' ? { noindex: true } : {}),
+    ...shareCardContext(deps, document, now),
     ...extra,
   };
   const challenge = pageChallengeOf(drawn);
   return challenge === undefined ? drawn : { ...drawn, pageChallenge: challenge };
+}
+
+/**
+ * A carded post's share image is its card, at the size it is drawn; anything
+ * else is left to the fallbacks the theme environment works out.
+ */
+function shareCardContext(
+  deps: RenderDeps,
+  document: Document,
+  now: Date,
+): { shareImage?: ShareImage } {
+  const card = postShareCard({
+    config: deps.config,
+    post: document,
+    now,
+    site: deps.siteData.read(),
+    tokens: siteColorsWithTokens(deps)?.tokens.light,
+  });
+  if (card === undefined) return {};
+  return {
+    shareImage: {
+      url: card.href,
+      alt: card.alt,
+      size: { width: card.width, height: card.height },
+      card: 'summary_large_image',
+      drawn: true,
+    },
+  };
 }
 
 function pageChallengeOf(context: Record<string, unknown>): ChallengeWidget | undefined {

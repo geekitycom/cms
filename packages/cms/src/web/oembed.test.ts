@@ -187,7 +187,11 @@ describe('the endpoint (TASK-205 AC #2)', () => {
     assert.equal(typeof answer['html'], 'string');
     assert.equal(answer['width'], 600);
     assert.ok(typeof answer['height'] === 'number' && answer['height'] > 0);
-    assert.equal(answer['thumbnail_url'], undefined, 'a post with no image has no thumbnail');
+    assert.match(
+      String(answer['thumbnail_url']),
+      /^https:\/\/blog\.example\/2026\/09\/hello\/share-card\.png\?v=/,
+      'a post with no image of its own has its share card as the thumbnail',
+    );
   });
 
   it('gives a page the site author, and a note its first words for a title', async () => {

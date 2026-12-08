@@ -622,10 +622,13 @@ describe('the description, Open Graph and Twitter card tags (TASK-81 AC #1)', ()
     assert.equal(metaContent(post, 'og:url'), 'https://example.com/2026/09/hello/');
     assert.equal(metaContent(post, 'og:type'), 'article');
     assert.equal(metaContent(post, 'og:site_name'), 'A Site');
-    assert.equal(metaContent(post, 'og:image'), `https://example.com${AVATAR}`);
-    assert.equal(metaContent(post, 'twitter:card'), 'summary');
+    assert.match(
+      metaContent(post, 'og:image') ?? '',
+      /^https:\/\/example\.com\/2026\/09\/hello\/share-card\.png\?v=/,
+    );
+    assert.equal(metaContent(post, 'twitter:card'), 'summary_large_image');
     assert.equal(metaContent(post, 'twitter:title'), 'Hello');
-    assert.equal(metaContent(post, 'twitter:image'), `https://example.com${AVATAR}`);
+    assert.equal(metaContent(post, 'twitter:image'), metaContent(post, 'og:image'));
 
     assert.equal(
       metaContent(await body(cms, '/about/'), 'og:type'),
@@ -667,8 +670,8 @@ describe('the description, Open Graph and Twitter card tags (TASK-81 AC #1)', ()
     );
   });
 
-  it('leaves the image out when the site has no avatar and the entry no picture', async () => {
-    const html = await body(await sharedSite({ url: 'https://example.com' }), '/2026/09/hello/');
+  it('leaves the image out when the site has no avatar and the page no picture', async () => {
+    const html = await body(await sharedSite({ url: 'https://example.com' }), '/about/');
 
     assert.equal(metaContent(html, 'og:image'), undefined, 'an image was invented');
     assert.equal(metaContent(html, 'twitter:image'), undefined);
@@ -1007,7 +1010,7 @@ describe('the share image’s alt text and card (TASK-146 AC #3, AC #4)', () => 
       JSON.stringify({ '2026/09/avatar.png': { alt: 'A rust-coloured square' } }),
     );
 
-    for (const pathname of ['/', '/2026/09/hello/']) {
+    for (const pathname of ['/', '/about/']) {
       const html = await body(cms, pathname);
       assert.equal(metaContent(html, 'og:image:alt'), 'A rust-coloured square', pathname);
       assert.equal(metaContent(html, 'twitter:image:alt'), 'A rust-coloured square', pathname);
@@ -1058,7 +1061,7 @@ describe('the share image’s alt text and card (TASK-146 AC #3, AC #4)', () => 
   });
 
   it('prints no alt text when there is no image', async () => {
-    const html = await body(await sharedSite(), '/2026/09/hello/');
+    const html = await body(await sharedSite(), '/about/');
 
     assert.equal(metaContent(html, 'og:image:alt'), undefined);
   });
@@ -1078,7 +1081,7 @@ describe('the share image’s alt text and card (TASK-146 AC #3, AC #4)', () => 
     await upload(cms, AVATAR, 1400, 1400);
     await upload(cms, '/uploads/2026/09/hero.png', 800, 420);
 
-    const avatar = await body(cms, '/2026/09/hello/');
+    const avatar = await body(cms, '/about/');
     assert.equal(metaContent(avatar, 'twitter:card'), 'summary', 'a square went large');
     assert.equal(metaContent(avatar, 'og:image:width'), '1400');
 
@@ -1098,8 +1101,8 @@ describe('the share image falls back to a photo, then the icon (TASK-211)', () =
   const PHOTO = '/uploads/2026/09/ada.png';
   const ICON = '/uploads/2026/09/icon.png';
   const BY_GRACE: Record<string, string> = {
-    'posts/by-grace.md':
-      "---\ntitle: By Grace\ndate: '2026-09-04T09:00:00Z'\npermalink: /2026/09/by-grace/\nauthor: grace\n---\n\nHers.\n",
+    'pages/by-grace.md':
+      '---\ntitle: By Grace\npermalink: /by-grace/\nauthor: grace\n---\n\nHers.\n',
   };
 
   async function siteWith(
@@ -1117,21 +1120,21 @@ describe('the share image falls back to a photo, then the icon (TASK-211)', () =
 
   const image = (html: string): string | undefined => metaContent(html, 'og:image');
 
-  it('pictures a post or page with no image by its author’s photo (AC #1)', async () => {
+  it('pictures a page with no image by its author’s photo (AC #1)', async () => {
     const cms = await siteWith({ avatar: PHOTO }, { author: 'ada', icon: ICON });
 
-    for (const pathname of ['/2026/09/hello/', '/about/']) {
+    for (const pathname of ['/about/']) {
       const html = await body(cms, pathname);
       assert.equal(image(html), `https://example.com${PHOTO}`, pathname);
       assert.equal(metaContent(html, 'twitter:image'), `https://example.com${PHOTO}`, pathname);
     }
   });
 
-  it('pictures a post by the writer’s photo on a site with several authors (AC #1)', async () => {
+  it('pictures a page by the writer’s photo on a site with several authors (AC #1)', async () => {
     const cms = await siteWith({}, { icon: ICON });
     await addProfiledUser(cms, 'grace', { displayName: 'Grace Hopper', avatar: PHOTO });
 
-    const html = await body(cms, '/2026/09/by-grace/');
+    const html = await body(cms, '/by-grace/');
     assert.equal(image(html), `https://example.com${PHOTO}`);
     assert.equal(metaContent(html, 'og:image:alt'), 'Grace Hopper');
   });
@@ -1139,13 +1142,13 @@ describe('the share image falls back to a photo, then the icon (TASK-211)', () =
   it('pictures it by the site icon when the author has no photo (AC #1)', async () => {
     const cms = await siteWith({}, { author: 'ada', icon: ICON });
 
-    for (const pathname of ['/2026/09/hello/', '/about/']) {
+    for (const pathname of ['/about/']) {
       assert.equal(image(await body(cms, pathname)), `https://example.com${ICON}`, pathname);
     }
   });
 
   it('prints no image with neither a photo nor an icon (AC #1)', async () => {
-    const html = await body(await siteWith({}, { author: 'ada' }), '/2026/09/hello/');
+    const html = await body(await siteWith({}, { author: 'ada' }), '/about/');
 
     assert.equal(image(html), undefined);
     assert.equal(metaContent(html, 'twitter:image'), undefined);
@@ -1173,7 +1176,7 @@ describe('the share image falls back to a photo, then the icon (TASK-211)', () =
       image(await body(cms, '/2026/09/photo/')),
       'https://example.com/uploads/2026/09/hero.png',
     );
-    for (const pathname of ['/', '/2026/09/hello/', '/about/']) {
+    for (const pathname of ['/', '/about/']) {
       assert.equal(
         image(await body(cms, pathname)),
         'https://example.com/uploads/2026/09/avatar.png',
@@ -1185,7 +1188,7 @@ describe('the share image falls back to a photo, then the icon (TASK-211)', () =
   it('describes the photo and the icon, and sizes them from the sidecar (AC #4)', async () => {
     const photo = await siteWith({ avatar: PHOTO }, { author: 'ada' });
     await upload(photo, PHOTO, 400, 400);
-    const byPhoto = await body(photo, '/2026/09/hello/');
+    const byPhoto = await body(photo, '/about/');
     assert.equal(metaContent(byPhoto, 'og:image:alt'), 'Ada Lovelace');
     assert.equal(metaContent(byPhoto, 'og:image:width'), '400');
     assert.equal(metaContent(byPhoto, 'og:image:height'), '400');
@@ -1194,14 +1197,11 @@ describe('the share image falls back to a photo, then the icon (TASK-211)', () =
       path.join(photo.config.contentDir, '_data', 'media.json'),
       JSON.stringify({ '2026/09/ada.png': { alt: 'Ada at her desk' } }),
     );
-    assert.equal(
-      metaContent(await body(photo, '/2026/09/hello/'), 'og:image:alt'),
-      'Ada at her desk',
-    );
+    assert.equal(metaContent(await body(photo, '/about/'), 'og:image:alt'), 'Ada at her desk');
 
     const icon = await siteWith({}, { author: 'ada', icon: ICON });
     await upload(icon, ICON, 512, 512);
-    const byIcon = await body(icon, '/2026/09/hello/');
+    const byIcon = await body(icon, '/about/');
     assert.equal(metaContent(byIcon, 'og:image:alt'), 'A Site');
     assert.equal(metaContent(byIcon, 'og:image:width'), '512');
     assert.equal(metaContent(byIcon, 'og:image:height'), '512');
@@ -1396,7 +1396,7 @@ describe('the JSON-LD graph (TASK-81 AC #3)', () => {
     assert.equal(posting['datePublished'], '2026-09-02T09:00:00.000Z');
     assert.equal(posting['dateModified'], '2026-09-05T09:00:00.000Z');
     assert.equal(posting['description'], 'Body.');
-    assert.equal(posting['image'], `https://example.com${AVATAR}`);
+    assert.match(String(posting['image']), /\/2026\/09\/hello\/share-card\.png\?v=/);
     assert.deepEqual(posting['author'], { '@id': 'https://example.com/author/ada/#person' });
     assert.deepEqual(posting['publisher'], { '@id': 'https://example.com/author/ada/#person' });
 
@@ -1493,25 +1493,14 @@ describe('the JSON-LD headline and image of an untitled post (TASK-201)', () => 
     assert.ok(String(posting(html)['headline']).length <= 110);
   });
 
-  it('pictures a post with no image of its own by its author’s photo (AC #2)', async () => {
+  it('pictures a post with no image of its own by its share card (AC #2)', async () => {
     const cms = await siteOfAda({ avatar: '/uploads/2026/09/ada.png' }, { icon: '/uploads/i.png' });
 
     for (const pathname of ['/2026/09/short-note/', '/2026/09/hello/']) {
-      assert.equal(
-        posting(await body(cms, pathname))['image'],
-        'https://example.com/uploads/2026/09/ada.png',
-        pathname,
-      );
+      const html = await body(cms, pathname);
+      assert.equal(posting(html)['image'], metaContent(html, 'og:image'), pathname);
+      assert.match(String(posting(html)['image']), /\/share-card\.png\?v=/, pathname);
     }
-  });
-
-  it('pictures it by the site icon when its author has no photo (AC #2)', async () => {
-    const cms = await siteOfAda({}, { icon: '/uploads/2026/09/icon.png' });
-
-    assert.equal(
-      posting(await body(cms, '/2026/09/short-note/'))['image'],
-      'https://example.com/uploads/2026/09/icon.png',
-    );
   });
 
   it('keeps a post’s own image (AC #2)', async () => {

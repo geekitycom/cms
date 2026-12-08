@@ -11,6 +11,7 @@ import { feedExcerpt } from '../content/excerpt.ts';
 import { escapeXml } from './feed-xml.ts';
 import { contentEtag, isNotModified } from './negotiate.ts';
 import type { ConditionalHeaders } from './negotiate.ts';
+import type { PostShareCard } from '../images/share-cards.ts';
 import { shareImage } from './share-image.ts';
 import { formatDate } from '../theme/templates.ts';
 
@@ -107,14 +108,20 @@ export interface EmbedSubject {
  * card, then a hidden sandboxed frame of {@link EMBED_PATH}: a consumer that
  * keeps the html as given shows the blockquote, one that strips iframes still
  * has it, and WordPress, which keeps only the frame, shows that once the page
- * inside has told it how tall it is. The thumbnail is the
- * document's own `image`, never the site's avatar, and only when its size is
- * recorded: the spec requires the size with the URL, and a render never opens
- * an image. One wider or taller than the consumer allows is left
- * out, because the spec says it must respect `maxwidth` and `maxheight` too.
+ * inside has told it how tall it is. The thumbnail is the post's share card
+ * when it has one, else the document's own `image`, never the site's avatar,
+ * and only when its size is known: the spec requires the size with the URL,
+ * and a render never opens an image. One wider or taller than the consumer
+ * allows is left out, because the spec says it must respect `maxwidth` and
+ * `maxheight` too.
  */
 export function oEmbedFor(
-  input: EmbedSubject & { config: ImageConfig & { baseUrl: string }; request: OEmbedRequest },
+  input: EmbedSubject & {
+    config: ImageConfig & { baseUrl: string };
+    request: OEmbedRequest;
+    /** The post's share card, which is its thumbnail when it has one. */
+    shareCard?: PostShareCard | undefined;
+  },
 ): OEmbedRich {
   const { document, label: title, author, config, site, request } = input;
   const url = (pathname: string): string => absoluteUrl(pathname, config.baseUrl);
@@ -122,13 +129,17 @@ export function oEmbedFor(
   const width = Math.min(DEFAULT_WIDTH, request.maxwidth ?? DEFAULT_WIDTH);
   const height = Math.min(DEFAULT_HEIGHT, request.maxheight ?? DEFAULT_HEIGHT);
 
-  const image = shareImage({
-    config,
-    image: document.extra['image'],
-    imageAlt: document.extra['imageAlt'],
-    title,
-    fallbacks: [],
-  });
+  const card = input.shareCard;
+  const image =
+    card === undefined
+      ? shareImage({
+          config,
+          image: document.extra['image'],
+          imageAlt: document.extra['imageAlt'],
+          title,
+          fallbacks: [],
+        })
+      : { url: card.href, size: { width: card.width, height: card.height } };
   const thumbnail =
     image?.size !== undefined &&
     image.size.width <= (request.maxwidth ?? Infinity) &&
