@@ -18,8 +18,9 @@ import {
   copyCitedPicture,
   sweepCitedPictures,
 } from './cited-picture.ts';
-import type { CitedPictureConfig, PictureSource } from './cited-picture.ts';
+import type { CitedImage, CitedPictureConfig, PictureSource } from './cited-picture.ts';
 import { fetchReplyContext } from './reply-context.ts';
+import { knownEndpoint } from './reply-context/oembed.ts';
 import type { FediverseLookup, ReplyContext } from './reply-context.ts';
 
 export const CITED_SLUG_TIMEOUT_MS = 3_000;
@@ -74,9 +75,10 @@ export interface ReplyContextService {
    */
   handle(change: DocumentChange): void;
   /**
-   * Read every page a post cites by its bare URL, and sweep the cited
-   * pictures no post names. Run when the site starts serving, because a scan
-   * of an index that is already up to date reports no change.
+   * Read every page a post cites by its bare URL, bring each video thumbnail
+   * the CMS copied at YouTube's small size up to the large still, and sweep
+   * the cited pictures no post names. Run when the site starts serving,
+   * because a scan of an index that is already up to date reports no change.
    */
   catchUp(): void;
   /**
@@ -228,6 +230,15 @@ export function createReplyContextService(
     await sweep();
   }
 
+  async function enlarge(target: string): Promise<void> {
+    const fetched = await fetchReplyContext(target, { lookup, fediverse });
+    const larger = fetched.ok ? fetched.picture?.larger : undefined;
+    if (larger === undefined) return;
+    const copied = await copyCitedImage(larger.url, { lookup, config, minWidth: larger.width });
+    if (copied === undefined) return;
+    await writeBack(target, (value) => enlargedCitation(value, copied));
+  }
+
   async function attachImages(
     target: string,
     context: ReplyContext,
@@ -283,6 +294,8 @@ export function createReplyContextService(
     catchUp() {
       const bare = new Set(store.listAll().flatMap(bareTargetsOf));
       for (const target of bare) void queueRead(target);
+      const small = new Set(store.listAll().flatMap(smallThumbnailTargetsOf));
+      for (const target of small) void enqueue(() => enlarge(target));
       void enqueue(sweep);
     },
 
@@ -376,6 +389,41 @@ function bareTargetsOf(document: Document | undefined): string[] {
   if (document === undefined) return [];
   const bare = citingValues(document).filter(([, value]) => isBareCitation(value));
   return [...new Set(bare.map(([target]) => target))];
+}
+
+/**
+ * The pages a post cites whose map holds a video thumbnail the CMS copied at
+ * 480×360, the size of YouTube's oEmbed thumbnail.
+ */
+function smallThumbnailTargetsOf(document: Document): string[] {
+  const small = citingValues(document).filter(
+    ([target, value]) =>
+      knownEndpoint(target) !== undefined && smallThumbnailOf(value) !== undefined,
+  );
+  return small.map(([target]) => target);
+}
+
+function smallThumbnailOf(value: unknown): Record<string, unknown> | undefined {
+  const map: unknown = Array.isArray(value) && value.length === 1 ? value[0] : value;
+  if (!isRecord(map) || !isRecord(map['photo'])) return undefined;
+  const photo = map['photo'];
+  const copied = typeof photo['url'] === 'string' && photo['url'].startsWith(CITED_PICTURE_PREFIX);
+  const small = photo['width'] === 480 && photo['height'] === 360;
+  return copied && small && photo['video'] === true ? photo : undefined;
+}
+
+/** `value` with its small video thumbnail replaced by `larger`, keeping the photo's other keys. */
+function enlargedCitation(
+  value: unknown,
+  larger: Required<CitedImage>,
+): Record<string, unknown> | undefined {
+  const photo = smallThumbnailOf(value);
+  if (photo === undefined) return undefined;
+  const map = (Array.isArray(value) ? value[0] : value) as Record<string, unknown>;
+  return {
+    ...map,
+    photo: { ...photo, url: larger.src, width: larger.width, height: larger.height },
+  };
 }
 
 function citingValues(document: Document): [string, unknown][] {

@@ -148,7 +148,12 @@ export async function fetchOembed(endpoint: string, limits: Limits): Promise<Oem
     photo !== undefined
       ? { url: photo.href, kind: 'photo' }
       : thumbnail !== undefined
-        ? { url: thumbnail.href, kind: 'thumbnail', ...(type === 'video' ? { video: true } : {}) }
+        ? {
+            url: thumbnail.href,
+            kind: 'thumbnail',
+            ...(type === 'video' ? { video: true } : {}),
+            ...largerThumbnail(thumbnail),
+          }
         : undefined;
   return {
     ...(title === undefined ? {} : { title }),
@@ -159,4 +164,15 @@ export async function fetchOembed(endpoint: string, limits: Limits): Promise<Oem
           author: { name: authorName, ...(authorUrl === undefined ? {} : { url: authorUrl.href }) },
         }),
   };
+}
+
+/**
+ * YouTube's oEmbed thumbnail is its 480×360 `hqdefault`, letterboxed. Most
+ * videos also have a 1280×720 `maxresdefault`, the still YouTube's own page
+ * names; for the rest it answers 404 or a 120×90 placeholder.
+ */
+function largerThumbnail(thumbnail: URL): Pick<PictureSource, 'larger'> {
+  const video = /^\/vi\/([\w-]+)\/[\w]+\.jpg$/.exec(thumbnail.pathname)?.[1];
+  if (thumbnail.hostname !== 'i.ytimg.com' || video === undefined) return {};
+  return { larger: { url: `https://i.ytimg.com/vi/${video}/maxresdefault.jpg`, width: 1280 } };
 }

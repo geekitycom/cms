@@ -661,6 +661,14 @@ file already has. So a map you write is never fetched or overwritten. Writing
 the map does not change `updated`. A copy of the page's picture goes under
 `content/uploads/cited/` and is deleted when no post's map names it.
 
+A post saved before the CMS kept YouTube's large still holds the 480 × 360
+thumbnail. Each time the site starts, the CMS looks for a cited video whose
+`photo` is a copy under `/uploads/cited/` at 480 × 360 and asks YouTube for the
+1280 × 720 still. When YouTube has it, the CMS copies it and changes the
+`photo` map's `url`, `width` and `height`, and keeps `alt` and the other keys.
+The small copy is deleted once no post names it. When YouTube has no large
+still, the post stays as it is, and the CMS asks again at the next start.
+
 Two posts that cite the same page each hold their own copy of what it says.
 
 The post editor shows these fields under each cited address: the page's

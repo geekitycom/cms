@@ -25,6 +25,12 @@ export interface PictureSource {
   readonly url: string;
   readonly kind: CitedPictureKind;
   readonly video?: true;
+  /**
+   * A larger copy of the picture to try before `url`. It is kept only when it
+   * is at least `width` pixels wide, because a host may answer a small
+   * placeholder for a copy it does not have.
+   */
+  readonly larger?: { readonly url: string; readonly width: number };
 }
 
 /**
@@ -59,13 +65,20 @@ interface CopyOptions {
   readonly lookup: HostLookup;
   readonly config: CitedPictureConfig;
   readonly timeoutMs?: number | undefined;
+  /** An image narrower than this is turned down before it is stored. */
+  readonly minWidth?: number | undefined;
 }
 
 export async function copyCitedPicture(
   source: PictureSource,
   options: CopyOptions,
 ): Promise<CitedPicture | undefined> {
-  const image = await copyCitedImage(source.url, options);
+  const { larger } = source;
+  const image =
+    (larger === undefined
+      ? undefined
+      : await copyCitedImage(larger.url, { ...options, minWidth: larger.width })) ??
+    (await copyCitedImage(source.url, options));
   if (image === undefined) return undefined;
   return { ...image, kind: source.kind, ...(source.video === true ? { video: true } : {}) };
 }
@@ -95,6 +108,7 @@ export async function copyCitedImage(
     return undefined;
   }
   if (size === undefined || !decodable(size)) return undefined;
+  if (size.width < (options.minWidth ?? 0)) return undefined;
 
   const name = `${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}${extension}`;
   const directory = path.join(options.config.contentDir, UPLOAD_DIRECTORY, CITED_PICTURE_DIRECTORY);

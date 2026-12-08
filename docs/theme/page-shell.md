@@ -440,6 +440,12 @@ these that the page has:
 3. Its `og:image`.
 4. Its `twitter:image`.
 
+For a YouTube video, the oEmbed thumbnail is the 480 × 360 `hqdefault`
+still, with black bars above and below the picture. The CMS asks YouTube for
+the 1280 × 720 `maxresdefault` still of the same video first, and keeps it when
+YouTube has one. YouTube does not have it for every video. When it answers 404
+or a small placeholder image, the CMS keeps the oEmbed thumbnail.
+
 The CMS copies the picture into `content/uploads/cited/` when the post is
 saved, and writes its path into the citing key's `photo`. A
 visitor's browser never requests anything from the cited site or its CDN. The
