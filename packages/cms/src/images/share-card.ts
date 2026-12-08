@@ -62,7 +62,6 @@ export interface ShareCardSite {
 export interface ShareCard {
   readonly kicker?: ShareCardKicker | undefined;
   readonly words: ShareCardWords;
-  /** The picture's bytes in any format sharp decodes. A card whose picture does not decode is drawn without one. */
   readonly picture?: Uint8Array | undefined;
   readonly site: ShareCardSite;
   readonly colours: CardColours;
@@ -388,10 +387,16 @@ async function circle(bytes: Uint8Array, size: number): Promise<Buffer | undefin
   }
 }
 
+const MOST_UPSCALE = 2;
+
 async function picturePanel(bytes: Uint8Array, colours: CardColours): Promise<Buffer | undefined> {
   try {
-    const { autoOrient } = await sharp(bytes).metadata();
-    const portrait = autoOrient.height > autoOrient.width;
+    const { width, height } = (await sharp(bytes).metadata()).autoOrient;
+    const portrait = height > width;
+    const scale = portrait
+      ? Math.min(PANEL / width, COVER_HEIGHT / height)
+      : Math.max(PANEL / width, H / height);
+    if (scale > MOST_UPSCALE) return undefined;
     return portrait ? await coverPanel(bytes, colours) : await croppedPanel(bytes);
   } catch {
     return undefined;

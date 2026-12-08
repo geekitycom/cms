@@ -279,6 +279,20 @@ describe('a share card', () => {
     }
   });
 
+  it('is drawn without a picture too small to fill the panel without blurring', async () => {
+    const none = await draw(card());
+    for (const small of [await solid(124, 120, GREEN), await solid(120, 200, BLUE)]) {
+      const drawn = await draw(card({ picture: small }));
+      assert.deepEqual(drawn.pixel(1100, 315), none.pixel(1100, 315));
+      assert.ok(inked(drawn, 800, 60, 1120, FOOTER_TOP), 'the words run the full width');
+    }
+  });
+
+  it('keeps a video still of the size a cited page offers', async () => {
+    const drawn = await draw(card({ picture: await solid(480, 360, GREEN) }));
+    assert.ok(near(drawn.pixel(1100, 315), [GREEN.r, GREEN.g, GREEN.b]));
+  });
+
   it('is drawn without an avatar that cannot be decoded', async () => {
     const drawn = await draw(
       card({ site: { name: 'A site', host: 'example.com', avatar: Buffer.from('nope') } }),
