@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.68.2](https://github.com/geekitycom/cms/compare/v0.68.1...v0.68.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **cms:** show the author's photo or the site icon on a share card ([13d3148](https://github.com/geekitycom/cms/commit/13d31484b1329312fcc743036626d40278c5e8a0))
+* **cms:** show the author's photo or the site icon on a share card ([5ca5be0](https://github.com/geekitycom/cms/commit/5ca5be085f486dd2936fe8ba3ede975dc827abfe))
+
 ## [0.68.1](https://github.com/geekitycom/cms/compare/v0.68.0...v0.68.1) (2026-12-08)
 
 
