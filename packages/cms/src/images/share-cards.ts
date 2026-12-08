@@ -95,12 +95,6 @@ export function shareCardVersion(parts: ShareCardVersionParts): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 12);
 }
 
-/** The part of the site a card names: its title, and its avatar as `site.json` writes it. */
-export interface ShareCardSiteSettings {
-  readonly title: string;
-  readonly avatar?: unknown;
-}
-
 /**
  * The card a post is shared with, or `undefined` when it is shared with
  * something else: a page, a post that is not served, and a post whose front
@@ -110,22 +104,23 @@ export function postShareCard(input: {
   config: ImageConfig & { readonly baseUrl: string };
   post: Document;
   now: Date;
-  site: ShareCardSiteSettings;
+  siteTitle: string;
+  footerPicture: string | undefined;
   /** The site's colour scheme's light-mode tokens, or `undefined` for the fallback colours. */
   tokens: ReadonlyMap<string, string> | undefined;
 }): PostShareCard | undefined {
-  const { config, post, now, site } = input;
+  const { config, post, now } = input;
   if (post.type !== 'post' || !isServed(post, now) || hasOwnImage(post)) return undefined;
 
   const content = shareCardContent(post);
   const picture = uploadFile(config, content.picture);
   const avatar =
-    typeof site.avatar === 'string'
-      ? uploadFile(config, uploadPath(site.avatar.trim()))
-      : undefined;
+    input.footerPicture === undefined
+      ? undefined
+      : uploadFile(config, uploadPath(input.footerPicture));
   const pictureStamp = stamp(picture);
   const avatarStamp = stamp(avatar);
-  const name = site.title;
+  const name = input.siteTitle;
   const host = new URL(config.baseUrl).host;
   const colours = cardColours(input.tokens);
 

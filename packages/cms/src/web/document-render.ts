@@ -8,7 +8,8 @@ import { visibilityOf } from '../content/visibility.ts';
 import { currentObjectId, readObjectIds } from '../federation/object-ids.ts';
 import type { ChallengeWidget } from '../forms/challenge.ts';
 import { MAXIMUM_FORM_AGE_SECONDS } from '../forms/protection.ts';
-import { authorContext } from '../site/authors.ts';
+import { iconSetting } from '../images/icons.ts';
+import { authorContext, siteAuthorContext } from '../site/authors.ts';
 import type { SiteSettings } from '../site/settings.ts';
 import { isRecord } from '../util/guards.ts';
 import { pingbackEndpointFor } from '../webmention/pingback.ts';
@@ -20,6 +21,7 @@ import type { PageContexts } from './page-context.ts';
 import type { RenderDeps, RenderedPage, RenderPageOptions } from './render.ts';
 import { requestMailConfigured, requestSite } from './render-scope.ts';
 import { postShareCard } from '../images/share-cards.ts';
+import type { PostShareCard } from '../images/share-cards.ts';
 import type { ShareImage } from './share-image.ts';
 import { siteColorsWithTokens } from './theme-environment.ts';
 import type { ThemeRender } from './theme-environment.ts';
@@ -130,18 +132,32 @@ function documentPageContext(
   return challenge === undefined ? drawn : { ...drawn, pageChallenge: challenge };
 }
 
+export function documentShareCard(
+  deps: RenderDeps,
+  document: Document,
+  now: Date,
+): PostShareCard | undefined {
+  const site = deps.siteData.read();
+  const users = deps.users();
+  const by = authorContext(users, document.author) ?? siteAuthorContext(users, site.author);
+  return postShareCard({
+    config: deps.config,
+    post: document,
+    now,
+    siteTitle: site.title,
+    footerPicture: [site.avatar, by?.avatar, iconSetting(site)].find(
+      (value): value is string => typeof value === 'string' && value.trim() !== '',
+    ),
+    tokens: siteColorsWithTokens(deps)?.tokens.light,
+  });
+}
+
 function shareCardContext(
   deps: RenderDeps,
   document: Document,
   now: Date,
 ): { shareImage?: ShareImage } {
-  const card = postShareCard({
-    config: deps.config,
-    post: document,
-    now,
-    site: deps.siteData.read(),
-    tokens: siteColorsWithTokens(deps)?.tokens.light,
-  });
+  const card = documentShareCard(deps, document, now);
   if (card === undefined) return {};
   return {
     shareImage: {

@@ -26,7 +26,8 @@ import type { FrontPageSlugs, SiteColors, SiteData, SiteDataSource } from '../th
 import { createThemeSource } from '../theme/themes.ts';
 import type { ThemeColors, ThemeFont, ThemeSource } from '../theme/themes.ts';
 import type { ReplyContext } from '../webmention/reply-context.ts';
-import { createDocumentPages } from './document-render.ts';
+import type { PostShareCard } from '../images/share-cards.ts';
+import { createDocumentPages, documentShareCard } from './document-render.ts';
 import { createListingPages } from './listing-render.ts';
 import { createMarkdownChrome } from './markdown-chrome.ts';
 import { createMarkdownEnvironment } from './markdown-environment.ts';
@@ -149,6 +150,7 @@ export interface Renderer {
   themeDirs(): readonly string[];
   themeColors(): ThemeColors;
   siteColors(): (SiteColors & { readonly tokens: SchemeTokens }) | undefined;
+  shareCard(document: Document, now: Date): PostShareCard | undefined;
   readonly environment: Environment;
   readonly markdownEnvironment: Environment;
 }
@@ -226,6 +228,7 @@ export function createRenderer(options: CreateRendererOptions): Renderer {
     themeDirs: () => themes.current().dirs,
     themeColors: () => themes.current().colors,
     siteColors: () => siteColorsWithTokens(deps),
+    shareCard: (document, now) => documentShareCard(deps, document, now),
     pageSize: () => postsPerPage(siteData.read()),
     taxonomyBases: () => permalinkBases(siteData.read()),
     permalinkBases: () => permalinkBases(siteData.read()),

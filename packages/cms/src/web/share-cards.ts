@@ -2,7 +2,7 @@ import type { Context, Next } from 'hono';
 
 import type { Document } from '../content/document.ts';
 import { publicDocumentAt } from '../content/permalinks.ts';
-import { postShareCard, SHARE_CARD_NAME, shareCardFile } from '../images/share-cards.ts';
+import { SHARE_CARD_NAME, shareCardFile } from '../images/share-cards.ts';
 import type { PostShareCard } from '../images/share-cards.ts';
 import {
   ASSET_VERSION_PARAM,
@@ -21,13 +21,7 @@ export function requestShareCard(
   c: Context<GeekityEnv>,
   document: Document,
 ): PostShareCard | undefined {
-  return postShareCard({
-    config: c.var.config,
-    post: document,
-    now: c.var.store.now(),
-    site: c.var.renderer.site(),
-    tokens: c.var.renderer.siteColors()?.tokens.light,
-  });
+  return c.var.renderer.shareCard(document, c.var.store.now());
 }
 
 /**

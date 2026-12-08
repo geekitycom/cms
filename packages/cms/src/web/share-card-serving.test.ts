@@ -8,7 +8,9 @@ import sharp from 'sharp';
 
 import { sandbox, signedIn } from '../admin/__testing__/harness.ts';
 import type { Cms } from '../index.ts';
+import { addUser } from '../admin/__testing__/users.ts';
 import { shareCardVersion } from '../images/share-cards.ts';
+import { setUserProfile } from '../site/users.ts';
 import type { ShareCardVersionParts } from '../images/share-cards.ts';
 
 const box = sandbox();
@@ -83,6 +85,16 @@ async function cardHref(cms: Cms, pathname: string): Promise<string> {
 async function editFile(cms: Cms, relative: string, from: string, to: string): Promise<void> {
   const file = path.join(cms.config.contentDir, ...relative.split('/'));
   await writeFile(file, (await readFile(file, 'utf8')).replace(from, to));
+}
+
+async function footerAvatar(cms: Cms): Promise<number[]> {
+  const response = await cms.app.request(await cardHref(cms, '/2026/09/hello/'));
+  const { data, info } = await sharp(Buffer.from(await response.arrayBuffer()))
+    .removeAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const at = ((510 + 32) * info.width + 96 + 32) * info.channels;
+  return [...data.subarray(at, at + 3)];
 }
 
 function cardFiles(cms: Cms): string[] {
@@ -176,6 +188,28 @@ describe('the share card cache', () => {
 
     await cms.app.request(CARD);
     assert.equal(statSync(file).mtimeMs, drawnAt, 'the card was drawn twice');
+  });
+
+  it('shows the author’s photo in the footer, else the site icon', async () => {
+    const iconed = await site({ avatar: '', icon: AVATAR });
+    assert.deepEqual(await footerAvatar(iconed), [179, 57, 0]);
+
+    const authored = await site({ avatar: '', icon: AVATAR, author: 'Ada' });
+    await writeFile(
+      path.join(authored.config.contentDir, 'uploads', 'ada.png'),
+      await png(240, 240, 90),
+    );
+    const user = addUser({
+      dataDir: authored.config.dataDir,
+      username: 'ada',
+      password: 'a password of hers',
+    });
+    await setUserProfile({
+      dataDir: authored.config.dataDir,
+      userId: user.id,
+      profile: { displayName: 'Ada', avatar: '/uploads/ada.png' },
+    });
+    assert.deepEqual(await footerAvatar(authored), [90, 57, 0]);
   });
 
   it('draws again when the post, the site’s name, its avatar or its colours change', async () => {
