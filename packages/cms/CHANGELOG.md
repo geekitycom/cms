@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.68.1](https://github.com/geekitycom/cms/compare/v0.68.0...v0.68.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **cms:** leave a picture too small for the share card off the card ([88da414](https://github.com/geekitycom/cms/commit/88da41459a1143ed5d2bda1b7c8aac6a46bc300f))
+* **cms:** leave a picture too small for the share card off the card ([91f2fce](https://github.com/geekitycom/cms/commit/91f2fce1cdff56d9b59d12e5cc0879342b05169a))
+
 ## [0.68.0](https://github.com/geekitycom/cms/compare/v0.67.0...v0.68.0) (2026-12-08)
 
 
