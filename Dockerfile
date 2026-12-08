@@ -57,7 +57,7 @@ RUN pnpm --filter @geekity/md2gemini build
 RUN pnpm --filter @geekity/cms build
 
 # The package as npm would publish it (package.json `files`: dist, admin,
-# themes, templates) with its production dependencies and nothing else: no
+# themes, templates, fonts) with its production dependencies and nothing else: no
 # sources, no tests, no devDependencies, no apps/demo and no demo theme.
 #
 # The one devDependency --prod cannot keep out is @types/node: sharp declares it
