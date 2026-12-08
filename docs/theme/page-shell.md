@@ -1162,7 +1162,9 @@ with fonts bundled in the package. The card shows:
   bookmark has a line above the words that names the verb.
 - A picture from the post, when it has one: the first photo, else the review's
   cover, else the cited page's picture, else the first image in the body. A
-  card with no picture runs its words the full width.
+  picture that would have to be enlarged more than twice to fill its panel,
+  such as a small logo, is left off. A card with no picture runs its words the
+  full width.
 - The site's avatar (`site.avatar`), its title and the host of its URL.
 
 The card is served at the post's permalink followed by `share-card.png`, as in
