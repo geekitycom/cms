@@ -22,7 +22,7 @@ import type { ImageLoading } from '../images/markup.ts';
 import type { ImageConfig } from '../images/variants.ts';
 import { escapeAttribute } from '../util/html.ts';
 import type { AuthorContext } from '../site/authors.ts';
-import { feedExcerpt } from '../content/excerpt.ts';
+import { feedExcerpt, repostExcerpt } from '../content/excerpt.ts';
 import { documentLanguage } from '../content/locale.ts';
 import { syndicationOf } from '../webmention/syndication.ts';
 
@@ -120,6 +120,12 @@ export interface DocumentContext {
    * theme prints it without asking whether it is there.
    */
   summary: string;
+  /**
+   * For a repost, the page it reposts in one line — "Reposted: its name by
+   * its author." and the excerpt its citation keeps — which is what describes
+   * a repost with no words of its own. Empty for any other post.
+   */
+  repostSummary: string;
   /** The document's URL path, the same value as `page.url`. */
   url: string;
   /** Eleventy's `page`. */
@@ -341,6 +347,7 @@ export function documentContext(
     // markup above: an excerpt is text, and the `<picture>` a site's image
     // config puts in the HTML is not something to cut words out of.
     summary: feedExcerpt(document),
+    repostSummary: repostExcerpt(document.extra),
     url: document.permalink,
     type: document.type,
     page: {

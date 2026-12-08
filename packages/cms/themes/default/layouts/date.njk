@@ -6,6 +6,7 @@
 
 {% block title %}{{ title }}{% if pagination.pageNumber > 0 %}, page {{ pagination.pageNumber + 1 }}{% endif %} &middot; {{ site.title }}{% endblock %}
 
+{% set listingSubject = "Posts from " + title %}
 {% import "partials/kicker.njk" as kicker with context %}
 {% block content %}
 <header class="archive-header">

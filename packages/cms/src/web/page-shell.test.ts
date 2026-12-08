@@ -600,16 +600,14 @@ describe('the description, Open Graph and Twitter card tags (TASK-81 AC #1)', ()
     );
   });
 
-  it('describes a page that is not an entry by the tagline', async () => {
+  it('describes the home page by the tagline and an archive by its subject', async () => {
     const cms = await sharedSite();
 
-    for (const pathname of ['/', '/tag/notes/']) {
-      assert.equal(
-        metaContent(await body(cms, pathname), 'description'),
-        'Words about words',
-        `${pathname} is not described by the tagline`,
-      );
-    }
+    assert.equal(metaContent(await body(cms, '/'), 'description'), 'Words about words');
+    assert.equal(
+      metaContent(await body(cms, '/tag/notes/'), 'description'),
+      'Posts tagged notes on A Site.',
+    );
 
     const missing = await cms.app.request('/nothing-here/');
     assert.equal(missing.status, 404);

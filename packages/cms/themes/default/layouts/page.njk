@@ -16,6 +16,10 @@
     the bio rather than in the page footer. -#}
 {% set bioAuthor = siteAuthor %}
 
+{% if archiveMonths and not description and not summary %}
+{% set listingSubject = title or "Every post" %}
+{% endif %}
+
 {% block content %}
 {% set entryUrl = page.url or url %}
 <article class="blog-post h-entry"{{ language.attr(lang) }}>
