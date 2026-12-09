@@ -80,13 +80,13 @@
     "js-yaml": "^5.5.0",
     "markdown-it": "^15.0.3",
     "markdown-it-footnote": "^4.0.0",
-    "nodemailer": "^10.6.1",
+    "nodemailer": "^10.6.3",
     "nunjucks": "^3.2.4",
     "sax": "^1.6.1",
     "semver": "^7.8.6",
     "sharp": "^0.35.6",
     "turndown": "^7.2.5",
-    "undici": "^8.14.0"
+    "undici": "^8.14.1"
   },
   "devDependencies": {
     "@11ty/eleventy": "^3.1.8",
