@@ -80,6 +80,7 @@ describe('content/_data/site.json', () => {
       robotsRules: [],
       llmsTxt: true,
       headerIcon: false,
+      pageTitlesAlone: false,
       indexNow: false,
       gemini: false,
       // The mail settings the file carries. The key and the SMTP password are

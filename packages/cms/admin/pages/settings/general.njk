@@ -87,6 +87,10 @@
        'Show the icon before the site title in the header', checked=form.header_icon,
        hint='The default theme shows it at the size of the title on every page, once the site has an icon.') }}
 
+  {{ field.checkbox('settings-page-titles-alone', fields.page_titles_alone,
+       'Leave the site title out of post and page titles', checked=form.page_titles_alone,
+       hint='A post’s browser tab and search result show its own title alone, so a long site title does not push it past what a search result shows. The front page and the archives keep the site title.') }}
+
   {% set licenseHint %}What readers may do with your posts. The footer links it, and the structured data and the feeds declare it. A post can name its own with <code>license</code> in its front matter.{% endset %}
   {% call field.select('settings-license', fields.license, 'License', error=problems.license, hintHtml=licenseHint) %}
     <option value=""{% if not form.license %} selected{% endif %}>No license (all rights reserved)</option>

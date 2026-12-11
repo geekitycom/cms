@@ -1097,7 +1097,17 @@ graph. All of it is in the `head` block. An override that only adds a tag calls
 
 **The title** is the page's title and the site title, as `Hello · Site`. A
 post with no title uses its `label` in place of a title. A page with no title,
-and the front page, use the site title alone.
+and the front page, use the site title alone. With the
+[`pageTitlesAlone`](../settings.md#page-titles) setting on, a post or page that
+has a title (or a label) prints it alone, as `Hello`.
+
+A layout that sets `archiveTitle` is named by it instead of by `title`, with
+the page number past the first page, and keeps the site title whatever
+`pageTitlesAlone` says: `Posts from 2026, page 2 · Site`. The date layout sets
+it to `Posts from` and the period, and the author layout sets it to `Posts by`
+and the author's name. `og:title` and `twitter:title` print the same name
+without the site title. The tag, category, search and home layouts override
+the `title` block instead, and `pageTitlesAlone` does not change them.
 
 **The description** of a listing whose layout sets `listingSubject` is that
 subject on the site, with the page number past the first page:

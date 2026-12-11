@@ -27,6 +27,7 @@ export const SETTINGS_PAGE_FORMS: Record<string, Record<string, string>> = {
     locale: '',
     icon: '',
     header_icon: '',
+    page_titles_alone: '',
     license: '',
     license_url: '',
     license_name: '',

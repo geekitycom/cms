@@ -44,6 +44,7 @@ export const GENERAL_SETTINGS: SettingsPage = {
     'locale',
     'icon',
     'header_icon',
+    'page_titles_alone',
     'license',
     'license_url',
     'license_name',

@@ -54,6 +54,7 @@ const STABLE_SITE_JSON_KEYS = [
   'robotsRules',
   'llmsTxt',
   'headerIcon',
+  'pageTitlesAlone',
   'indexNow',
   'gemini',
   'indexNowKey',
