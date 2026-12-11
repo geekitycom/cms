@@ -452,6 +452,7 @@ const SETTING_ROWS: SettingRows = {
   llms_txt: flag('llms_txt', 'llms_txt'),
 
   header_icon: flag('header_icon', 'header_icon'),
+  page_titles_alone: flag('page_titles_alone', 'page_titles_alone'),
 
   index_now: flag('index_now', 'index_now'),
 

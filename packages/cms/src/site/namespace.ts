@@ -491,6 +491,12 @@ export const SITE = declareNamespace({
       default: false,
       description: 'Whether the header shows the site icon before the site title.',
     },
+    page_titles_alone: {
+      fileKey: 'pageTitlesAlone',
+      type: boolean,
+      default: false,
+      description: 'Whether a post or page <title> leaves the site title off its own.',
+    },
     index_now: {
       fileKey: 'indexNow',
       type: boolean,

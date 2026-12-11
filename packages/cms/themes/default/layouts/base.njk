@@ -57,12 +57,14 @@
     or page, which is what Open Graph calls an article: a listing has
     `pagination`, and the posts page is a listing carrying a page's front
     matter, so it is a website like every other listing. -#}
-{% set listingDescription = (listingSubject + " on " + site.title + ((", page " + (pagination.pageNumber + 1)) if pagination.pageNumber > 0 else "") + ".") if listingSubject else "" %}
+{% set pageSuffix = (", page " + (pagination.pageNumber + 1)) if pagination.pageNumber > 0 else "" %}
+{% set listingDescription = (listingSubject + " on " + site.title + pageSuffix + ".") if listingSubject else "" %}
 {% set metaDescription = listingDescription or description or summary or repostSummary or site.tagline %}
 {#- A note has no title, and is named here by its first words. A page with no
     title has no name of its own, so the site title stands alone. -#}
 {% set pageTitle = title or (label if type == "post" else "") %}
-{% set metaTitle = pageTitle or site.title %}
+{% set headTitle = (archiveTitle + pageSuffix) if archiveTitle else pageTitle %}
+{% set metaTitle = headTitle or site.title %}
 {% set metaUrl = (page.url or "/") | absoluteUrl %}
 {% set metaImage = shareImage.url if shareImage else "" %}
 {% set isEntry = (type == "post" or type == "page" or type == "wiki") and not pagination %}
@@ -108,7 +110,7 @@
     <meta name="theme-color" content="{{ themeColor[mode] }}"{% if colorModes.length > 1 %} media="(prefers-color-scheme: {{ mode }})"{% endif %}>
     {% endif %}
     {% endfor %}
-    <title>{% block title %}{% if pageTitle %}{{ pageTitle }} &middot; {% endif %}{{ site.title }}{% endblock %}</title>
+    <title>{% block title %}{% if not headTitle %}{{ site.title }}{% elif site.pageTitlesAlone and not archiveTitle %}{{ headTitle }}{% else %}{{ headTitle }} &middot; {{ site.title }}{% endif %}{% endblock %}</title>
     {% if metaDescription %}
     <meta name="description" content="{{ metaDescription }}">
     {% endif %}{% if noindex %}

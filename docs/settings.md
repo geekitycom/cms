@@ -63,7 +63,8 @@ The file holds these keys:
 - `title`, `tagline`, `url`
 - `author` (a username, when the site has one author)
 - `postsPerPage`, `homepage`, `postsPage`
-- `timezone`, `language`, `locale` (when set), `icon` (when set), `headerIcon`
+- `timezone`, `language`, `locale` (when set), `icon` (when set), `headerIcon`,
+  `pageTitlesAlone`
 - `license` and `licenseName` (when a license is chosen, see [License](#license))
 - `tagBase`, `categoryBase`, `wikiBase`
 - `comments`, `commentsOnPosts`, `commentsOnPages`, `commentsCloseAfterDays`
@@ -434,6 +435,16 @@ default theme's header, inside the link home and in front of the title, on
 every page. It is off by default. `site.json` stores it as `headerIcon`. The
 header shows no icon while the box is clear, while the site has no icon, or
 while image optimization is off. See [The page shell](theme/page-shell.md).
+
+## Page titles
+
+**Leave the site title out of post and page titles** makes the `<title>` of a
+post or page its own title alone, as `Hello`, instead of `Hello · Site`. A post
+with no title uses the words it is named by. It is off by default. Turn it on
+when a long site title pushes post titles past the length a search result
+shows. The front page, a page with no title, and every archive and listing
+keep the site title. `site.json` stores it as `pageTitlesAlone`. See
+[The head](theme/page-shell.md#the-head).
 
 ## Colour scheme and mode
 
