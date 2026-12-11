@@ -52,6 +52,6 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@cfworker/json-schema": "^4.1.7"
+    "@cfworker/json-schema": "^4.1.8"
   }
 }
