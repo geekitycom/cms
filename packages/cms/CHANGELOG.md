@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.69.0](https://github.com/geekitycom/cms/compare/v0.68.2...v0.69.0) (2026-12-11)
+
+
+### Features
+
+* **cms:** name archives for what they hold and let posts drop the site title ([1f6d408](https://github.com/geekitycom/cms/commit/1f6d408c00325ca967aa9058c1a020e840b2a83c))
+* **cms:** name archives for what they hold and let posts drop the site title ([baeee94](https://github.com/geekitycom/cms/commit/baeee94ac61c36c64318e34a1d612ca471fd332d))
+
 ## [0.68.2](https://github.com/geekitycom/cms/compare/v0.68.1...v0.68.2) (2026-12-08)
 
 
