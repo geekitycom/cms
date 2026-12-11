@@ -33,7 +33,7 @@ async function site(settings: Record<string, unknown> = {}): Promise<Cms> {
   }
   const ada = addUser({ dataDir, username: 'ada', password: 'correct horse battery' });
   await setUserProfile({ dataDir, userId: ada.id, profile: { displayName: 'Ada Lovelace' } });
-  return box.open({ contentDir, dataDir, baseUrl: 'https://blog.example' });
+  return box.open({ contentDir, dataDir, baseUrl: 'https://blog.example' }, { actorKeys: ['ada'] });
 }
 
 async function head(
