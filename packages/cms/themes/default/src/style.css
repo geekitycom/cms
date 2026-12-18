@@ -1413,6 +1413,11 @@
     @apply mb-2 font-sans text-[0.72rem] font-normal tracking-[0.14em] text-muted uppercase;
   }
 
+  .interact-address {
+    @apply font-sans text-sm text-muted;
+    overflow-wrap: anywhere;
+  }
+
   .interact-buttons {
     @apply flex flex-wrap gap-2;
   }

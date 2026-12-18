@@ -45,9 +45,11 @@ visitor can reply from their own site instead.
 | `nameLength`, `bodyLength` | The `maxlength` for the two fields that have one.                                                                                                                        |
 
 `fields.trap` is a honeypot. Render it, hide it visually and from assistive
-technology, and give it `tabindex="-1"` and `autocomplete="off"`. The CMS drops
-a submission that fills it in. **Do not** remove it from a replacement partial.
-It is one of the three spam checks on the form.
+technology, and give it `tabindex="-1"` and `autocomplete="off"`. A text browser
+such as Lynx shows it anyway, so put it after the fields a person fills in and
+label it as one to leave empty. The CMS files a submission that fills it in as
+spam. **Do not** remove it from a replacement partial. It is one of the three
+spam checks on the form.
 
 ## The form challenge
 

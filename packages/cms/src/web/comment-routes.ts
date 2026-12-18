@@ -164,9 +164,9 @@ export function mountComments(app: Hono<GeekityEnv>): void {
 
     const refusal = outcome.refusal;
     if (refusal.kind === 'discarded') {
-      // Nothing is said about why. A robot that filled the honeypot, or that a
-      // checker recognised, learns exactly as much from this as from a
-      // successful post — which is the point of both defences.
+      // Nothing is said about why. A robot a checker recognised learns exactly
+      // as much from this as from a
+      // successful post — which is the point.
       return c.redirect(`${document.permalink}?${COMMENT_NOTICE_PARAM}=pending#respond`, 303);
     }
     return refusedPage(c, document, viewer, form, refusal, now);

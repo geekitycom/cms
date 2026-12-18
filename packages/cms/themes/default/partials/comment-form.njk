@@ -106,16 +106,6 @@
     #}
     <input type="hidden" name="{{ commentForm.fields.loaded }}" value="{{ commentForm.loaded }}" />
 
-    {#
-      The honeypot. Hidden from sight and from assistive technology, out of the
-      tab order, and told not to autofill: a person never sees it and never
-      fills it in, so anything that does is not a person.
-    #}
-    <div class="comment-trap" aria-hidden="true">
-      <label for="comment-website">Website</label>
-      <input id="comment-website" name="{{ commentForm.fields.trap }}" type="text" tabindex="-1" autocomplete="off" value="" />
-    </div>
-
     {#- Name and email side by side on a wide screen. -#}
     <div class="field-row">
     <p class="comment-field">
@@ -166,6 +156,19 @@
       <input id="comment-notify" name="{{ commentForm.fields.notify }}" type="checkbox" value="1"{% if commentForm.values.notify %} checked{% endif %} />
       <label for="comment-notify">Email me when somebody replies to this</label>
     </p>
+    {% endif %}
+
+    {#
+      The honeypot. Hidden by the stylesheet and from assistive technology, out
+      of the tab order, and told not to autofill. A text browser shows it all
+      the same, so it comes after the real fields and its label says to leave it
+      empty. A submission that fills it in is filed as spam.
+    #}
+    {% if not commentForm.signedInAs %}
+    <div class="comment-trap" aria-hidden="true">
+      <label for="comment-website">Leave this field empty</label>
+      <input id="comment-website" name="{{ commentForm.fields.trap }}" type="text" tabindex="-1" autocomplete="off" value="" />
+    </div>
     {% endif %}
 
     {{ challenge.widget(commentForm.challenge, "comment", "comment") }}

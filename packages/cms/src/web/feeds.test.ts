@@ -1264,6 +1264,19 @@ describe('the HTML pages', () => {
     }
   });
 
+  it("name each feed's format in its title, so a list of links tells them apart", async () => {
+    const { cms } = await sharedSite(files);
+    const html = await (await cms.app.request('/')).text();
+
+    for (const [href, format] of [
+      ['/feed/', 'RSS'],
+      ['/feed/atom/', 'Atom'],
+      ['/feed/json/', 'JSON Feed'],
+    ]) {
+      assert.match(html, new RegExp(`title="[^"]+ \\(${format}\\)" href="${href}"`));
+    }
+  });
+
   it('keep the ActivityStreams alternate on a post page', async () => {
     const { cms } = await sharedSite(files);
 
@@ -1272,7 +1285,7 @@ describe('the HTML pages', () => {
 
     assert.ok(
       head.includes(
-        '<link rel="alternate" type="application/activity+json" href="https://example.com/one/">',
+        '<link rel="alternate" type="application/activity+json" href="https://example.com/one/" title="ActivityPub version">',
       ),
       'the post still advertises its ActivityStreams object',
     );

@@ -109,9 +109,9 @@ export function mountContact(app: Hono<GeekityEnv>): void {
 
     const refusal = outcome.refusal;
     if (refusal.kind === 'discarded') {
-      // Nothing is said about why. A robot that filled the honeypot, or that a
-      // checker recognised, learns exactly as much from this as from a
-      // message that went — which is the point of both defences.
+      // Nothing is said about why. A robot a checker recognised learns exactly
+      // as much from this as from a
+      // message that went — which is the point.
       return c.redirect(sentUrl(document), 303);
     }
 

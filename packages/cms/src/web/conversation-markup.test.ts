@@ -492,7 +492,7 @@ describe('the forms (AC #4)', () => {
     ]) {
       assert.match(html, new RegExp(`name="${field}"`), `the form lost ${field}`);
     }
-    assert.match(html, /class="comment-trap"/, 'the honeypot is gone');
+    assertTrapLast(html, 'comment-trap', COMMENT_FIELDS.trap, COMMENT_FIELDS.body);
     assert.match(html, /<p class="form-submit">/, 'the button is not in a form-submit');
   });
 
@@ -511,9 +511,16 @@ describe('the forms (AC #4)', () => {
     ]) {
       assert.match(html, new RegExp(`name="${field}"`), `the form lost ${field}`);
     }
-    assert.match(html, /class="contact-trap"/, 'the honeypot is gone');
+    assertTrapLast(html, 'contact-trap', CONTACT_FIELDS.trap, CONTACT_FIELDS.message);
   });
 });
+
+function assertTrapLast(html: string, className: string, trap: string, lastField: string): void {
+  const block = new RegExp(`<div class="${className}"[^]*?</div>`).exec(html)?.[0] ?? '';
+  assert.match(block, />Leave this field empty<\/label>/);
+  assert.match(block, new RegExp(`name="${trap}"`));
+  assert.ok(html.indexOf(block) > html.indexOf(`name="${lastField}"`), 'the honeypot comes first');
+}
 
 describe('the stylesheet (AC #5)', () => {
   it('styles the comments and the reactions the way the source theme does', async () => {

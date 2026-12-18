@@ -55,16 +55,6 @@
     <input type="hidden" name="{{ contactForm.fields.page }}" value="{{ contactForm.page }}" />
     <input type="hidden" name="{{ contactForm.fields.loaded }}" value="{{ contactForm.loaded }}" />
 
-    {#
-      The honeypot. Hidden from sight and from assistive technology, out of the
-      tab order, and told not to autofill: a person never sees it and never
-      fills it in, so anything that does is not a person.
-    #}
-    <div class="contact-trap" aria-hidden="true">
-      <label for="contact-website">Website</label>
-      <input id="contact-website" name="{{ contactForm.fields.trap }}" type="text" tabindex="-1" autocomplete="off" value="" />
-    </div>
-
     {#- Name and email side by side on a wide screen. -#}
     <div class="field-row">
     <p class="contact-field">
@@ -100,6 +90,17 @@
       <span class="contact-field-error" id="contact-message-error">{{ problems.message }}</span>
       {% endif %}
     </p>
+
+    {#
+      The honeypot. Hidden by the stylesheet and from assistive technology, out
+      of the tab order, and told not to autofill. A text browser shows it all
+      the same, so it comes after the real fields and its label says to leave it
+      empty. A submission that fills it in is filed as spam.
+    #}
+    <div class="contact-trap" aria-hidden="true">
+      <label for="contact-website">Leave this field empty</label>
+      <input id="contact-website" name="{{ contactForm.fields.trap }}" type="text" tabindex="-1" autocomplete="off" value="" />
+    </div>
 
     {{ challenge.widget(contactForm.challenge, "contact", "message") }}
 

@@ -138,6 +138,9 @@ describe('the discovery link (TASK-205 AC #1)', () => {
     const cms = await sharedSite();
     for (const pathname of ['/2026/09/hello/', '/2026/09/note/', '/about/']) {
       const links = await discoveryLinks(cms, pathname);
+      const html = await (await cms.app.request(pathname)).text();
+      assert.match(html, /json\+oembed"[^>]*title="oEmbed \(JSON\)"/);
+      assert.match(html, /xml\+oembed"[^>]*title="oEmbed \(XML\)"/);
       const json = links['application/json+oembed'];
       assert.ok(json !== undefined, `${pathname} links no JSON oEmbed`);
       const href = new URL(json);

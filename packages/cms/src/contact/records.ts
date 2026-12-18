@@ -43,12 +43,13 @@ export function contactDirectory(dataDir: string): string {
 /**
  * What became of a submission, as the file records it.
  *
- * `spam` is a checker's opinion rather than a person's, and the message is
+ * `spam` is the honeypot's, the challenge's or a checker's opinion rather than
+ * a person's, and the message is
  * kept and shown on a list of its own rather than thrown away: a false
  * positive on a contact form is a customer whose message vanished, which is a
  * worse failure than a spam list somebody has to glance at. Nothing else is
- * ever written — a submission the honeypot, the clock or the rate limit
- * refused leaves no file at all, because storing those would hand an anonymous
+ * ever written — a submission the clock or the rate limit refused leaves no
+ * file at all, because storing those would hand an anonymous
  * caller a way to fill the disk.
  */
 export type ContactStatus = 'received' | 'spam';

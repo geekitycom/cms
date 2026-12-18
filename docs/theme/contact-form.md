@@ -33,7 +33,8 @@ of style rules.
 | `nameLength`, `subjectLength`, `messageLength` | The `maxlength` for the three fields that have one.                                                                                    |
 
 `fields.trap` is the same honeypot as in the comment form, with the same
-rules. Render it, hide it, and **do not** remove it from a replacement partial.
+rules. Render it, hide it, label it as one to leave empty, and **do not**
+remove it from a replacement partial.
 
 `challenge` is on `contactForm` while the site has a form challenge on, and
 absent otherwise. It holds `provider`, `siteKey`, `scriptUrl` and `field`,

@@ -19,14 +19,13 @@ import type { ContactMessage } from './records.ts';
  * the same modules, because a contact form is the same problem as a comment
  * form wearing different fields:
  *
- * 1. **The honeypot**, first, because it costs one comparison and because a
- *    submission that tripped it should not reach anything that could tell it
- *    so.
- * 2. **The age of the form** — too new to have been typed, or too old to be
+ * 1. **The age of the form** — too new to have been typed, or too old to be
  *    the form it claims to be.
- * 3. **The per-address rate limit**, the same limiter the login form and the
+ * 2. **The per-address rate limit**, the same limiter the login form and the
  *    comment form use, so one machine cannot send a hundred messages while
  *    nobody is looking.
+ * 3. **The honeypot**, which files what it catches as spam without asking
+ *    anybody else. It comes after the rate limit because it stores something.
  * 4. **{@link CommentChecker}**, the one seam a third-party service plugs
  *    into, told this is a `contact-form` rather than a comment.
  *
@@ -64,7 +63,7 @@ export type ContactRefusal =
   | { kind: 'stale' }
   /** This address has sent enough for now. `retryAfter` is in seconds. */
   | { kind: 'rate-limited'; retryAfter: number }
-  /** The honeypot was filled in, or a checker said to throw it away. */
+  /** A checker said to throw it away. */
   | { kind: 'discarded' };
 
 /** What became of a submission. */
@@ -110,10 +109,6 @@ export async function submitContactMessage(
   const { form, throttle } = options;
   const { now } = options;
 
-  // The honeypot first, because a submission that tripped it should not reach
-  // anything that could tell it why.
-  if (trapped(form.trap)) return refused({ kind: 'discarded' });
-
   const problems = contactProblems(form);
   if (Object.keys(problems).length > 0) return refused({ kind: 'invalid', problems });
 
@@ -138,13 +133,18 @@ export async function submitContactMessage(
     addressHash: hashClientAddress(options.dataDir, options.address),
   };
 
-  const challenged = await askChallenge(options.challenge, {
-    token: options.challengeToken ?? '',
-    address: options.address,
-    type: 'contact-form',
-  });
+  // A text browser shows the honeypot, so a person can fill it in: what it
+  // catches is filed as spam, where somebody can find it.
+  const caught = trapped(form.trap);
+  const challenged = caught
+    ? 'unknown'
+    : await askChallenge(options.challenge, {
+        token: options.challengeToken ?? '',
+        address: options.address,
+        type: 'contact-form',
+      });
 
-  const verdict = await ask(options, proposed, now);
+  const verdict = caught ? 'spam' : await ask(options, proposed, now);
   const status = contactStatusFor(verdict, challenged);
   if (status === 'discard') {
     // Counted against the address even so: a machine sending rubbish should

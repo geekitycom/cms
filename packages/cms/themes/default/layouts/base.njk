@@ -173,10 +173,10 @@
     {{ feeds.commentsFeedLink(commentsFeed, "Comments on: " + (pageTitle or label)) }}
     {% endif %}
     {% if activityStreams %}
-    <link rel="alternate" type="application/activity+json" href="{{ activityStreams }}">
+    <link rel="alternate" type="application/activity+json" href="{{ activityStreams }}" title="ActivityPub version">
     {% endif %}
     {% if capsuleUrl %}
-    <link rel="alternate" type="text/gemini" href="{{ capsuleUrl }}">
+    <link rel="alternate" type="text/gemini" href="{{ capsuleUrl }}" title="Gemini version">
     {% endif %}
     {% endblock %}
     {% if webmention %}
@@ -192,8 +192,8 @@
         (TASK-205), as JSON and as XML. #}
     {% if isEntry %}
     {% set oembed = "/_geekity/oembed?url=" + (metaUrl | urlencode) + "&format=" %}
-    <link rel="alternate" type="application/json+oembed" href="{{ (oembed + "json") | absoluteUrl }}" title="{{ metaTitle }}">
-    <link rel="alternate" type="text/xml+oembed" href="{{ (oembed + "xml") | absoluteUrl }}" title="{{ metaTitle }}">
+    <link rel="alternate" type="application/json+oembed" href="{{ (oembed + "json") | absoluteUrl }}" title="oEmbed (JSON)">
+    <link rel="alternate" type="text/xml+oembed" href="{{ (oembed + "xml") | absoluteUrl }}" title="oEmbed (XML)">
     {% endif %}
     {#- The site's index for language models (TASK-149), from every page,
         since a tool may land on any of them. #}
