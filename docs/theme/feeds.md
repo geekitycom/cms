@@ -1,8 +1,9 @@
 # Feeds
 
 `partials/feeds.njk` holds two macros. `feedLinks(root, title)` writes the three
-`rel="alternate"` links for a listing's RSS, Atom and JSON feeds. RSS is first,
-because most subscribers use it:
+`rel="alternate"` links for a listing's RSS, Atom and JSON feeds. It adds the
+format to each title, as in "Words (RSS)". RSS is first, because most
+subscribers use it:
 
 ```njk
 {% import "partials/feeds.njk" as feeds %}

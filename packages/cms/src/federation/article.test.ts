@@ -1740,7 +1740,7 @@ describe('a post federated again under a fresh id (TASK-417 AC #3)', () => {
     const html = await (await get(instance, '/2026/09/hello/', 'text/html')).text();
 
     assert.ok(
-      html.includes(`<link rel="alternate" type="application/activity+json" href="${REISSUED}">`),
+      html.includes(`<link rel="alternate" type="application/activity+json" href="${REISSUED}"`),
       html,
     );
   });
@@ -1809,7 +1809,7 @@ describe('the HTML post page', () => {
     assert.equal(response.status, 200);
     assert.ok(
       html.includes(
-        `<link rel="alternate" type="application/activity+json" href="${BASE_URL}/2026/09/hello/">`,
+        `<link rel="alternate" type="application/activity+json" href="${BASE_URL}/2026/09/hello/"`,
       ),
       `the page advertises its object id:\n${html}`,
     );

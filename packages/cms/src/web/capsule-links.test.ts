@@ -41,7 +41,9 @@ async function text(cms: Cms, url: string, status = 200): Promise<string> {
 }
 
 function geminiAlternate(html: string): string | undefined {
-  return /<link rel="alternate" type="text\/gemini" href="([^"]*)">/.exec(html)?.[1];
+  return /<link rel="alternate" type="text\/gemini" href="([^"]*)" title="Gemini version">/.exec(
+    html,
+  )?.[1];
 }
 
 describe('capsule links', () => {
