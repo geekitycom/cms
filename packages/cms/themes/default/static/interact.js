@@ -1,5 +1,29 @@
 (function () {
-  var dialog = document.getElementById('interact-dialog');
+  var CONTROLS =
+    '<div class="interact-buttons">' +
+    '<button type="button" commandfor="interact-dialog" command="show-modal" data-interact="like">Like</button>' +
+    '<button type="button" commandfor="interact-dialog" command="show-modal" data-interact="boost">Boost</button>' +
+    '<button type="button" commandfor="interact-dialog" command="show-modal" data-interact="reply">Reply</button>' +
+    '</div>' +
+    '<dialog id="interact-dialog" class="interact-dialog" aria-labelledby="interact-dialog-title" aria-describedby="interact-dialog-help">' +
+    '<h2 class="interact-dialog-title" id="interact-dialog-title">Like, boost or reply</h2>' +
+    '<p class="interact-help" id="interact-dialog-help">Likes, boosts and replies come from your own Mastodon or other fediverse account. Enter your server and it opens this post for you.</p>' +
+    '<form class="interact-form">' +
+    '<label for="interact-server">Your server or handle</label>' +
+    '<div class="interact-row">' +
+    '<input id="interact-server" name="server" type="text" placeholder="mastodon.social" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+    '<button type="submit">Go</button>' +
+    '</div>' +
+    '<p class="interact-error" id="interact-error" aria-live="assertive"></p>' +
+    '</form>' +
+    '<p class="interact-fallback">' +
+    '<label for="interact-url">Or paste this post\'s address into your app\'s search:</label>' +
+    '<input id="interact-url" type="text" readonly>' +
+    '</p>' +
+    '<button type="button" class="interact-close" commandfor="interact-dialog" command="close">Cancel</button>' +
+    '</dialog>';
+
+  var dialog = document.getElementById('interact-dialog') || replaceAddressWithControls();
   if (!dialog) return;
 
   var postUrl = dialog.dataset.uri;
@@ -60,6 +84,20 @@
       window.location.assign(url);
     });
   });
+
+  function replaceAddressWithControls() {
+    var section = document.querySelector('.interact[data-uri]');
+    var address = section && section.querySelector('.interact-address');
+    if (!address) return null;
+
+    var controls = document.createElement('template');
+    controls.innerHTML = CONTROLS;
+    var drawn = controls.content.querySelector('dialog');
+    drawn.dataset.uri = section.dataset.uri;
+    drawn.querySelector('#interact-url').value = section.dataset.uri;
+    address.replaceWith(controls.content);
+    return drawn;
+  }
 
   function open(event) {
     var action = event.currentTarget.dataset.interact;

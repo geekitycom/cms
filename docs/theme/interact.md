@@ -2,8 +2,9 @@
 
 A like, a boost or a fediverse reply has to come from the visitor's own
 account, on their own server. The default theme puts Like, Boost and Reply
-buttons under every post. Each button opens a dialog that asks for the
-visitor's server or handle, then sends the browser to that server's page for
+buttons under every post. Without JavaScript it shows the post's address to
+search for instead. Each button opens a dialog that asks for the visitor's
+server or handle, then sends the browser to that server's page for
 acting on the post. The visitor likes, boosts or replies there, signed in to
 their own account. The site stores nothing and receives nothing from the
 dialog. What the visitor does arrives later through the inbox, like any other
@@ -28,7 +29,15 @@ not the original's.
 
 The packaged partial draws:
 
-- a `section.interact` with an `h2.interact-title`
+- a `section.interact` with an `h2.interact-title`, whose `data-uri` is the
+  post's URL
+- a `p.interact-address` that says to search for the post's address from a
+  fediverse account, with the address as a link
+- a `<script>` tag for `static/interact.js`, deferred
+
+Without JavaScript, that is the whole section. `interact.js` replaces
+`p.interact-address` with:
+
 - three buttons in a `div.interact-buttons`, each with
   `commandfor="interact-dialog" command="show-modal"` and a `data-interact` of
   `like`, `boost` or `reply`
@@ -36,14 +45,11 @@ The packaged partial draws:
   URL. It holds a heading, a line of help, a `form.interact-form` with one
   field labelled "Your server or handle", and a `p.interact-fallback` with the
   post's URL in a read-only field
-- a `<script>` tag for `static/interact.js`, deferred
 
-The buttons open the dialog through invoker commands, so the dialog opens
-without JavaScript in a browser that supports them. The form has the `hidden`
-attribute until `interact.js` runs. Without the script, the dialog shows only
-the help and the post's URL to paste into the visitor's fediverse app's search.
-The script loads only on a page that renders the partial, so other pages ship
-no JavaScript for it.
+The script draws these because a text browser such as Lynx prints the contents
+of a closed `<dialog>`, a `<template>` or a `hidden` element. The script loads
+only on a page that renders the partial, so other pages ship no JavaScript for
+it.
 
 ## Where the visitor is sent
 
@@ -74,8 +80,11 @@ storage is blocked, the field starts empty.
 
 A site theme replaces the section with its own `partials/interact.njk`. See
 [Overriding a template](overriding-a-template.md). An override that keeps
-`interact.js` must keep the ids the script reads: `interact-dialog` with its
-`data-uri`, `interact-dialog-title`, `interact-server`, `interact-error`, the
+`interact.js` has two choices. It can keep `section.interact` with its
+`data-uri` and a `p.interact-address`, and the script draws the controls. Or it
+can draw its own dialog, and the script uses that one. Its own dialog must have
+what the script reads: the ids `interact-dialog` with its `data-uri`,
+`interact-dialog-title`, `interact-server` and `interact-error`, the classes
 `.interact-form` and `.interact-close`, and `data-interact` on each button.
 
 To remove the buttons, add an empty `partials/interact.njk` to the site theme.

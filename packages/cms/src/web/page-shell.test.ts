@@ -1638,50 +1638,27 @@ describe('the code highlighter in the shell (TASK-86 AC #2)', () => {
 });
 
 describe("Like, Boost and Reply from the visitor's own server", () => {
-  function dialog(html: string): string {
-    return /<dialog id="interact-dialog"[\s\S]*?<\/dialog>/.exec(html)?.[0] ?? '';
-  }
+  it('gives every post its address to search for, without JavaScript', async () => {
+    const cms = await sharedSite();
+    const postUrl = new URL('/2026/09/hello/', cms.config.baseUrl).href;
+    const html = await body(cms, '/2026/09/hello/');
+    const section = /<section class="interact"[\s\S]*?<\/section>/.exec(html)?.[0] ?? '';
 
-  it('offers all three on a post nobody has reacted to', async () => {
-    const html = await body(await sharedSite(), '/2026/09/hello/');
-
-    for (const action of ['like', 'boost', 'reply']) {
-      assert.match(
-        html,
-        new RegExp(
-          `<button type="button" commandfor="interact-dialog" command="show-modal" data-interact="${action}">`,
-        ),
-        `no ${action} button`,
-      );
-    }
+    assert.match(section, new RegExp(`data-uri="${postUrl}"`));
+    assert.match(section, new RegExp(`<a href="${postUrl}">${postUrl}</a>`));
     assert.match(html, /<script src="\/theme\/interact\.js\?v=[0-9a-f]{12}" defer><\/script>/);
   });
 
-  it("opens a dialog that asks for a server and shows the post's address to paste", async () => {
-    const cms = await sharedSite();
-    const postUrl = new URL('/2026/09/hello/', cms.config.baseUrl).href;
-    const html = dialog(await body(cms, '/2026/09/hello/'));
+  it('leaves the buttons and the dialog to the script, so a text browser prints neither', async () => {
+    const html = await body(await sharedSite(), '/2026/09/hello/');
 
-    assert.notEqual(html, '', 'the post has no dialog');
-    assert.match(html, /aria-labelledby="interact-dialog-title"/);
-    assert.match(html, new RegExp(`data-uri="${postUrl}"`));
-    assert.match(html, /<label for="interact-server">Your server or handle<\/label>/);
-    assert.match(
-      html,
-      /<form class="interact-form" hidden>/,
-      'the form shows before its script runs',
-    );
-    assert.match(
-      html,
-      new RegExp(`<input id="interact-url" type="text" value="${postUrl}" readonly>`),
-    );
-    assert.match(html, /command="close">Cancel<\/button>/);
+    assert.doesNotMatch(html, /<dialog|<template|data-interact=/);
   });
 
   it('is not on a listing', async () => {
     const html = await body(await sharedSite(), '/');
 
-    assert.doesNotMatch(html, /interact-dialog/);
+    assert.doesNotMatch(html, /class="interact"/);
     assert.doesNotMatch(html, /interact\.js/);
   });
 
