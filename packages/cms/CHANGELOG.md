@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.69.1](https://github.com/geekitycom/cms/compare/v0.69.0...v0.69.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **cms:** file what the honeypot catches as spam instead of dropping it ([248a62e](https://github.com/geekitycom/cms/commit/248a62e510ae377cdbd10784f51268b4272f2395))
+* **cms:** give a post's fediverse address as a link without JavaScript ([58b2d4a](https://github.com/geekitycom/cms/commit/58b2d4a05026a261d3e891c9928f2a6459e6c02b))
+* **cms:** keep the forms, fediverse section and head links usable in a text browser ([4b26880](https://github.com/geekitycom/cms/commit/4b26880c79841470b702da04d158254d689934e7))
+* **cms:** say what each feed and embed link is in its title ([f2e22d5](https://github.com/geekitycom/cms/commit/f2e22d518d23c17bd8b78a7b7c0ab7bf5d438109))
+
 ## [0.69.0](https://github.com/geekitycom/cms/compare/v0.68.2...v0.69.0) (2026-12-11)
 
 
