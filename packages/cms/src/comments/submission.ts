@@ -21,14 +21,15 @@ import type { CommentRecords } from './records.ts';
 /**
  * What happens between somebody pressing Post and a proposed comment.
  *
- * Three defences run before anything is proposed, in the order that costs least
- * and gives away least — the honeypot, the age of the form and the per-address
- * rate limit. The first two are `forms/protection.ts`, shared with the contact
- * form so the two public forms cannot drift into different rules; the
- * third is the same limiter the login form uses, over the commenter's address,
- * so one machine cannot post a hundred comments while a moderator sleeps.
+ * Two defences refuse a submission before anything is proposed: the age of the
+ * form, and the per-address rate limit, which is the same limiter the login
+ * form uses, so one machine cannot post a hundred comments while a moderator
+ * sleeps. The honeypot comes third and refuses nothing: what it catches is
+ * proposed with a verdict of spam. It and the form's age are
+ * `forms/protection.ts`, shared with the contact form so the two public forms
+ * cannot drift into different rules.
  *
- * What survives all three is handed to {@link intakeComment}, which is where
+ * What gets past the first two is handed to {@link intakeComment}, which is where
  * every comment on this site is written whatever proposed it: the checker, the
  * verdict-to-status rule, the file, the index and the notice all live there, so
  * a form submission and a webmention cannot be treated by two sets of rules.
@@ -169,7 +170,7 @@ export type CommentRefusal =
   | { kind: 'stale' }
   /** This address has posted enough for now. `retryAfter` is in seconds. */
   | { kind: 'rate-limited'; retryAfter: number }
-  /** The honeypot was filled in, or a checker said to throw it away. */
+  /** A checker said to throw it away. */
   | { kind: 'discarded' };
 
 /** What became of a submission. */
@@ -234,10 +235,6 @@ export interface CommentThrottle {
 export async function submitComment(options: SubmitCommentOptions): Promise<CommentOutcome> {
   const { records, document, form, throttle } = options;
   const { now } = options;
-  // The honeypot first, because it costs one comparison and because a
-  // submission that tripped it should not reach anything that could tell it so.
-  if (trapped(form.trap)) return refused({ kind: 'discarded' });
-
   const problems = commentProblems(form);
   if (Object.keys(problems).length > 0) return refused({ kind: 'invalid', problems });
 
@@ -248,11 +245,16 @@ export async function submitComment(options: SubmitCommentOptions): Promise<Comm
   const wait = throttle.retryAfter(keys);
   if (wait !== undefined) return refused({ kind: 'rate-limited', retryAfter: wait });
 
-  const challenged = await askChallenge(options.challenge, {
-    token: options.challengeToken ?? '',
-    address: options.address,
-    type: 'comment',
-  });
+  // A text browser shows the honeypot, so a person can fill it in: what it
+  // catches is filed as spam, where a moderator can find it.
+  const caught = trapped(form.trap);
+  const challenged = caught
+    ? 'unknown'
+    : await askChallenge(options.challenge, {
+        token: options.challengeToken ?? '',
+        address: options.address,
+        type: 'comment',
+      });
 
   const markdown = form.body.trim();
   const author = {
@@ -291,6 +293,7 @@ export async function submitComment(options: SubmitCommentOptions): Promise<Comm
     baseUrl: options.baseUrl,
     checker: options.checker,
     challenge: challenged,
+    verdict: caught ? 'spam' : undefined,
     notices: options.notices,
     address: options.address,
     userAgent: options.userAgent,

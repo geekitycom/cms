@@ -12,9 +12,10 @@ import { COMMENT_SALT, dataPath } from '../files/data-files.ts';
  * rather than once each, and neither feature can quietly drift into a weaker
  * version of the other's rules.
  *
- * 1. **The honeypot.** A field no person can see and no person fills in. A
- *    submission that filled it is dropped without a word, because telling a bot
- *    why it failed is telling it how to succeed.
+ * 1. **The honeypot.** A field the stylesheet hides, labelled as one to leave
+ *    empty for a text browser, which shows it. A submission that filled it is
+ *    filed as spam and answered like any other, because telling a bot why it
+ *    failed is telling it how to succeed.
  * 2. **The age of the form.** Something submitted a heartbeat after the page
  *    loaded was not typed, and something submitted from a form rendered last
  *    year is a replayed body. This is a speed bump rather than a control — the
@@ -31,7 +32,7 @@ import { COMMENT_SALT, dataPath } from '../files/data-files.ts';
 
 /**
  * The honeypot field, named as something a form-filling robot expects to find
- * and a person never sees.
+ * and a person leaves alone.
  *
  * The form hides it from sight and from assistive technology and carries
  * `autocomplete="off"` on it, so a browser does not helpfully fill it in.
@@ -61,7 +62,6 @@ export const MAXIMUM_FORM_AGE_SECONDS = 24 * 60 * 60;
  */
 export const FORM_MAX_BYTES = 256 * 1024;
 
-/** Whether the honeypot was filled in, which no person ever does. */
 export function trapped(value: string): boolean {
   return value.trim() !== '';
 }

@@ -171,9 +171,10 @@ as its content type gets `400`.
 Before the name and email check, a stranger's submission meets these defences,
 in order:
 
-- a honeypot field
 - a minimum time between rendering the form and submitting it
 - a per-address rate limit
+- a honeypot field. A comment that filled it in is filed as spam and nobody is
+  told. The challenge and the checker are not asked.
 - the form challenge, if the site has one. A comment with no answer, or one
   the challenge rejects, is filed as spam and nobody is told. See
   [hCaptcha](#hcaptcha).
@@ -489,8 +490,8 @@ restart.
 A `commentChecker` in the config always takes precedence. The server builds the
 Akismet checker only when the config names none.
 
-Every comment and every incoming webmention that passes the honeypot, the
-form's age and the rate limit goes to `comment-check` with these fields:
+Every comment and every incoming webmention that passes the form's age, the
+rate limit and the honeypot goes to `comment-check` with these fields:
 `blog`, `user_ip`, `user_agent`, `referrer`, `permalink`, `comment_type`
 (`comment` or `webmention`), `comment_author`, `comment_author_email`,
 `comment_author_url`, `comment_content`, `comment_date_gmt`, `blog_lang`,
@@ -558,7 +559,7 @@ While a pair is stored and hCaptcha has not refused it, the contact form and a
 stranger's comment form carry the widget, and the server checks each
 submission's `h-captcha-response` token with `siteverify`. It sends the token,
 the site key, the secret and the visitor's IP address as `remoteip`. The check
-comes after the honeypot, the form's age and the rate limit, and before the
+comes after the form's age, the rate limit and the honeypot, and before the
 comment checker.
 
 | The challenge says                                                        | What happens                                                             |
@@ -649,17 +650,17 @@ comments and messages, and the visitor's IP address is never stored.
 A message passes the same five defences as a stranger's comment, in this order,
 from the same modules, so the two public forms always follow the same rules.
 
-| Defence             | What it refuses                                                                                                   |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| The honeypot        | A hidden field a person never fills in. A submission that filled it gets the thank-you and is dropped in silence. |
-| The form's age      | Submitted under three seconds after the page loaded, or from a form rendered more than a day ago.                 |
-| The rate limit      | Five messages per address per ten minutes, on the same limiter the login form uses. The sixth is a 429.           |
-| The challenge       | The `formChallenge` seam. With an hCaptcha pair stored, that is [hCaptcha](#hcaptcha). It refuses nothing itself. |
-| The comment checker | The `commentChecker` seam, told `comment_type: contact-form`. With an Akismet key stored, that is Akismet.        |
+| Defence             | What it refuses                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| The form's age      | Submitted under three seconds after the page loaded, or from a form rendered more than a day ago.                   |
+| The rate limit      | Five messages per address per ten minutes, on the same limiter the login form uses. The sixth is a 429.             |
+| The honeypot        | A hidden field labelled to be left empty. A message that filled it goes to the Spam list, with the usual thank-you. |
+| The challenge       | The `formChallenge` seam. With an hCaptcha pair stored, that is [hCaptcha](#hcaptcha). It refuses nothing itself.   |
+| The comment checker | The `commentChecker` seam, told `comment_type: contact-form`. With an Akismet key stored, that is Akismet.          |
 
-A checker's `discard` stores nothing. Its `spam`, or a missing or failed
-challenge answer, **stores the message** on the Spam list of the Messages
-screen, and sends no email. Why: a false positive on
-a contact form loses someone's message, which is worse than a spam list to
-check. If a checker is down or throws, the server treats it as no opinion and
-stores the message as it would with no checker.
+A checker's `discard` stores nothing. Its `spam`, a filled honeypot, or a
+missing or failed challenge answer, **stores the message** on the Spam list of
+the Messages screen, and sends no email. Why: a false positive on a contact form
+loses someone's message, which is worse than a spam list to check. If a checker
+is down or throws, the server treats it as no opinion and stores the message as
+it would with no checker.

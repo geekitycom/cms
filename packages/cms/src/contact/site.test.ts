@@ -384,7 +384,7 @@ describe('sending a message', () => {
 });
 
 describe('the defences in front of the contact form', () => {
-  it('drops a submission that filled the honeypot, saying nothing (AC #3)', async () => {
+  it('files a submission that filled the honeypot as spam, saying nothing (AC #3)', async () => {
     const provider = createMemoryMailProvider();
     const { cms, dataDir, contentDir } = await site(PAGES, mailing(provider));
     await writeContactEmail(contentDir, 'inbox@example.org');
@@ -397,8 +397,25 @@ describe('the defences in front of the contact form', () => {
 
     // The same answer a message that went gets: a robot learns nothing here.
     assert.equal(response.status, 303);
-    assert.equal(listContactMessages(dataDir).length, 0, 'nothing was stored');
+    assert.equal(response.headers.get('location'), '/contact/?contact=sent#contact');
+    assert.deepEqual(
+      listContactMessages(dataDir).map(({ status, message }) => ({ status, message })),
+      [{ status: 'spam', message: submission()[CONTACT_FIELDS.message] }],
+    );
     assert.equal(provider.sent.length, 0, 'nothing was sent');
+  });
+
+  it('counts what the honeypot caught against the rate limit', async () => {
+    const { cms, dataDir } = await site(PAGES, { trustProxy: true });
+    const from = { 'x-forwarded-for': '198.51.100.7' };
+    const caught = submission({ [CONTACT_FIELDS.trap]: 'https://spam.example/' });
+
+    for (let sent = 0; sent < CONTACT_RATE_LIMIT; sent += 1) {
+      assert.equal((await send(cms, caught, from)).status, 303);
+    }
+
+    assert.equal((await send(cms, caught, from)).status, 429);
+    assert.equal(listContactMessages(dataDir).length, CONTACT_RATE_LIMIT);
   });
 
   it('refuses one submitted faster than anybody types (AC #3)', async () => {

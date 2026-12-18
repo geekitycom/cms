@@ -295,7 +295,7 @@ for (const form of FORMS) {
       assert.equal(target.provider.sent.length, 0);
     });
 
-    it('runs the honeypot and the form age before asking hCaptcha (AC #5)', async () => {
+    it('asks nobody about what the honeypot or the form age caught (AC #5)', async () => {
       const target = await site();
       const trapField = form.type === 'comment' ? COMMENT_FIELDS.trap : CONTACT_FIELDS.trap;
       const loadedField = form.type === 'comment' ? COMMENT_FIELDS.loaded : CONTACT_FIELDS.loaded;
@@ -328,7 +328,7 @@ for (const form of FORMS) {
 
       assert.equal(siteverify.length, 0);
       assert.equal(target.checked.length, 0);
-      assert.deepEqual(await form.statuses(target), []);
+      assert.deepEqual(await form.statuses(target), ['spam'], 'only the honeypot stores');
     });
 
     it('throws away what the challenge failed and the checker said to discard', async () => {

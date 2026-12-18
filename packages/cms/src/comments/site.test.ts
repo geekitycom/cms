@@ -371,7 +371,7 @@ describe('leaving a comment', () => {
 });
 
 describe('the defences in front of the form', () => {
-  it('drops a submission that filled the honeypot, saying nothing about it', async () => {
+  it('files a submission that filled the honeypot as spam, saying nothing about it', async () => {
     const { cms } = await site();
 
     const response = await submit(
@@ -382,7 +382,11 @@ describe('the defences in front of the form', () => {
     // It looks exactly like a comment that was held, which is what a robot
     // filling the trap should learn from it: nothing.
     assert.equal(response.status, 303);
-    assert.equal(cms.admin.listComments({}).length, 0);
+    assert.match(response.headers.get('location') ?? '', /=pending#respond$/);
+    assert.deepEqual(
+      cms.admin.listComments({}).map((comment) => comment.status),
+      ['spam'],
+    );
   });
 
   it('refuses one posted faster than anybody types, and keeps the words', async () => {
