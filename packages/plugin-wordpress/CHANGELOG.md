@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.0](https://github.com/geekitycom/cms/compare/plugin-wordpress-v0.16.0...plugin-wordpress-v0.17.0) (2026-12-19)
+
+
+### Features
+
+* **cms:** link a blogroll and refresh the opml lists on demand ([be5dcdd](https://github.com/geekitycom/cms/commit/be5dcdd48a868f0dad08409aa1c90236fc6d9813))
+* **cms:** link a blogroll and refresh the opml lists on demand ([eb8ca72](https://github.com/geekitycom/cms/commit/eb8ca72c8ba10c74fd28277c6681ec906f827e18))
+
 ## [0.16.0](https://github.com/geekitycom/cms/compare/plugin-wordpress-v0.15.1...plugin-wordpress-v0.16.0) (2026-12-08)
 
 
