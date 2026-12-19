@@ -1405,6 +1405,27 @@
     @apply text-xs;
   }
 
+  .mentions-section {
+    @apply mt-14 mb-10;
+  }
+
+  .mention-list {
+    @apply m-0 list-none space-y-6 p-0;
+  }
+
+  .mention-list + .facepile {
+    @apply mt-6;
+  }
+
+  .mention-excerpt {
+    @apply mt-2;
+    overflow-wrap: anywhere;
+  }
+
+  .mention-link {
+    @apply target font-sans text-sm;
+  }
+
   .interact {
     @apply mt-10;
   }

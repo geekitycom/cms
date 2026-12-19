@@ -101,6 +101,12 @@ export interface Interaction {
   readonly url: string | null;
   /** What it says, sanitised and ready to print. Empty for a like or a boost. */
   readonly content: string;
+  /**
+   * What a mention says about the post, as plain text: a passage of
+   * {@link content}. Absent on every other kind, and on a mention that says
+   * nothing beyond its link.
+   */
+  readonly excerpt?: string;
   /** What a form comment's author typed, which {@link content} was rendered from. */
   readonly markdown?: string;
   /** When it was published, or when it arrived if it did not say. */

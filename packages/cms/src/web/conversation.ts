@@ -4,6 +4,7 @@ import { isListed, isServed } from '../content/served.ts';
 import { isKey, commentPageHref, feedGuid, repliesKey } from '../content/guids.ts';
 import { readAllQuoteAuthorizations } from '../federation/quotes.ts';
 import { replyFrom } from '../store/inbox-replies.ts';
+import { siteLinkKey } from '../content/site-links.ts';
 import { absoluteUrl } from '../util/url.ts';
 import type {
   CommentThread,
@@ -26,7 +27,7 @@ import {
 import { authorNaming, federatedInteraction, quotesOf } from './activity-folding.ts';
 import type { ConversationContext, Reading } from './conversation-context.ts';
 import { newestFirst } from './conversation-feed.ts';
-import { documentAuthor, gather } from './conversation-gather.ts';
+import { addressesOf, documentAuthor, gather } from './conversation-gather.ts';
 import {
   commentedPost,
   documentNamed,
@@ -45,6 +46,7 @@ import {
   sortThread,
   threadOf,
 } from './conversation-threads.ts';
+import { mentionExcerpt } from './mention-excerpt.ts';
 
 /**
  * The conversation under a post, in one shape whatever it is made of, and the
@@ -113,7 +115,7 @@ function postConversation(context: Reading, document: Document): Conversation {
     replies,
     likes,
     boosts,
-    mentions,
+    mentions: withExcerpts(context, document, said.root, mentions),
     rsvps,
     counts: {
       replies: counted,
@@ -124,6 +126,33 @@ function postConversation(context: Reading, document: Document): Conversation {
       total: counted + likes.length + boosts.length + mentions.length + answered,
     },
   };
+}
+
+function withExcerpts(
+  context: Reading,
+  document: Document,
+  root: string,
+  mentions: readonly Interaction[],
+): Interaction[] {
+  if (mentions.length === 0) return [];
+  const addresses = new Set(addressesOf(context, document, root).map(pageUrlKey));
+  const homepage = pageUrlKey(absoluteUrl('/', context.baseUrl));
+  const linksToPost = (href: string): boolean => {
+    if (addresses.has(pageUrlKey(href))) return true;
+    const withoutQuery = pageUrlKey(href.replace(/[?#].*$/s, ''));
+    const namesAnotherPage = withoutQuery === homepage && URL.parse(href)?.search !== '';
+    return !namesAnotherPage && addresses.has(withoutQuery);
+  };
+  return mentions.map((mention) => {
+    const excerpt = mentionExcerpt(mention.content, linksToPost);
+    return excerpt === undefined ? mention : { ...mention, excerpt };
+  });
+}
+
+function pageUrlKey(url: string): string {
+  if (!URL.canParse(url)) return url;
+  const { host, pathname, search } = new URL(url);
+  return `${host}${siteLinkKey(pathname)}${search}`;
 }
 
 /**

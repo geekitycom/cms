@@ -27,13 +27,17 @@ to a page whether it is open or closed, the same as webmentions to a post.
 
 `partials/conversation.njk` is the whole section:
 
-1. A `div.reactions-section` of the likes, the boosts and the mentions, as
-   facepiles grouped by kind.
-2. The thread, as `div#comments.comments-area`.
+1. A `div.reactions-section` of the likes and the boosts, as facepiles grouped
+   by kind.
+2. A `div.mentions-section` of the mentions, each with its `excerpt`. When no
+   mention has an excerpt, the mentions are a facepile in the
+   `reactions-section`.
+3. The thread, as `div#comments.comments-area`.
 
 To replace it, add a `partials/conversation.njk` to the site's theme, the same
-as any other template. The partial defines two macros,
-`face(item, icon, href)` and `group(items, label, kind, icon, source)`. To place
+as any other template. The partial defines three
+macros: `face(item, icon, href)`, `group(items, label, kind, icon, source)` and
+`mention(item)`. To place
 the pieces yourself, import them in a layout:
 
 ```njk
@@ -53,7 +57,7 @@ h-cite`s. The page it answers finds them there when it receives a salmention
 `partials/conversation.njk` twice and sets `conversationPart`:
 
 - `"replies"`, inside the entry, for the thread.
-- `"reactions"`, below the entry, for the facepiles. Their links are not part
+- `"reactions"`, below the entry, for the facepiles and the mentions. Their links are not part
   of the entry.
 
 When `conversationPart` is unset, the partial prints the whole section.
@@ -101,6 +105,7 @@ Each entry, whether a reply, a like or a boost, is:
 | `author.username` | The site user they are, or `null`: whoever wrote a reply post, or the user a comment imported from the site this one replaced names (a WordPress comment written signed in). Such a comment's `author` is that user's, as a reply post's is: their display name, avatar and author archive.                                                                                                                                                                                   |
 | `url`             | Where it can be read: the remote note's `url` for a fediverse reply or quote, the source page for a webmention, and `/comment/{key}/`, its own page, for a native comment (see [A comment's own page](#a-comments-own-page)).                                                                                                                                                                                                                                                 |
 | `content`         | The text, **already sanitised**. Print it with `\| safe`. Empty for a like or a boost.                                                                                                                                                                                                                                                                                                                                                                                        |
+| `excerpt`         | On a `mention` with words: a plain-text passage of about 280 characters of what it says about the post. Not HTML, so print it without `\| safe`. Absent otherwise. See [What a mention says](#what-a-mention-says).                                                                                                                                                                                                                                                           |
 | `published`       | A `Date`: when it was published, or when it arrived if it did not say. Use the `date` filter.                                                                                                                                                                                                                                                                                                                                                                                 |
 | `inReplyTo`       | What it answers: the post's ActivityPub id or another reply's id. `null` for a reaction.                                                                                                                                                                                                                                                                                                                                                                                      |
 | `status`          | `"published"`. Recorded for the sources that are moderated.                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -133,6 +138,20 @@ spam comment's placeholder is where the comment would be. A deleted comment's
 placeholder is directly under the post, because the CMS does not know what the
 comment answered. `counts.replies` and the comments feeds count and carry only
 the visible replies.
+
+### What a mention says
+
+A mention's `content` is the whole page that links to the post, which can be
+long and about other things. Its `excerpt` is the part about the post. The CMS
+picks it from `content` each time it reads the conversation, so mentions
+received before this key existed have one too:
+
+1. The paragraph that links to the post, when it has at least four words
+   beside the link. A long paragraph is cut around the link.
+2. Otherwise, the first text that does not link to the post.
+
+Quotations are skipped, because they are often the post's own words. A mention
+that is only a link or a quotation has no `excerpt`.
 
 ### Why `content` is safe to print
 
@@ -190,6 +209,11 @@ A face is a round `u-photo` avatar. If the site has no picture of a reaction's
 author, the face is the emoji badge of its kind and a `.reaction-name`. Likes
 and boosts link to the person. A mention links to the page it came from,
 because the page is what the visitor wants to read.
+
+A mention with an `excerpt` is an `li.mention.h-entry` in an `ol.mention-list`,
+with `id="comment-{{ item.key }}"`. It shows the author and the date, the
+excerpt in a `p.mention-excerpt.p-summary`, and a link to the page. Mentions
+without an `excerpt` are a facepile under the list. The heading counts both.
 
 ### A closed post
 

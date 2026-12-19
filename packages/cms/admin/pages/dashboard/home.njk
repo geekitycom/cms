@@ -1,4 +1,5 @@
 {% extends "layouts/shell.njk" %}
+{% from "components/alert.njk" import alert %}
 {% from "components/stat.njk" import stats, stat %}
 {% from "components/dashboard-widget.njk" import widgetBody, alertCard, widgetSkeleton %}
 {% from "components/tabs.njk" import tabs %}
@@ -45,6 +46,20 @@
 
 {% block content %}
   <h1 class="mb-6 text-2xl font-bold">Dashboard</h1>
+  {% if setupWarnings.length %}
+    <div class="mb-6">
+      {% call alert(color='warning', polite=true) %}
+        <div>
+          <h2 class="font-semibold">Finish setting up this site</h2>
+          <ul class="mt-2 list-disc space-y-1 ps-5">
+            {% for warning in setupWarnings %}
+              <li>{{ warning.text }} <a class="link" href="{{ warning.href }}">{{ warning.linkLabel }}</a>.</li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endcall %}
+    </div>
+  {% endif %}
   {% if waitUrl %}
     <noscript>
       <p class="mb-6">Some cards load once the page is open, which needs JavaScript. <a class="link" href="{{ waitUrl }}">Show the dashboard with every card loaded</a>.</p>

@@ -172,14 +172,14 @@ it holds what a reader of the HTML may see and nothing more: no pending, spam
 or deleted comment, and no fediverse reply its author withdrew. See
 [The conversation](conversation.md). Its keys are:
 
-| Key        | What it is                                                                                                        |
-| ---------- | ----------------------------------------------------------------------------------------------------------------- |
-| `replies`  | The replies to the document, oldest first, each with its own `replies`, threaded as the HTML threads them.        |
-| `likes`    | The likes, oldest first. Each is a `label`, the person's name, and a `url`, their profile, when the site has one. |
-| `boosts`   | The boosts and reposts, in the same shape.                                                                        |
-| `mentions` | The pages that mention the document, in the same shape. The `url` is the mentioning page, as in the facepile.     |
-| `rsvps`    | An event's answers, each `{ value, label, people }`, with `people` in the same shape.                             |
-| `counts`   | The HTML's `counts`: `replies` through the whole thread, `likes`, `boosts`, `mentions`, `rsvps` and `total`.      |
+| Key        | What it is                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `replies`  | The replies to the document, oldest first, each with its own `replies`, threaded as the HTML threads them.                                        |
+| `likes`    | The likes, oldest first. Each is a `label`, the person's name, and a `url`, their profile, when the site has one.                                 |
+| `boosts`   | The boosts and reposts, in the same shape.                                                                                                        |
+| `mentions` | The pages that mention the document, in the same shape. The `url` is the mentioning page. One with words has an `excerpt` of them, as plain text. |
+| `rsvps`    | An event's answers, each `{ value, label, people }`, with `people` in the same shape.                                                             |
+| `counts`   | The HTML's `counts`: `replies` through the whole thread, `likes`, `boosts`, `mentions`, `rsvps` and `total`.                                      |
 
 Each reply is:
 
