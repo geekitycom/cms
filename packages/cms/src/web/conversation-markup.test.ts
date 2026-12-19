@@ -395,7 +395,7 @@ describe('the reactions under a post (AC #1)', () => {
 
     assert.match(
       said,
-      /<p class="mention-excerpt p-summary">I read Hello &amp; liked it a lot\.<\/p>/,
+      /<p class="mention-excerpt p-summary">I read Hello &amp; liked it a lot\. …<\/p>/,
     );
     assert.match(said, /href="https:\/\/grace\.example\/"[^>]*>Grace Hopper<\/a>/);
     assert.match(said, /<time class="dt-published" datetime="2026-09-11T12:00:00\.000Z">/);
