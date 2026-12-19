@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.71.0](https://github.com/geekitycom/cms/compare/v0.70.0...v0.71.0) (2026-12-19)
+
+
+### Features
+
+* **cms:** let a mention excerpt run past one paragraph ([a3dc799](https://github.com/geekitycom/cms/commit/a3dc799ec32a655ff82fff8029eeea5ef6c2a30f))
+* **cms:** let a mention excerpt run past one paragraph ([a9696d5](https://github.com/geekitycom/cms/commit/a9696d5f5ff83a893ff043968f2775ffec23a81a))
+
+
+### Bug Fixes
+
+* **cms:** put a page's date after everything it shows ([1b6b4f8](https://github.com/geekitycom/cms/commit/1b6b4f8daa73f1d8dbd1f408247433678e10b6df))
+* **cms:** put a page's date after everything it shows ([5272eb6](https://github.com/geekitycom/cms/commit/5272eb66e3cd329f0c715b1b125199a4de5c2fa3))
+
 ## [0.70.0](https://github.com/geekitycom/cms/compare/v0.69.1...v0.70.0) (2026-12-19)
 
 
