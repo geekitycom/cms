@@ -431,6 +431,18 @@ export const SITE = declareNamespace({
           ? undefined
           : 'A subscription list is an absolute http:// or https:// URL, or empty.',
     },
+    blogroll_opml: {
+      fileKey: 'blogrollOpml',
+      type: normalized(normalizeWebAddress),
+      default: '',
+      description:
+        'The OPML list served flat at /.well-known/recommendations.opml and linked as the ' +
+        'blogroll. Empty links the following list.',
+      check: (value) =>
+        value === '' || normalizeWebAddress(value) !== undefined
+          ? undefined
+          : 'A blogroll is an absolute http:// or https:// URL, or empty.',
+    },
     feed_size: {
       fileKey: 'feedSize',
       type: wholeNumber(1, { coerced: true }),

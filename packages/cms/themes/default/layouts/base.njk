@@ -203,6 +203,9 @@
     {% if following and atRoot %}
     <link rel="following" type="text/x-opml" title="{{ following.title }}" href="{{ following.href }}">
     {% endif %}
+    {% if blogroll and atRoot %}
+    <link rel="blogroll" type="text/xml" title="{{ blogroll.title }}" href="{{ blogroll.href }}">
+    {% endif %}
     {% if atRoot and soloAuthor %}
     {% if soloAuthor.url %}
     <link rel="me" href="{{ soloAuthor.url | url }}">

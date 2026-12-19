@@ -17,9 +17,15 @@ import { createTemplateEnvironment, useThemeDirs } from '../theme/templates.ts';
 import { findThemeFile } from '../theme/themes.ts';
 import type { ChosenTheme } from '../theme/themes.ts';
 import type { PhotoContext } from './context.ts';
-import { servedFollowing } from '../following/list.ts';
+import { BLOGROLL, FOLLOWING, servedFollowing } from '../following/list.ts';
+import type { SubscriptionList } from '../following/list.ts';
 import { absoluteUrl } from '../util/url.ts';
-import { FOLLOWING_OPML_PATH, followingTitle } from './following-opml.ts';
+import {
+  BLOGROLL_OPML_PATH,
+  blogrollTitle,
+  FOLLOWING_OPML_PATH,
+  followingTitle,
+} from './following-opml.ts';
 import { LLMS_TXT_PATH } from './llms.ts';
 import type { RenderDeps } from './render.ts';
 import { pluginTagsContext, requestDevMode, requestSignedIn } from './render-scope.ts';
@@ -167,14 +173,30 @@ function followingContext(
   site: SiteData,
   context: Record<string, unknown>,
 ): Record<string, unknown> {
-  const source = site['followingOpml'];
-  if (currentUrl(context) !== '/' || typeof source !== 'string') return {};
-  if (servedFollowing(config.dataDir, source) === undefined) return {};
+  if (currentUrl(context) !== '/') return {};
+  const linked = (
+    which: SubscriptionList,
+    source: unknown,
+    pathname: string,
+  ): string | undefined =>
+    typeof source === 'string' && servedFollowing(config.dataDir, which, source) !== undefined
+      ? absoluteUrl(pathname, config.baseUrl)
+      : undefined;
+
+  const following = linked(FOLLOWING, site['followingOpml'], FOLLOWING_OPML_PATH);
+  // A blogroll that is set and not fetched yet is not the following list: a
+  // tool may take everyone on it as allowed to mention the site.
+  const blogroll =
+    (site['blogrollOpml'] ?? '') === ''
+      ? following
+      : linked(BLOGROLL, site['blogrollOpml'], BLOGROLL_OPML_PATH);
   return {
-    following: {
-      href: absoluteUrl(FOLLOWING_OPML_PATH, config.baseUrl),
-      title: followingTitle(site.title),
-    },
+    ...(following === undefined
+      ? {}
+      : { following: { href: following, title: followingTitle(site.title) } }),
+    ...(blogroll === undefined
+      ? {}
+      : { blogroll: { href: blogroll, title: blogrollTitle(site.title) } }),
   };
 }
 

@@ -93,6 +93,7 @@ describe('the core declarations', () => {
       'indieauth-activity.json': 'rebuildable',
       'notification-digests.json': 'rebuildable',
       'following.json': 'rebuildable',
+      'blogroll.json': 'rebuildable',
       'micropub-media.json': 'rebuildable',
       'geekity.db': 'rebuildable',
       'geekity.db-wal': 'rebuildable',

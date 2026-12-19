@@ -569,6 +569,8 @@ async function settings(cms: Cms): Promise<void> {
     1,
     'the following list was fetched',
   );
+  await cms.settings.set('site', new Map([['blogroll_opml', FOLLOWING]]), 'admin');
+  assert.equal((await cms.blogroll.refresh())?.list?.feeds.length, 1, 'the blogroll was fetched');
   await cms.settings.set('maintenance', new Map([['on', true]]), 'admin');
   await cms.settings.set('dev_mode', new Map([['on', true]]), 'admin');
 }

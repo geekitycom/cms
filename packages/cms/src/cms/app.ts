@@ -94,6 +94,8 @@ export function createApp(
     c.set('siteRecords', services.siteRecords);
     c.set('mail', services.mail);
     c.set('notifications', services.notifications);
+    c.set('following', services.following);
+    c.set('blogroll', services.blogroll);
     c.set('redirects', services.redirects);
     c.set('maintenance', services.maintenance);
     c.set('indieauth', services.indieauth);

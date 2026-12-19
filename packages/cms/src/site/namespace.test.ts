@@ -44,6 +44,7 @@ const STABLE_SITE_JSON_KEYS = [
   'fediverseReplies',
   'notifyServer',
   'followingOpml',
+  'blogrollOpml',
   'feedSize',
   'feedUpdatePeriod',
   'feedUpdateFrequency',

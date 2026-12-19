@@ -32,17 +32,29 @@ const RECORD: FollowingRecord = {
   },
 };
 
-async function site(options: { followingOpml?: string; record?: FollowingRecord }): Promise<Cms> {
+async function site(options: {
+  followingOpml?: string;
+  record?: FollowingRecord;
+  blogrollOpml?: string;
+  blogroll?: FollowingRecord;
+}): Promise<Cms> {
   const contentDir = await box.dir('geekity-following-content-');
   const dataDir = await box.dir('geekity-following-data-');
   await mkdir(path.join(contentDir, '_data'), { recursive: true });
   await writeFile(
     path.join(contentDir, '_data', 'site.json'),
-    JSON.stringify({ title: 'Engines', followingOpml: options.followingOpml ?? '' }),
+    JSON.stringify({
+      title: 'Engines',
+      followingOpml: options.followingOpml ?? '',
+      blogrollOpml: options.blogrollOpml ?? '',
+    }),
     'utf8',
   );
   if (options.record !== undefined) {
     await writeFile(path.join(dataDir, 'following.json'), JSON.stringify(options.record), 'utf8');
+  }
+  if (options.blogroll !== undefined) {
+    await writeFile(path.join(dataDir, 'blogroll.json'), JSON.stringify(options.blogroll), 'utf8');
   }
   return box.open({ contentDir, dataDir, baseUrl: 'https://blog.example' });
 }
@@ -53,6 +65,7 @@ async function get(cms: Cms, pathname: string, headers: Record<string, string> =
 }
 
 const FOLLOWING_LINK = /<link rel="following"[^>]*>/;
+const BLOGROLL_LINK = /<link rel="blogroll"[^>]*>/;
 
 describe('/.well-known/following.opml', () => {
   it('is the stored list as flat OPML 2.0', async () => {
@@ -128,8 +141,62 @@ describe('/.well-known/following.opml', () => {
   });
 });
 
-describe('the front page’s rel=following link', () => {
-  it('points at the list while one is served', async () => {
+describe('a blogroll of its own', () => {
+  const ROLL = 'https://public.example/blogroll.opml';
+  const FETCHED: FollowingRecord = {
+    source: ROLL,
+    list: {
+      feeds: [{ text: 'Brine', xmlUrl: 'https://brine.example/rss' }],
+      fetchedAt: '2026-12-19T20:00:00.000Z',
+      changedAt: '2026-12-19T18:00:00.000Z',
+      opmlUrl: ROLL,
+    },
+  };
+
+  it('is served at /.well-known/recommendations.opml and linked as the blogroll', async () => {
+    const cms = await site({
+      followingOpml: SOURCE,
+      record: RECORD,
+      blogrollOpml: ROLL,
+      blogroll: FETCHED,
+    });
+    const { response, body } = await get(cms, '/.well-known/recommendations.opml');
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), 'text/x-opml; charset=utf-8');
+    const opml = parseXml(body);
+    assert.equal(child(child(opml, 'head'), 'title').text, 'Engines blogroll');
+    assert.deepEqual(
+      childrenNamed(child(opml, 'body'), 'outline').map((outline) => outline.attributes['text']),
+      ['Brine'],
+    );
+
+    const front = (await get(cms, '/')).body;
+    assert.match(BLOGROLL_LINK.exec(front)?.[0] ?? '', /\/\.well-known\/recommendations\.opml"/);
+    assert.match(FOLLOWING_LINK.exec(front)?.[0] ?? '', /\/\.well-known\/following\.opml"/);
+  });
+
+  it('is linked on a site that follows nothing', async () => {
+    const front = (await get(await site({ blogrollOpml: ROLL, blogroll: FETCHED }), '/')).body;
+    assert.match(front, BLOGROLL_LINK);
+    assert.doesNotMatch(front, FOLLOWING_LINK);
+  });
+
+  it('is not stood in for by the following list before its first fetch', async () => {
+    const cms = await site({ followingOpml: SOURCE, record: RECORD, blogrollOpml: ROLL });
+    const front = (await get(cms, '/')).body;
+    assert.match(front, FOLLOWING_LINK);
+    assert.doesNotMatch(front, BLOGROLL_LINK);
+    assert.equal((await get(cms, '/.well-known/recommendations.opml')).response.status, 404);
+  });
+
+  it('is a 404 while no blogroll is set', async () => {
+    const cms = await site({ followingOpml: SOURCE, record: RECORD });
+    assert.equal((await get(cms, '/.well-known/recommendations.opml')).response.status, 404);
+  });
+});
+
+describe('the front page’s links to the list', () => {
+  it('name it as following and as a blogroll while one is served', async () => {
     const cms = await site({ followingOpml: SOURCE, record: RECORD });
     const { body } = await get(cms, '/');
 
@@ -137,11 +204,17 @@ describe('the front page’s rel=following link', () => {
       FOLLOWING_LINK.exec(body)?.[0],
       '<link rel="following" type="text/x-opml" title="Feeds Engines follows" href="https://blog.example/.well-known/following.opml">',
     );
+    assert.equal(
+      BLOGROLL_LINK.exec(body)?.[0],
+      '<link rel="blogroll" type="text/xml" title="Engines blogroll" href="https://blog.example/.well-known/following.opml">',
+    );
   });
 
-  it('is left out while no list is served', async () => {
+  it('are left out while no list is served', async () => {
     for (const cms of [await site({ record: RECORD }), await site({ followingOpml: SOURCE })]) {
-      assert.doesNotMatch((await get(cms, '/')).body, FOLLOWING_LINK);
+      const { body } = await get(cms, '/');
+      assert.doesNotMatch(body, FOLLOWING_LINK);
+      assert.doesNotMatch(body, BLOGROLL_LINK);
     }
   });
 });

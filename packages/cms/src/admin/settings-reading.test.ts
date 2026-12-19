@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { after, describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 
 import { sandbox, signedIn } from './__testing__/harness.ts';
 import { saveSettings } from './__testing__/settings.ts';
@@ -517,66 +517,178 @@ describe('whether the site serves Gemini (TASK-483)', () => {
   });
 });
 
-describe('the feeds the site follows', () => {
-  const SOURCE = 'https://public.example/index.opml';
+for (const { setting, key, file, refusal } of [
+  {
+    setting: 'following_opml',
+    key: 'followingOpml',
+    file: 'following.json',
+    refusal: /A subscription list is an absolute http/,
+  },
+  {
+    setting: 'blogroll_opml',
+    key: 'blogrollOpml',
+    file: 'blogroll.json',
+    refusal: /A blogroll is an absolute http/,
+  },
+] as const) {
+  describe(`the OPML list ${setting} names`, () => {
+    const SOURCE = 'https://public.example/index.opml';
 
-  it('stores an http or https address and refuses anything else', async () => {
-    const contentDir = await box.dir('geekity-settings-following-');
-    const cms = await box.site({ contentDir });
-    const agent = await signedIn(cms);
+    it('stores an http or https address and refuses anything else', async () => {
+      const contentDir = await box.dir('geekity-settings-following-');
+      const cms = await box.site({ contentDir });
+      const agent = await signedIn(cms);
 
-    assert.equal((await siteSettingsIn(contentDir)).following_opml, '', 'empty by default');
-    const refused = await saveSettings(agent, 'reading', {
-      following_opml: 'ftp://public.example/',
+      assert.equal((await siteSettingsIn(contentDir))[setting], '', 'empty by default');
+      const refused = await saveSettings(agent, 'reading', {
+        [setting]: 'ftp://public.example/',
+      });
+      assert.equal(refused.status, 400);
+      assert.match(await refused.text(), refusal);
+
+      const saved = await saveSettings(agent, 'reading', { [setting]: ` ${SOURCE} ` });
+      assert.equal(saved.status, 303);
+      assert.equal((await siteJson(contentDir))[key], SOURCE);
     });
-    assert.equal(refused.status, 400);
-    assert.match(await refused.text(), /A subscription list is an absolute http/);
 
-    const saved = await saveSettings(agent, 'reading', { following_opml: ` ${SOURCE} ` });
-    assert.equal(saved.status, 303);
-    assert.equal((await siteJson(contentDir))['followingOpml'], SOURCE);
+    it('shows when the list was last fetched, how many feeds it holds, and the last error', async () => {
+      const contentDir = await box.dir('geekity-settings-following-');
+      const dataDir = await box.dir('geekity-settings-following-data-');
+      await mkdir(path.join(contentDir, '_data'), { recursive: true });
+      await writeFile(
+        path.join(contentDir, '_data', 'site.json'),
+        JSON.stringify({ [key]: SOURCE }),
+        'utf8',
+      );
+      const agent = await signedIn(await box.site({ contentDir, dataDir }));
+
+      const unfetched = await (await agent.get('/admin/settings/reading')).text();
+      assert.match(unfetched, /Not fetched yet\./);
+
+      await writeFile(
+        path.join(dataDir, file),
+        JSON.stringify({
+          source: SOURCE,
+          list: {
+            feeds: [
+              { text: 'One', xmlUrl: 'https://one.example/feed' },
+              { text: 'Two', xmlUrl: 'https://two.example/feed' },
+            ],
+            fetchedAt: '2026-11-16T20:00:00.000Z',
+            changedAt: '2026-11-16T20:00:00.000Z',
+            opmlUrl: SOURCE,
+          },
+          failure: { at: '2026-11-16T22:00:00.000Z', reason: `${SOURCE} answered 503` },
+        }),
+        'utf8',
+      );
+      const html = await (await agent.get('/admin/settings/reading')).text();
+      assert.match(
+        html,
+        /Last fetched <time datetime="2026-11-16T20:00:00.000Z">[^<]+<\/time>,\s+2 feeds\./,
+      );
+      assert.match(
+        html,
+        /Last error, <time datetime="2026-11-16T22:00:00.000Z">[^<]+<\/time>: https:\/\/public\.example\/index\.opml answered 503/,
+      );
+    });
+  });
+}
+
+describe('refreshing an OPML list by hand', () => {
+  const FOLLOWING = 'https://public.example/index.opml';
+  const BLOGROLL = 'https://public.example/blogroll.opml';
+  const original = globalThis.fetch;
+  const upstream = new Map<string, () => Response>();
+
+  before(() => {
+    globalThis.fetch = ((input: string | URL | Request) => {
+      const url = input instanceof Request ? input.url : String(input);
+      return Promise.resolve(upstream.get(url)?.() ?? new Response('missing', { status: 404 }));
+    }) as typeof fetch;
+  });
+  after(() => {
+    globalThis.fetch = original;
   });
 
-  it('shows when the list was last fetched, how many feeds it holds, and the last error', async () => {
-    const contentDir = await box.dir('geekity-settings-following-');
-    const dataDir = await box.dir('geekity-settings-following-data-');
+  const opml =
+    (...names: string[]) =>
+    (): Response =>
+      new Response(
+        `<opml version="2.0"><body>${names
+          .map(
+            (name) => `<outline type="rss" text="${name}" xmlUrl="https://${name}.example/feed"/>`,
+          )
+          .join('')}</body></opml>`,
+        { headers: { 'content-type': 'text/x-opml' } },
+      );
+
+  async function readingSite(settings: Record<string, string>) {
+    const contentDir = await box.dir('geekity-settings-refresh-');
     await mkdir(path.join(contentDir, '_data'), { recursive: true });
-    await writeFile(
-      path.join(contentDir, '_data', 'site.json'),
-      JSON.stringify({ followingOpml: SOURCE }),
-      'utf8',
-    );
-    const agent = await signedIn(await box.site({ contentDir, dataDir }));
+    await writeFile(path.join(contentDir, '_data', 'site.json'), JSON.stringify(settings), 'utf8');
+    const cms = await box.site({
+      contentDir,
+      hostLookup: () => Promise.resolve(['203.0.113.7']),
+    });
+    const agent = await signedIn(cms);
+    const page = async () => (await agent.get('/admin/settings/reading')).text();
+    const refresh = async (list: string) =>
+      agent.post('/admin/settings/reading/refresh-list', {
+        csrf_token: field(await page(), 'csrf_token') ?? '',
+        list,
+      });
+    const served = async (file: string) =>
+      (await cms.app.request(`/.well-known/${file}.opml`)).text();
+    return { page, refresh, served };
+  }
 
-    const unfetched = await (await agent.get('/admin/settings/reading')).text();
-    assert.match(unfetched, /Not fetched yet\./);
+  it('fetches the list whose button was pressed, and only that one', async () => {
+    const { page, refresh, served } = await readingSite({
+      followingOpml: FOLLOWING,
+      blogrollOpml: BLOGROLL,
+    });
+    upstream.set(FOLLOWING, opml('one'));
+    upstream.set(BLOGROLL, opml('two'));
+    assert.equal((await refresh('following')).status, 303);
+    assert.match(await page(), /The following list is up to date, with 1 feed\./);
 
-    await writeFile(
-      path.join(dataDir, 'following.json'),
-      JSON.stringify({
-        source: SOURCE,
-        list: {
-          feeds: [
-            { text: 'One', xmlUrl: 'https://one.example/feed' },
-            { text: 'Two', xmlUrl: 'https://two.example/feed' },
-          ],
-          fetchedAt: '2026-11-16T20:00:00.000Z',
-          changedAt: '2026-11-16T20:00:00.000Z',
-          opmlUrl: SOURCE,
-        },
-        failure: { at: '2026-11-16T22:00:00.000Z', reason: `${SOURCE} answered 503` },
-      }),
-      'utf8',
-    );
-    const html = await (await agent.get('/admin/settings/reading')).text();
+    upstream.set(FOLLOWING, opml('one', 'changed'));
+    assert.equal((await refresh('blogroll')).status, 303);
+    assert.match(await page(), /The blogroll is up to date, with 1 feed\./);
+    assert.match(await served('recommendations'), /text="two"/);
+    assert.doesNotMatch(await served('following'), /text="changed"/);
+
+    await refresh('following');
+    assert.match(await page(), /The following list is up to date, with 2 feeds\./);
+    assert.match(await served('following'), /text="changed"/);
+  });
+
+  it('says why a fetch failed, and keeps serving the last good copy', async () => {
+    const { page, refresh, served } = await readingSite({ blogrollOpml: BLOGROLL });
+    upstream.set(BLOGROLL, opml('two'));
+    await refresh('blogroll');
+    await page();
+
+    upstream.set(BLOGROLL, () => new Response('down', { status: 503 }));
+    await refresh('blogroll');
     assert.match(
-      html,
-      /Last fetched <time datetime="2026-11-16T20:00:00.000Z">[^<]+<\/time>,\s+2 feeds\./,
+      await page(),
+      /The blogroll was not fetched: \S+ answered 503\. The last good copy is still served\./,
     );
-    assert.match(
-      html,
-      /Last error, <time datetime="2026-11-16T22:00:00.000Z">[^<]+<\/time>: https:\/\/public\.example\/index\.opml answered 503/,
-    );
+    assert.match(await served('recommendations'), /text="two"/);
+  });
+
+  it('offers a button only for a list with an address', async () => {
+    const { page, refresh } = await readingSite({ followingOpml: FOLLOWING });
+    const html = await page();
+    assert.match(html, /<button[^>]*name="list" value="following" form="refresh-list"/);
+    assert.doesNotMatch(html, /name="list" value="blogroll"/);
+    assert.match(html, /<form id="refresh-list" method="post"/);
+
+    await refresh('blogroll');
+    assert.match(await page(), /The blogroll was not fetched\. Save an address for it first\./);
+    assert.equal((await refresh('everything')).status, 404);
   });
 });
 
