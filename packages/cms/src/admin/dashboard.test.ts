@@ -3,12 +3,16 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
+import { settingsOver } from '../__testing__/settings.ts';
+import { writeSiteSettings } from '../__testing__/site-settings.ts';
+import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
 import { findUser, setUserProfile } from '../site/users.ts';
 import { flashes } from './__testing__/flash.ts';
-import { csrfField, sandbox, signedIn, signIn } from './__testing__/harness.ts';
+import { csrfField, FIRST_ADMIN, sandbox, signedIn, signIn } from './__testing__/harness.ts';
 import type { Browser } from './__testing__/harness.ts';
 import { classesOutsideTheBar, screenOf, text } from './__testing__/markup.ts';
 import { saveUrlOf } from './__testing__/editor-form.ts';
+import { writeUsers } from './__testing__/users.ts';
 
 const box = sandbox();
 after(() => box.cleanup());
@@ -396,5 +400,84 @@ describe('flash messages', () => {
 
     assert.match(html, /Mine alone/, 'the stranger sees the draft in the listing');
     assert.deepEqual(flashes(html), [], 'but not the message queued for someone else');
+  });
+});
+
+describe('the setup warnings', () => {
+  async function dashboard(
+    options: {
+      provider?: 'brevo' | 'none';
+      apiKey?: string;
+      email?: string;
+      hcaptcha?: Record<string, string>;
+      akismet?: Record<string, string>;
+    } = {},
+  ): Promise<string> {
+    const contentDir = await box.dir('geekity-dashboard-content-');
+    const dataDir = await box.dir('geekity-dashboard-data-');
+    await writeSiteSettings({
+      contentDir,
+      settings: {
+        ...DEFAULT_SITE_SETTINGS,
+        title: 'A Site',
+        mail_provider: options.provider ?? 'brevo',
+      },
+    });
+    const { apiKey = 'xkeysib-not-used' } = options;
+    for (const [namespace, values] of [
+      ['mail', apiKey === '' ? {} : { brevo_api_key: apiKey }],
+      ['hcaptcha', options.hcaptcha ?? {}],
+      ['akismet', options.akismet ?? {}],
+    ] as const) {
+      if (Object.keys(values).length === 0) continue;
+      const saved = await settingsOver({ dataDir }).set(
+        namespace,
+        new Map<string, unknown>(Object.entries(values)),
+        'admin',
+      );
+      assert.ok(saved.ok, JSON.stringify(saved));
+    }
+    const { email = 'ada@example.com' } = options;
+    writeUsers(dataDir, [
+      { username: FIRST_ADMIN.username, id: 7, ...(email === '' ? {} : { email }) },
+    ]);
+    const agent = await signIn(await box.open({ contentDir, dataDir }), FIRST_ADMIN);
+    return await (await agent.get('/admin')).text();
+  }
+
+  it('says nothing on a site that is set up, whatever optional features it leaves off', async () => {
+    assert.doesNotMatch(await dashboard(), /Finish setting up/);
+  });
+
+  it('links a user with no address to their account', async () => {
+    assert.match(
+      await dashboard({ email: '' }),
+      /Your account has no email address[^]*?href="\/admin\/users\/7"/,
+    );
+  });
+
+  it('says when no mail can be sent, and not also that the user has no address', async () => {
+    const none = await dashboard({ provider: 'none', email: '' });
+    assert.match(none, /No mail provider is chosen[^]*?href="\/admin\/settings\/email"/);
+    assert.doesNotMatch(none, /account has no email address/);
+    assert.match(await dashboard({ apiKey: '' }), /The mail provider has no credential/);
+  });
+
+  it('says when a spam check that was set up is not working', async () => {
+    const html = await dashboard({
+      hcaptcha: { site_key: '10000000-ffff-ffff-ffff-000000000001' },
+      akismet: { key: 'abcdef123456', status: 'invalid' },
+    });
+    assert.match(html, /only one of its site key and secret/);
+    assert.match(html, /Akismet does not recognise/);
+
+    const refused = await dashboard({
+      hcaptcha: {
+        site_key: '10000000-ffff-ffff-ffff-000000000001',
+        secret: 'not-a-secret',
+        status: 'invalid',
+      },
+    });
+    assert.match(refused, /hCaptcha refused the stored site key or secret/);
   });
 });

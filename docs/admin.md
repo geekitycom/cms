@@ -107,6 +107,20 @@ from `editor/look.ts`.
 
 ## The dashboard
 
+A **Finish setting up this site** notice is at the top of `/admin` while a
+setting is missing and something that depends on it fails without an error.
+Each line links to the page that fixes it:
+
+| Warning                        | When it shows                                                     |
+| ------------------------------ | ----------------------------------------------------------------- |
+| No mail provider               | Settings > Email has no provider, so the site sends no email.     |
+| No mail credential             | A provider is chosen and its key or server is missing.            |
+| Your account has no address    | The site can send mail and the signed-in user has no email.       |
+| hCaptcha incomplete or refused | Only one of its two keys is stored, or hCaptcha refused the pair. |
+| Akismet key not recognised     | Akismet refused the stored key when it was last checked.          |
+
+An optional feature that is off, such as hCaptcha with no keys, shows nothing.
+
 The cards under Activity on `/admin` belong to whoever is signed in. On a
 wide screen they sit in two columns. Each column is a stack: a card sits
 directly under the card above it in the same column, whatever the height of
