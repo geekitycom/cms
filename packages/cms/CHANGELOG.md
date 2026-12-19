@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.70.0](https://github.com/geekitycom/cms/compare/v0.69.1...v0.70.0) (2026-12-19)
+
+
+### Features
+
+* **cms:** link a blogroll and refresh the opml lists on demand ([be5dcdd](https://github.com/geekitycom/cms/commit/be5dcdd48a868f0dad08409aa1c90236fc6d9813))
+* **cms:** link a blogroll and refresh the opml lists on demand ([eb8ca72](https://github.com/geekitycom/cms/commit/eb8ca72c8ba10c74fd28277c6681ec906f827e18))
+* **cms:** send the daily digest at a set time, in one email ([74393d7](https://github.com/geekitycom/cms/commit/74393d7b891314418a41a52763dff5140a157f63))
+* **cms:** send the daily digest at a set time, in one email ([a1de7c7](https://github.com/geekitycom/cms/commit/a1de7c7ebabc1ade93057f9b2e1e0b523bd42b03))
+* **cms:** show the blogroll on a page and let a plugin enhance it ([c116f4f](https://github.com/geekitycom/cms/commit/c116f4fd35e2e346c713899b05bdf7af358dbcbd))
+* **cms:** show the blogroll on a page and let a plugin enhance it ([d63d95c](https://github.com/geekitycom/cms/commit/d63d95cf29b366fe33560dcc26199444e8195a2d))
+* **cms:** show what a mention says about the post ([b2bc9dc](https://github.com/geekitycom/cms/commit/b2bc9dcbf01a7fc4e6b02d89fe83763bbb056eec))
+* **cms:** show what a mention says about the post ([5739d8d](https://github.com/geekitycom/cms/commit/5739d8dcf06cbc9e9ec4cd803b20df7df23a156f))
+* **cms:** warn on the dashboard about settings that make a feature fail silently ([9209595](https://github.com/geekitycom/cms/commit/92095954dfe6fb56799c367c37dd33a59d0429bf))
+
 ## [0.69.1](https://github.com/geekitycom/cms/compare/v0.69.0...v0.69.1) (2026-12-18)
 
 
