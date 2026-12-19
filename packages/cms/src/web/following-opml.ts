@@ -3,10 +3,16 @@ import { escapeXml, rfc822 } from './feed-xml.ts';
 
 export const FOLLOWING_OPML_PATH = '/.well-known/following.opml';
 
+export const BLOGROLL_OPML_PATH = '/.well-known/recommendations.opml';
+
 export const FOLLOWING_OPML_TYPE = 'text/x-opml; charset=utf-8';
 
 export function followingTitle(siteTitle: string): string {
   return `Feeds ${siteTitle} follows`;
+}
+
+export function blogrollTitle(siteTitle: string): string {
+  return `${siteTitle} blogroll`;
 }
 
 /**

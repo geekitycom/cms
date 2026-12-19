@@ -317,6 +317,12 @@ export const FOLLOWING_LIST = declareDataFile({
   lost: 'The last subscription list fetched for /.well-known/following.opml, fetched again on the next refresh.',
 });
 
+export const BLOGROLL_LIST = declareDataFile({
+  pattern: 'blogroll.json',
+  dataClass: REBUILDABLE,
+  lost: 'The last blogroll fetched for /.well-known/recommendations.opml, fetched again on the next refresh.',
+});
+
 export const MICROPUB_MEDIA = declareDataFile({
   pattern: 'micropub-media.json',
   dataClass: REBUILDABLE,
@@ -413,6 +419,7 @@ export const CORE_DATA_FILES: readonly DataFileDeclaration[] = [
   NOTIFICATION_DIGESTS,
   NOTIFICATION_LOG,
   FOLLOWING_LIST,
+  BLOGROLL_LIST,
   MICROPUB_MEDIA,
   DATABASE,
   DATABASE_LOG,

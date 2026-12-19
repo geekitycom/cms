@@ -4,6 +4,7 @@
     "ai_crawlers": "ai_crawlers",
     "author": "author",
     "base_url": "base_url",
+    "blogroll_opml": "blogroll_opml",
     "category_base": "category_base",
     "comment_email_retention_days": "comment_email_retention_days",
     "comments": "comments",
@@ -63,6 +64,7 @@
         "author": "",
         "avatar": "",
         "base_url": "",
+        "blogroll_opml": "",
         "body_font": "",
         "category_base": "category",
         "clients_without_pkce": [],
@@ -130,6 +132,7 @@
         "ai_crawlers": "allow",
         "author": "",
         "base_url": "",
+        "blogroll_opml": "",
         "category_base": "category",
         "comment_email_retention_days": "0",
         "comments": "1",
@@ -181,7 +184,7 @@
         "webmentions_send": "1",
         "wiki_base": "wiki"
       },
-      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
+      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
     },
     "not json": {
       "settings": {
@@ -190,6 +193,7 @@
         "author": "",
         "avatar": "",
         "base_url": "",
+        "blogroll_opml": "",
         "body_font": "",
         "category_base": "category",
         "clients_without_pkce": [],
@@ -257,6 +261,7 @@
         "ai_crawlers": "allow",
         "author": "",
         "base_url": "",
+        "blogroll_opml": "",
         "category_base": "category",
         "comment_email_retention_days": "0",
         "comments": "1",
@@ -308,7 +313,7 @@
         "webmentions_send": "1",
         "wiki_base": "wiki"
       },
-      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
+      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
     },
     "not an object": {
       "settings": {
@@ -317,6 +322,7 @@
         "author": "",
         "avatar": "",
         "base_url": "",
+        "blogroll_opml": "",
         "body_font": "",
         "category_base": "category",
         "clients_without_pkce": [],
@@ -384,6 +390,7 @@
         "ai_crawlers": "allow",
         "author": "",
         "base_url": "",
+        "blogroll_opml": "",
         "category_base": "category",
         "comment_email_retention_days": "0",
         "comments": "1",
@@ -435,7 +442,7 @@
         "webmentions_send": "1",
         "wiki_base": "wiki"
       },
-      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
+      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
     },
     "empty": {
       "settings": {
@@ -444,6 +451,7 @@
         "author": "",
         "avatar": "",
         "base_url": "",
+        "blogroll_opml": "",
         "body_font": "",
         "category_base": "category",
         "clients_without_pkce": [],
@@ -511,6 +519,7 @@
         "ai_crawlers": "allow",
         "author": "",
         "base_url": "",
+        "blogroll_opml": "",
         "category_base": "category",
         "comment_email_retention_days": "0",
         "comments": "1",
@@ -562,7 +571,7 @@
         "webmentions_send": "1",
         "wiki_base": "wiki"
       },
-      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
+      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
     },
     "every key": {
       "settings": {
@@ -571,6 +580,7 @@
         "author": "ada",
         "avatar": "",
         "base_url": "https://blog.example",
+        "blogroll_opml": "https://public.example/blogroll.opml",
         "body_font": "",
         "category_base": "sections",
         "clients_without_pkce": ["https://app.example/"],
@@ -662,6 +672,7 @@
         "ai_crawlers": "block-all",
         "author": "ada",
         "base_url": "https://blog.example",
+        "blogroll_opml": "https://public.example/blogroll.opml",
         "category_base": "sections",
         "comment_email_retention_days": "90",
         "comments": "",
@@ -713,7 +724,7 @@
         "webmentions_send": "",
         "wiki_base": "notes"
       },
-      "rewritten": "{\n  \"feedSize\": 20,\n  \"title\": \"A Blog\",\n  \"tagline\": \"about things\",\n  \"url\": \"https://blog.example\",\n  \"postsPerPage\": 7,\n  \"timezone\": \"Europe/London\",\n  \"language\": \"en-GB\",\n  \"locale\": \"en-US\",\n  \"homepage\": \"home\",\n  \"postsPage\": \"blog\",\n  \"author\": \"ada\",\n  \"theme\": \"midnight\",\n  \"icon\": \"/uploads/2026/10/icon.png\",\n  \"license\": \"https://license.example/terms\",\n  \"licenseName\": \"My License\",\n  \"tagBase\": \"topics\",\n  \"categoryBase\": \"sections\",\n  \"wikiBase\": \"notes\",\n  \"comments\": false,\n  \"commentsOnPosts\": false,\n  \"commentsOnPages\": true,\n  \"commentsCloseAfterDays\": 30,\n  \"commentEmailRetentionDays\": 90,\n  \"addressHashRetentionDays\": 60,\n  \"contactMessageRetentionDays\": 365,\n  \"webmentionsSend\": false,\n  \"webmentionsReceive\": false,\n  \"fediverseReplies\": \"hold\",\n  \"notifyServer\": \"https://rpc.example/RPC2\",\n  \"followingOpml\": \"https://public.example/index.opml?format=opml\",\n  \"feedUpdatePeriod\": \"daily\",\n  \"feedUpdateFrequency\": 2,\n  \"aiCrawlers\": \"block-all\",\n  \"contentSignalSearch\": \"yes\",\n  \"contentSignalAiInput\": \"no\",\n  \"contentSignalAiTrain\": \"no\",\n  \"robotsRules\": [\n    \"User-agent: BadBot\",\n    \"Disallow: /\"\n  ],\n  \"llmsTxt\": false,\n  \"headerIcon\": true,\n  \"pageTitlesAlone\": true,\n  \"indexNow\": true,\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"mailProvider\": \"smtp\",\n  \"mailFromName\": \"The Blog\",\n  \"mailFromAddress\": \"blog@blog.example\",\n  \"mailReplyTo\": \"hello@blog.example\",\n  \"dailyDigestTime\": \"18:30\",\n  \"contactEmail\": \"me@blog.example\",\n  \"securityContacts\": [\n    \"mailto:security@blog.example\",\n    \"https://blog.example/security\",\n    \"tel:+1-555-0100\"\n  ],\n  \"securityPolicy\": \"https://blog.example/policy\",\n  \"securityLanguages\": \"en, fr\",\n  \"relays\": [\n    \"https://relay.example/inbox\"\n  ],\n  \"locationSharing\": \"place\",\n  \"menus\": {\n    \"main\": [\n      {\n        \"label\": \"Home\",\n        \"url\": \"/\"\n      }\n    ],\n    \"footer\": [\n      {\n        \"label\": \"Me\",\n        \"url\": \"https://me.example/\",\n        \"rel\": \"me\"\n      }\n    ]\n  },\n  \"taxonomyRedirects\": [\n    {\n      \"taxonomy\": \"tag\",\n      \"from\": \"old\",\n      \"to\": \"new\"\n    }\n  ],\n  \"clientsWithoutPkce\": [\n    \"https://app.example/\"\n  ],\n  \"custom\": {\n    \"kept\": true\n  },\n  \"gemini\": false,\n  \"colorMode\": \"system\"\n}\n"
+      "rewritten": "{\n  \"feedSize\": 20,\n  \"title\": \"A Blog\",\n  \"tagline\": \"about things\",\n  \"url\": \"https://blog.example\",\n  \"postsPerPage\": 7,\n  \"timezone\": \"Europe/London\",\n  \"language\": \"en-GB\",\n  \"locale\": \"en-US\",\n  \"homepage\": \"home\",\n  \"postsPage\": \"blog\",\n  \"author\": \"ada\",\n  \"theme\": \"midnight\",\n  \"icon\": \"/uploads/2026/10/icon.png\",\n  \"license\": \"https://license.example/terms\",\n  \"licenseName\": \"My License\",\n  \"tagBase\": \"topics\",\n  \"categoryBase\": \"sections\",\n  \"wikiBase\": \"notes\",\n  \"comments\": false,\n  \"commentsOnPosts\": false,\n  \"commentsOnPages\": true,\n  \"commentsCloseAfterDays\": 30,\n  \"commentEmailRetentionDays\": 90,\n  \"addressHashRetentionDays\": 60,\n  \"contactMessageRetentionDays\": 365,\n  \"webmentionsSend\": false,\n  \"webmentionsReceive\": false,\n  \"fediverseReplies\": \"hold\",\n  \"notifyServer\": \"https://rpc.example/RPC2\",\n  \"followingOpml\": \"https://public.example/index.opml?format=opml\",\n  \"blogrollOpml\": \"https://public.example/blogroll.opml\",\n  \"feedUpdatePeriod\": \"daily\",\n  \"feedUpdateFrequency\": 2,\n  \"aiCrawlers\": \"block-all\",\n  \"contentSignalSearch\": \"yes\",\n  \"contentSignalAiInput\": \"no\",\n  \"contentSignalAiTrain\": \"no\",\n  \"robotsRules\": [\n    \"User-agent: BadBot\",\n    \"Disallow: /\"\n  ],\n  \"llmsTxt\": false,\n  \"headerIcon\": true,\n  \"pageTitlesAlone\": true,\n  \"indexNow\": true,\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"mailProvider\": \"smtp\",\n  \"mailFromName\": \"The Blog\",\n  \"mailFromAddress\": \"blog@blog.example\",\n  \"mailReplyTo\": \"hello@blog.example\",\n  \"dailyDigestTime\": \"18:30\",\n  \"contactEmail\": \"me@blog.example\",\n  \"securityContacts\": [\n    \"mailto:security@blog.example\",\n    \"https://blog.example/security\",\n    \"tel:+1-555-0100\"\n  ],\n  \"securityPolicy\": \"https://blog.example/policy\",\n  \"securityLanguages\": \"en, fr\",\n  \"relays\": [\n    \"https://relay.example/inbox\"\n  ],\n  \"locationSharing\": \"place\",\n  \"menus\": {\n    \"main\": [\n      {\n        \"label\": \"Home\",\n        \"url\": \"/\"\n      }\n    ],\n    \"footer\": [\n      {\n        \"label\": \"Me\",\n        \"url\": \"https://me.example/\",\n        \"rel\": \"me\"\n      }\n    ]\n  },\n  \"taxonomyRedirects\": [\n    {\n      \"taxonomy\": \"tag\",\n      \"from\": \"old\",\n      \"to\": \"new\"\n    }\n  ],\n  \"clientsWithoutPkce\": [\n    \"https://app.example/\"\n  ],\n  \"custom\": {\n    \"kept\": true\n  },\n  \"gemini\": false,\n  \"colorMode\": \"system\"\n}\n"
     },
     "empty strings": {
       "settings": {
@@ -722,6 +733,7 @@
         "author": "",
         "avatar": "",
         "base_url": "",
+        "blogroll_opml": "",
         "body_font": "",
         "category_base": "category",
         "clients_without_pkce": [],
@@ -789,6 +801,7 @@
         "ai_crawlers": "allow",
         "author": "",
         "base_url": "",
+        "blogroll_opml": "",
         "category_base": "category",
         "comment_email_retention_days": "0",
         "comments": "1",
@@ -840,7 +853,7 @@
         "webmentions_send": "1",
         "wiki_base": "wiki"
       },
-      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 0,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"\",\n  \"followingOpml\": \"\",\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"feedSize\": 20,\n  \"gemini\": false,\n  \"colorMode\": \"system\"\n}\n"
+      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 0,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"feedSize\": 20,\n  \"gemini\": false,\n  \"colorMode\": \"system\"\n}\n"
     },
     "a creative commons license, with a stale name": {
       "settings": {
@@ -849,6 +862,7 @@
         "author": "",
         "avatar": "",
         "base_url": "",
+        "blogroll_opml": "",
         "body_font": "",
         "category_base": "category",
         "clients_without_pkce": [],
@@ -916,6 +930,7 @@
         "ai_crawlers": "allow",
         "author": "",
         "base_url": "",
+        "blogroll_opml": "",
         "category_base": "category",
         "comment_email_retention_days": "0",
         "comments": "1",
@@ -967,7 +982,7 @@
         "webmentions_send": "1",
         "wiki_base": "wiki"
       },
-      "rewritten": "{\n  \"license\": \"cc-by-sa\",\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
+      "rewritten": "{\n  \"license\": \"cc-by-sa\",\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
     },
     "a license nobody can read": {
       "settings": {
@@ -976,6 +991,7 @@
         "author": "",
         "avatar": "",
         "base_url": "",
+        "blogroll_opml": "",
         "body_font": "",
         "category_base": "category",
         "clients_without_pkce": [],
@@ -1043,6 +1059,7 @@
         "ai_crawlers": "allow",
         "author": "",
         "base_url": "",
+        "blogroll_opml": "",
         "category_base": "category",
         "comment_email_retention_days": "0",
         "comments": "1",
@@ -1094,7 +1111,7 @@
         "webmentions_send": "1",
         "wiki_base": "wiki"
       },
-      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
+      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
     },
     "hand edits of the wrong type": {
       "settings": {
@@ -1103,6 +1120,7 @@
         "author": "",
         "avatar": "",
         "base_url": "",
+        "blogroll_opml": "",
         "body_font": "",
         "category_base": "category",
         "clients_without_pkce": [],
@@ -1170,6 +1188,7 @@
         "ai_crawlers": "allow",
         "author": "",
         "base_url": "",
+        "blogroll_opml": "",
         "category_base": "category",
         "comment_email_retention_days": "0",
         "comments": "1",
@@ -1221,7 +1240,7 @@
         "webmentions_send": "1",
         "wiki_base": "wiki"
       },
-      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"postsPerPage\": 10,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"comments\": true,\n  \"commentsOnPages\": false,\n  \"fediverseReplies\": \"known\",\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"followingOpml\": \"\",\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"robotsRules\": [],\n  \"mailProvider\": \"none\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [\n    \"https://relay.example/a\"\n  ],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"url\": \"\",\n  \"tagline\": \"\",\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"commentsOnPosts\": true,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"feedSize\": 20,\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"colorMode\": \"system\"\n}\n"
+      "rewritten": "{\n  \"title\": \"Geekity\",\n  \"postsPerPage\": 10,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"comments\": true,\n  \"commentsOnPages\": false,\n  \"fediverseReplies\": \"known\",\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"robotsRules\": [],\n  \"mailProvider\": \"none\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [\n    \"https://relay.example/a\"\n  ],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"url\": \"\",\n  \"tagline\": \"\",\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"commentsOnPosts\": true,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"feedSize\": 20,\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"colorMode\": \"system\"\n}\n"
     },
     "legacy keys and an old key order": {
       "settings": {
@@ -1230,6 +1249,7 @@
         "author": "",
         "avatar": "",
         "base_url": "",
+        "blogroll_opml": "",
         "body_font": "",
         "category_base": "category",
         "clients_without_pkce": [],
@@ -1297,6 +1317,7 @@
         "ai_crawlers": "allow",
         "author": "",
         "base_url": "",
+        "blogroll_opml": "",
         "category_base": "category",
         "comment_email_retention_days": "0",
         "comments": "1",
@@ -1348,7 +1369,7 @@
         "webmentions_send": "1",
         "wiki_base": "wiki"
       },
-      "rewritten": "{\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"licenseName\": \"Mine\",\n  \"license\": \"https://license.example/\",\n  \"title\": \"Old\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
+      "rewritten": "{\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"licenseName\": \"Mine\",\n  \"license\": \"https://license.example/\",\n  \"title\": \"Old\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n"
     }
   },
   "forms": {
@@ -1358,6 +1379,7 @@
         "ai_crawlers": "allow",
         "author": "",
         "base_url": "",
+        "blogroll_opml": "",
         "category_base": "category",
         "comment_email_retention_days": 0,
         "comments": true,
@@ -1411,8 +1433,8 @@
         "webmentions_send": true,
         "wiki_base": "wiki"
       },
-      "fresh": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n",
-      "overEveryKey": "{\n  \"feedSize\": 20,\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {\n    \"main\": [\n      {\n        \"label\": \"Home\",\n        \"url\": \"/\"\n      }\n    ],\n    \"footer\": [\n      {\n        \"label\": \"Me\",\n        \"url\": \"https://me.example/\",\n        \"rel\": \"me\"\n      }\n    ]\n  },\n  \"taxonomyRedirects\": [\n    {\n      \"taxonomy\": \"tag\",\n      \"from\": \"old\",\n      \"to\": \"new\"\n    }\n  ],\n  \"clientsWithoutPkce\": [\n    \"https://app.example/\"\n  ],\n  \"custom\": {\n    \"kept\": true\n  },\n  \"gemini\": false,\n  \"colorMode\": \"system\",\n  \"formerWikiBases\": [\n    \"notes\"\n  ]\n}\n"
+      "fresh": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n",
+      "overEveryKey": "{\n  \"feedSize\": 20,\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {\n    \"main\": [\n      {\n        \"label\": \"Home\",\n        \"url\": \"/\"\n      }\n    ],\n    \"footer\": [\n      {\n        \"label\": \"Me\",\n        \"url\": \"https://me.example/\",\n        \"rel\": \"me\"\n      }\n    ]\n  },\n  \"taxonomyRedirects\": [\n    {\n      \"taxonomy\": \"tag\",\n      \"from\": \"old\",\n      \"to\": \"new\"\n    }\n  ],\n  \"clientsWithoutPkce\": [\n    \"https://app.example/\"\n  ],\n  \"custom\": {\n    \"kept\": true\n  },\n  \"gemini\": false,\n  \"colorMode\": \"system\",\n  \"formerWikiBases\": [\n    \"notes\"\n  ]\n}\n"
     },
     "every field": {
       "settings": {
@@ -1420,6 +1442,7 @@
         "ai_crawlers": "block-all",
         "author": "ada",
         "base_url": "https://blog.example",
+        "blogroll_opml": "https://public.example/blogroll.opml",
         "category_base": "sections",
         "comment_email_retention_days": 90,
         "comments": false,
@@ -1490,6 +1513,7 @@
         "ai_crawlers": "allow",
         "author": "",
         "base_url": "",
+        "blogroll_opml": "",
         "category_base": "category",
         "comment_email_retention_days": 0,
         "comments": true,
@@ -1543,8 +1567,8 @@
         "webmentions_send": true,
         "wiki_base": "wiki"
       },
-      "fresh": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"license\": \"cc-by\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n",
-      "overEveryKey": "{\n  \"feedSize\": 20,\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"license\": \"cc-by\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {\n    \"main\": [\n      {\n        \"label\": \"Home\",\n        \"url\": \"/\"\n      }\n    ],\n    \"footer\": [\n      {\n        \"label\": \"Me\",\n        \"url\": \"https://me.example/\",\n        \"rel\": \"me\"\n      }\n    ]\n  },\n  \"taxonomyRedirects\": [\n    {\n      \"taxonomy\": \"tag\",\n      \"from\": \"old\",\n      \"to\": \"new\"\n    }\n  ],\n  \"clientsWithoutPkce\": [\n    \"https://app.example/\"\n  ],\n  \"custom\": {\n    \"kept\": true\n  },\n  \"gemini\": false,\n  \"colorMode\": \"system\",\n  \"formerWikiBases\": [\n    \"notes\"\n  ]\n}\n"
+      "fresh": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"license\": \"cc-by\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n",
+      "overEveryKey": "{\n  \"feedSize\": 20,\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"license\": \"cc-by\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {\n    \"main\": [\n      {\n        \"label\": \"Home\",\n        \"url\": \"/\"\n      }\n    ],\n    \"footer\": [\n      {\n        \"label\": \"Me\",\n        \"url\": \"https://me.example/\",\n        \"rel\": \"me\"\n      }\n    ]\n  },\n  \"taxonomyRedirects\": [\n    {\n      \"taxonomy\": \"tag\",\n      \"from\": \"old\",\n      \"to\": \"new\"\n    }\n  ],\n  \"clientsWithoutPkce\": [\n    \"https://app.example/\"\n  ],\n  \"custom\": {\n    \"kept\": true\n  },\n  \"gemini\": false,\n  \"colorMode\": \"system\",\n  \"formerWikiBases\": [\n    \"notes\"\n  ]\n}\n"
     },
     "a posts page without a homepage": {
       "settings": {
@@ -1552,6 +1576,7 @@
         "ai_crawlers": "allow",
         "author": "",
         "base_url": "",
+        "blogroll_opml": "",
         "category_base": "category",
         "comment_email_retention_days": 0,
         "comments": true,
@@ -1605,8 +1630,8 @@
         "webmentions_send": true,
         "wiki_base": "wiki"
       },
-      "fresh": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n",
-      "overEveryKey": "{\n  \"feedSize\": 20,\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {\n    \"main\": [\n      {\n        \"label\": \"Home\",\n        \"url\": \"/\"\n      }\n    ],\n    \"footer\": [\n      {\n        \"label\": \"Me\",\n        \"url\": \"https://me.example/\",\n        \"rel\": \"me\"\n      }\n    ]\n  },\n  \"taxonomyRedirects\": [\n    {\n      \"taxonomy\": \"tag\",\n      \"from\": \"old\",\n      \"to\": \"new\"\n    }\n  ],\n  \"clientsWithoutPkce\": [\n    \"https://app.example/\"\n  ],\n  \"custom\": {\n    \"kept\": true\n  },\n  \"gemini\": false,\n  \"colorMode\": \"system\",\n  \"formerWikiBases\": [\n    \"notes\"\n  ]\n}\n"
+      "fresh": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n",
+      "overEveryKey": "{\n  \"feedSize\": 20,\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"https://rpc.rsscloud.io\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {\n    \"main\": [\n      {\n        \"label\": \"Home\",\n        \"url\": \"/\"\n      }\n    ],\n    \"footer\": [\n      {\n        \"label\": \"Me\",\n        \"url\": \"https://me.example/\",\n        \"rel\": \"me\"\n      }\n    ]\n  },\n  \"taxonomyRedirects\": [\n    {\n      \"taxonomy\": \"tag\",\n      \"from\": \"old\",\n      \"to\": \"new\"\n    }\n  ],\n  \"clientsWithoutPkce\": [\n    \"https://app.example/\"\n  ],\n  \"custom\": {\n    \"kept\": true\n  },\n  \"gemini\": false,\n  \"colorMode\": \"system\",\n  \"formerWikiBases\": [\n    \"notes\"\n  ]\n}\n"
     },
     "choices nobody offered": {
       "settings": {
@@ -1614,6 +1639,7 @@
         "ai_crawlers": "allow",
         "author": "",
         "base_url": "",
+        "blogroll_opml": "",
         "category_base": "category",
         "comment_email_retention_days": 0,
         "comments": true,
@@ -1667,8 +1693,8 @@
         "webmentions_send": true,
         "wiki_base": "wiki"
       },
-      "fresh": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"\",\n  \"followingOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n",
-      "overEveryKey": "{\n  \"feedSize\": 20,\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"\",\n  \"followingOpml\": \"\",\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {\n    \"main\": [\n      {\n        \"label\": \"Home\",\n        \"url\": \"/\"\n      }\n    ],\n    \"footer\": [\n      {\n        \"label\": \"Me\",\n        \"url\": \"https://me.example/\",\n        \"rel\": \"me\"\n      }\n    ]\n  },\n  \"taxonomyRedirects\": [\n    {\n      \"taxonomy\": \"tag\",\n      \"from\": \"old\",\n      \"to\": \"new\"\n    }\n  ],\n  \"clientsWithoutPkce\": [\n    \"https://app.example/\"\n  ],\n  \"custom\": {\n    \"kept\": true\n  },\n  \"gemini\": false,\n  \"colorMode\": \"system\",\n  \"formerWikiBases\": [\n    \"notes\"\n  ]\n}\n"
+      "fresh": "{\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedSize\": 20,\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"gemini\": false,\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {},\n  \"taxonomyRedirects\": [],\n  \"colorMode\": \"system\"\n}\n",
+      "overEveryKey": "{\n  \"feedSize\": 20,\n  \"title\": \"Geekity\",\n  \"tagline\": \"\",\n  \"url\": \"\",\n  \"postsPerPage\": 10,\n  \"timezone\": \"UTC\",\n  \"language\": \"en\",\n  \"tagBase\": \"tag\",\n  \"categoryBase\": \"category\",\n  \"wikiBase\": \"wiki\",\n  \"comments\": true,\n  \"commentsOnPosts\": true,\n  \"commentsOnPages\": false,\n  \"commentsCloseAfterDays\": 14,\n  \"commentEmailRetentionDays\": 0,\n  \"addressHashRetentionDays\": 0,\n  \"contactMessageRetentionDays\": 0,\n  \"webmentionsSend\": true,\n  \"webmentionsReceive\": true,\n  \"fediverseReplies\": \"known\",\n  \"notifyServer\": \"\",\n  \"followingOpml\": \"\",\n  \"blogrollOpml\": \"\",\n  \"feedUpdatePeriod\": \"hourly\",\n  \"feedUpdateFrequency\": 1,\n  \"aiCrawlers\": \"allow\",\n  \"contentSignalSearch\": \"\",\n  \"contentSignalAiInput\": \"\",\n  \"contentSignalAiTrain\": \"\",\n  \"robotsRules\": [],\n  \"llmsTxt\": true,\n  \"headerIcon\": false,\n  \"pageTitlesAlone\": false,\n  \"indexNow\": false,\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"mailProvider\": \"none\",\n  \"mailFromName\": \"\",\n  \"mailFromAddress\": \"\",\n  \"mailReplyTo\": \"\",\n  \"dailyDigestTime\": \"08:00\",\n  \"contactEmail\": \"\",\n  \"securityContacts\": [],\n  \"securityPolicy\": \"\",\n  \"securityLanguages\": \"\",\n  \"relays\": [],\n  \"locationSharing\": \"none\",\n  \"menus\": {\n    \"main\": [\n      {\n        \"label\": \"Home\",\n        \"url\": \"/\"\n      }\n    ],\n    \"footer\": [\n      {\n        \"label\": \"Me\",\n        \"url\": \"https://me.example/\",\n        \"rel\": \"me\"\n      }\n    ]\n  },\n  \"taxonomyRedirects\": [\n    {\n      \"taxonomy\": \"tag\",\n      \"from\": \"old\",\n      \"to\": \"new\"\n    }\n  ],\n  \"clientsWithoutPkce\": [\n    \"https://app.example/\"\n  ],\n  \"custom\": {\n    \"kept\": true\n  },\n  \"gemini\": false,\n  \"colorMode\": \"system\",\n  \"formerWikiBases\": [\n    \"notes\"\n  ]\n}\n"
     }
   },
   "problems": {
@@ -1677,6 +1703,7 @@
       "address_hash_retention_days": "Keep it for a whole number of days, or 0 to keep it forever.",
       "ai_crawlers": "An AI-crawler policy is one of allow, block-training, block-all.",
       "base_url": "The base URL has to be an absolute http:// or https:// URL.",
+      "blogroll_opml": "A blogroll is an absolute http:// or https:// URL, or empty for the following list.",
       "category_base": "The tag base and the category base have to be different words.",
       "comment_email_retention_days": "Keep it for a whole number of days, or 0 to keep it forever.",
       "comments_close_after_days": "Comments close after a whole number of days, or 0 for never.",

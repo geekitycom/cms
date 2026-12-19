@@ -20,6 +20,7 @@ import type { SiteRecords } from '../content/write.ts';
 import type { DocumentChange, SyncResult } from '../content/sync.ts';
 import type { DeliveryService } from '../federation/delivery.ts';
 import type { SiteFederation } from '../federation/federation.ts';
+import type { FollowingService } from '../following/list.ts';
 import type { JobQueue } from '../jobs/types.ts';
 import type { ActivityNote } from './indieauth-activity-log.ts';
 import type { IndieAuthState } from '../indieauth/grants.ts';
@@ -177,6 +178,10 @@ export interface GeekityEnv {
      * behind it.
      */
     notifications: CommentNotifier;
+    /** The site's following list, so the Reading settings can fetch it now. */
+    following: FollowingService;
+    /** The site's blogroll, so the Reading settings can fetch it now. */
+    blogroll: FollowingService;
     /**
      * The redirects the site declares in `content/_data/redirects.json`,
      * read from the file as it is at this request.

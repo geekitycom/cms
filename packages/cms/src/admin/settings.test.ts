@@ -69,6 +69,7 @@ describe('content/_data/site.json', () => {
       fediverseReplies: 'known',
       notifyServer: 'https://rpc.rsscloud.io',
       followingOpml: '',
+      blogrollOpml: '',
       feedSize: 20,
       feedUpdatePeriod: 'hourly',
       feedUpdateFrequency: 1,

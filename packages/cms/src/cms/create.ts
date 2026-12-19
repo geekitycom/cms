@@ -214,6 +214,8 @@ export interface Cms {
    * test calls `refresh()` to fetch it now.
    */
   readonly following: FollowingService;
+  /** The same for the blogroll at `/.well-known/recommendations.opml`. */
+  readonly blogroll: FollowingService;
   /**
    * The publisher of scheduled posts: what holds a future-dated post back and
    * releases it when its date arrives.
@@ -432,6 +434,7 @@ export function createCms(
     notifications: services.notifications,
     digests: services.digests,
     following: services.following,
+    blogroll: services.blogroll,
     scheduler: services.scheduler,
     events: content.events,
 

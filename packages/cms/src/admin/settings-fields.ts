@@ -399,6 +399,15 @@ const SETTING_ROWS: SettingRows = {
         : undefined,
   },
 
+  blogroll_opml: {
+    ...text('blogroll_opml', 'blogroll_opml'),
+    submitted: (form) => normalizeWebAddress(form.blogroll_opml) ?? '',
+    check: (form) =>
+      form.blogroll_opml.trim() !== '' && normalizeWebAddress(form.blogroll_opml) === undefined
+        ? 'A blogroll is an absolute http:// or https:// URL, or empty for the following list.'
+        : undefined,
+  },
+
   feed_size: {
     field: 'feed_size',
     submitted: (form) => Number(form.feed_size),

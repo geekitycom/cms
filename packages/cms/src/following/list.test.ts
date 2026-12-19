@@ -11,6 +11,7 @@ import type { NotificationTimers } from '../notifications/digest.ts';
 import type { HostLookup } from '../util/public-address.ts';
 import {
   createFollowingService,
+  FOLLOWING,
   FOLLOWING_REFRESH_MS,
   followingStatus,
   readFollowing,
@@ -108,6 +109,7 @@ async function siteFollowing(
     { env: {} },
   );
   const service = createFollowingService({
+    list: FOLLOWING,
     config,
     settings: settingsOver({ contentDir, dataDir }),
     timers: options.timers ?? fakeTimers(),
@@ -127,7 +129,7 @@ describe('the following list', () => {
       sent[0]?.headers.get('accept'),
       'text/x-opml, application/xml;q=0.9, text/xml;q=0.8, text/html;q=0.1',
     );
-    const list = servedFollowing(dataDir, SOURCE);
+    const list = servedFollowing(dataDir, FOLLOWING, SOURCE);
     assert.deepEqual(
       list?.feeds.map((feed) => feed.xmlUrl),
       [
@@ -137,7 +139,7 @@ describe('the following list', () => {
       ],
     );
     assert.equal(list?.etag, '"v1"');
-    assert.deepEqual(followingStatus(dataDir, SOURCE), {
+    assert.deepEqual(followingStatus(dataDir, FOLLOWING, SOURCE), {
       fetchedAt: list?.fetchedAt,
       feedCount: 3,
     });
@@ -163,7 +165,7 @@ describe('the following list', () => {
     await service.refresh();
 
     assert.deepEqual(
-      servedFollowing(dataDir, SOURCE)?.feeds.map((feed) => feed.text),
+      servedFollowing(dataDir, FOLLOWING, SOURCE)?.feeds.map((feed) => feed.text),
       ['Café'],
     );
   });
@@ -179,8 +181,8 @@ describe('the following list', () => {
       sent.map((each) => each.url),
       [SOURCE, ALTERNATE],
     );
-    assert.equal(servedFollowing(dataDir, SOURCE)?.feeds.length, 3);
-    assert.equal(servedFollowing(dataDir, SOURCE)?.opmlUrl, ALTERNATE);
+    assert.equal(servedFollowing(dataDir, FOLLOWING, SOURCE)?.feeds.length, 3);
+    assert.equal(servedFollowing(dataDir, FOLLOWING, SOURCE)?.opmlUrl, ALTERNATE);
   });
 
   it('does not follow a second page from the alternate', async () => {
@@ -192,8 +194,11 @@ describe('the following list', () => {
     await service.refresh();
 
     assert.equal(sent.length, 2);
-    assert.equal(servedFollowing(dataDir, SOURCE), undefined);
-    assert.match(followingStatus(dataDir, SOURCE)?.failure?.reason ?? '', /answered a web page/);
+    assert.equal(servedFollowing(dataDir, FOLLOWING, SOURCE), undefined);
+    assert.match(
+      followingStatus(dataDir, FOLLOWING, SOURCE)?.failure?.reason ?? '',
+      /answered a web page/,
+    );
   });
 
   it('sends the validators it was given, and a 304 keeps the list', async () => {
@@ -211,7 +216,7 @@ describe('the following list', () => {
 
     assert.equal(sent[1]?.headers.get('if-none-match'), '"v1"');
     assert.equal(sent[1]?.headers.get('if-modified-since'), 'Mon, 16 Nov 2026 18:00:00 GMT');
-    const list = servedFollowing(dataDir, SOURCE);
+    const list = servedFollowing(dataDir, FOLLOWING, SOURCE);
     assert.equal(list?.feeds.length, 3);
     assert.equal(list?.fetchedAt, '2026-11-17T00:00:00.000Z');
     assert.equal(list?.changedAt, '2026-11-16T18:00:00.000Z');
@@ -221,26 +226,29 @@ describe('the following list', () => {
     answers.set(SOURCE, opml(FRESHRSS));
     const { service, dataDir } = await siteFollowing(SOURCE);
     await service.refresh();
-    const good = servedFollowing(dataDir, SOURCE);
+    const good = servedFollowing(dataDir, FOLLOWING, SOURCE);
 
     answers.set(SOURCE, opml('<opml version="2.0"><body><outline></body></opml>'));
     await service.refresh();
 
-    assert.deepEqual(servedFollowing(dataDir, SOURCE), good);
+    assert.deepEqual(servedFollowing(dataDir, FOLLOWING, SOURCE), good);
     assert.match(
-      followingStatus(dataDir, SOURCE)?.failure?.reason ?? '',
+      followingStatus(dataDir, FOLLOWING, SOURCE)?.failure?.reason ?? '',
       /not OPML: not well-formed/,
     );
 
     answers.set(SOURCE, () => new Response('down', { status: 503 }));
     await service.refresh();
-    assert.deepEqual(servedFollowing(dataDir, SOURCE), good);
-    assert.match(followingStatus(dataDir, SOURCE)?.failure?.reason ?? '', /answered 503/);
+    assert.deepEqual(servedFollowing(dataDir, FOLLOWING, SOURCE), good);
+    assert.match(
+      followingStatus(dataDir, FOLLOWING, SOURCE)?.failure?.reason ?? '',
+      /answered 503/,
+    );
 
     answers.set(SOURCE, opml(FRESHRSS));
     await service.refresh();
     assert.equal(
-      followingStatus(dataDir, SOURCE)?.failure,
+      followingStatus(dataDir, FOLLOWING, SOURCE)?.failure,
       undefined,
       'a fetch that works clears the error',
     );
@@ -253,8 +261,11 @@ describe('the following list', () => {
     await service.refresh();
 
     assert.equal(sent.length, 0);
-    assert.equal(servedFollowing(dataDir, SOURCE), undefined);
-    assert.equal(followingStatus(dataDir, SOURCE)?.failure?.reason, 'not a public address');
+    assert.equal(servedFollowing(dataDir, FOLLOWING, SOURCE), undefined);
+    assert.equal(
+      followingStatus(dataDir, FOLLOWING, SOURCE)?.failure?.reason,
+      'not a public address',
+    );
   });
 
   it('refuses a list larger than the limit', async () => {
@@ -263,7 +274,7 @@ describe('the following list', () => {
 
     await service.refresh();
 
-    assert.match(followingStatus(dataDir, SOURCE)?.failure?.reason ?? '', /larger than/);
+    assert.match(followingStatus(dataDir, FOLLOWING, SOURCE)?.failure?.reason ?? '', /larger than/);
   });
 
   it('serves nothing for a different address than the one fetched', async () => {
@@ -271,9 +282,9 @@ describe('the following list', () => {
     const { service, dataDir } = await siteFollowing(SOURCE);
     await service.refresh();
 
-    assert.equal(servedFollowing(dataDir, 'https://other.example/list.opml'), undefined);
-    assert.equal(servedFollowing(dataDir, ''), undefined);
-    assert.equal(followingStatus(dataDir, 'https://other.example/list.opml'), undefined);
+    assert.equal(servedFollowing(dataDir, FOLLOWING, 'https://other.example/list.opml'), undefined);
+    assert.equal(servedFollowing(dataDir, FOLLOWING, ''), undefined);
+    assert.equal(followingStatus(dataDir, FOLLOWING, 'https://other.example/list.opml'), undefined);
   });
 
   it('fetches on start when nothing is stored, then on every tick', async () => {
@@ -283,7 +294,7 @@ describe('the following list', () => {
 
     service.start();
     await service.settled();
-    assert.ok(readFollowing(dataDir) !== undefined);
+    assert.ok(readFollowing(dataDir, FOLLOWING) !== undefined);
     assert.equal(sent.length, 1);
     assert.equal(timers.everyMs, FOLLOWING_REFRESH_MS);
 
@@ -300,6 +311,7 @@ describe('the following list', () => {
     sent.length = 0;
 
     const again = createFollowingService({
+      list: FOLLOWING,
       config: resolveConfig({ dataDir, hostLookup: publicLookup }, { env: {} }),
       settings: { get: () => Promise.resolve(SOURCE) } as never,
       timers: fakeTimers(),
@@ -323,6 +335,6 @@ describe('the following list', () => {
   it('reads a damaged record as none', async () => {
     const dataDir = await box.dir('geekity-following-damaged-');
     await writeFile(path.join(dataDir, 'following.json'), '{ nope', 'utf8');
-    assert.equal(readFollowing(dataDir), undefined);
+    assert.equal(readFollowing(dataDir, FOLLOWING), undefined);
   });
 });
