@@ -18,6 +18,11 @@ export interface MarkdownPerson {
   readonly url?: string | undefined;
 }
 
+export interface MarkdownMention extends MarkdownPerson {
+  /** What the page says about the post, as plain text. */
+  readonly excerpt?: string | undefined;
+}
+
 /** A reply as the Markdown footer threads it, or the placeholder for a hidden one. */
 export type MarkdownReply =
   | {
@@ -38,7 +43,7 @@ export interface MarkdownConversation {
   readonly replies: readonly MarkdownReply[];
   readonly likes: readonly MarkdownPerson[];
   readonly boosts: readonly MarkdownPerson[];
-  readonly mentions: readonly MarkdownPerson[];
+  readonly mentions: readonly MarkdownMention[];
   readonly rsvps: readonly {
     readonly value: RsvpValue;
     readonly label: string;
@@ -104,6 +109,7 @@ export function markdownConversation(conversation: Conversation): MarkdownConver
     mentions: conversation.mentions.map((item) => ({
       label: item.author.name,
       url: item.url ?? item.author.url ?? undefined,
+      excerpt: item.excerpt,
     })),
     rsvps: conversation.rsvps.map(({ value, label, people }) => ({
       value,

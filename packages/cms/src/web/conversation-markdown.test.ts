@@ -347,7 +347,7 @@ describe('the conversation in a post’s Markdown (TASK-476)', () => {
         '',
         '## Mentions (1)',
         '',
-        '- [Grace Hopper](https://grace.example/2026/09/about-that/)',
+        '- [Grace Hopper](https://grace.example/2026/09/about-that/): Wrote about this',
       ].join('\n'),
     );
   });

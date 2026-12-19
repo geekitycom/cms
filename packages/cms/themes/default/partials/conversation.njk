@@ -1,7 +1,7 @@
 {#
-  What has been said about a post: likes, boosts and mentions as facepiles
-  grouped by kind, and the replies as a thread, in the source design's markup
-  (decision-16, TASK-84).
+  What has been said about a post: likes and boosts as facepiles grouped by
+  kind, the mentions with what each says, and the replies as a thread, in the
+  source design's markup (decision-16, TASK-84).
 
   Rendered from `layouts/post.njk` and `layouts/page.njk` with the
   `conversation` on the context, which is only there when there is something
@@ -58,6 +58,27 @@
 {% endif %}
 {% endmacro %}
 
+{% macro mention(item) %}
+<li id="comment-{{ item.key }}" class="mention h-entry">
+  <div class="comment-meta">
+    <div class="comment-author vcard p-author h-card">
+      {%- if item.author.avatar %}
+      <img class="avatar u-photo" src="{{ item.author.avatar }}" alt="" width="40" height="40" loading="lazy">
+      {%- else %}
+      <span class="comment-avatar-empty" aria-hidden="true">{{ item.author.name | first | upper }}</span>
+      {%- endif %}
+      <b class="fn p-name">{% if item.author.url %}<a class="url u-url" href="{{ item.author.url }}" rel="nofollow ugc noopener noreferrer">{{ item.author.name }}</a>{% else %}{{ item.author.name }}{% endif %}</b>
+    </div>
+    <div class="comment-metadata">
+      <time class="dt-published" datetime="{{ item.published | date("iso") }}">{{ item.published | date }}</time>
+    </div>
+  </div>
+  <p class="mention-excerpt p-summary">{{ item.excerpt }}</p>
+  {%- if item.url %}
+  <a class="mention-link u-url" href="{{ item.url }}" rel="nofollow noopener noreferrer">Read the mention<span class="screen-reader-text"> by {{ item.author.name }}</span></a>
+  {%- endif %}
+</li>
+{% endmacro %}
 
 {#
   Who is coming to an event (TASK-200): each answer it was given, by a
@@ -82,11 +103,33 @@
   boosts, which is why there are three groups and not four. `p-like`,
   `p-repost` and `p-mention` are the source theme's classes for them.
 #}
-{% if showReactions and (conversation.likes.length or conversation.boosts.length or conversation.mentions.length) %}
+{% set mentionsWithExcerpt = conversation.mentions | selectattr("excerpt") %}
+{% set mentionsWithoutExcerpt = conversation.mentions | rejectattr("excerpt") %}
+{% if showReactions and (conversation.likes.length or conversation.boosts.length or (mentionsWithoutExcerpt.length and not mentionsWithExcerpt.length)) %}
 <div class="reactions-section">
   {{- group(conversation.likes, "Likes", "p-like", "❤️") }}
   {{- group(conversation.boosts, "Boosts", "p-repost", "🔁") }}
-  {{- group(conversation.mentions, "Mentions", "p-mention", "🔗", true) }}
+  {%- if not mentionsWithExcerpt.length %}
+  {{- group(mentionsWithoutExcerpt, "Mentions", "p-mention", "🔗", true) }}
+  {%- endif %}
+</div>
+{% endif %}
+
+{% if showReactions and mentionsWithExcerpt.length %}
+<div class="mentions-section">
+  <div class="reaction-group p-mention">
+    <h2 class="reaction-title">Mentions <span class="reaction-count">{{ conversation.mentions.length }}</span></h2>
+    <ol class="mention-list">
+      {% for item in mentionsWithExcerpt %}
+      {{ mention(item) }}
+      {% endfor %}
+    </ol>
+    {% if mentionsWithoutExcerpt.length %}
+    <div class="facepile">
+      {%- for item in mentionsWithoutExcerpt %}{{ face(item, "🔗", item.url or item.author.url) }}{% endfor %}
+    </div>
+    {% endif %}
+  </div>
 </div>
 {% endif %}
 

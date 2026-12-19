@@ -141,6 +141,14 @@ function fromReplyPosts(
   return { said, held, withdrawn };
 }
 
+export function addressesOf(context: Reading, document: Document, root: string): string[] {
+  return [
+    absoluteUrl(document.permalink, context.baseUrl),
+    ...(document.redirectFrom ?? []).map((url) => absoluteUrl(url, context.baseUrl)),
+    ...objectIdsOf(readObjectIds(context.contentDir), root),
+  ];
+}
+
 function namesIn(
   context: Reading,
   document: Document,
@@ -148,10 +156,8 @@ function namesIn(
   replies: readonly Interaction[],
 ): Map<string, string> {
   const permalink = absoluteUrl(document.permalink, context.baseUrl);
-  const former = (document.redirectFrom ?? []).map((url) => absoluteUrl(url, context.baseUrl));
-  const objectIds = objectIdsOf(readObjectIds(context.contentDir), root);
   const names = new Map<string, string>(
-    [permalink, ...former, ...objectIds].map((url) => [url, root]),
+    addressesOf(context, document, root).map((url) => [url, root]),
   );
   for (const reply of replies) {
     for (const name of namesOf(reply, permalink, context.baseUrl)) {
