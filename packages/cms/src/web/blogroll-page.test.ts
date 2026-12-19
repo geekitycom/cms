@@ -48,6 +48,15 @@ async function site({
     path.join(contentDir, 'pages', 'about.md'),
     '---\ntitle: About\npermalink: /about/\n---\n\nAbout us.\n',
   );
+  await writeFile(
+    path.join(contentDir, 'pages', 'everything.md'),
+    '---\ntitle: Everything\npermalink: /everything/\nupdated: 2026-12-19T22:26:13.668Z\narchive: true\nblogroll: true\ncontact: true\n---\n\nAll of it.\n',
+  );
+  await mkdir(path.join(contentDir, 'posts'), { recursive: true });
+  await writeFile(
+    path.join(contentDir, 'posts', 'first.md'),
+    '---\ntitle: First\ndate: 2026-12-01\n---\n\nHello.\n',
+  );
   const stored = (source: string, text: string) => ({
     source,
     list: {
@@ -84,6 +93,28 @@ function sectionOf(html: string): string {
 }
 
 describe('a page that says blogroll: true', () => {
+  it('dates itself after the blogroll, the archive and the contact form', async () => {
+    const { cms } = await site();
+    const html = await page(cms, '/everything/');
+    const order = [
+      'class="e-content"',
+      'class="archive"',
+      'class="blogroll"',
+      'id="contact"',
+      'class="page-meta"',
+    ];
+    const places = order.map((mark) => html.indexOf(mark));
+    assert.ok(
+      places.every((place) => place > 0),
+      `${order.join()} at ${places.join()}`,
+    );
+    assert.deepEqual(
+      places,
+      places.toSorted((a, b) => a - b),
+    );
+    assert.equal(html.split('class="page-meta"').length, 2, 'the date line is drawn once');
+  });
+
   it('lists the sites on the blogroll in HTML, Markdown and Gemini', async () => {
     const { cms } = await site();
 
