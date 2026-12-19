@@ -1288,6 +1288,10 @@
     @apply target;
   }
 
+  .blogroll {
+    @apply mt-8;
+  }
+
   .blogroll ul {
     @apply list-none space-y-1 p-0;
   }
@@ -1595,6 +1599,10 @@
      asked for one, which wears the same class. */
   .comment-respond {
     @apply mt-12 border-t border-rule pt-10;
+  }
+
+  .contact-form {
+    @apply mt-8 border-t-0 pt-0;
   }
 
   .comment-reply-title,

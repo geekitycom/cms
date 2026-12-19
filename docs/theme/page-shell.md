@@ -242,7 +242,8 @@ the `e-content`, gets them with the post.
   **Also on**.
 
 A page prints neither kind of syndication link. Its line is a `p.page-meta`,
-not a `p.entry-meta`.
+not a `p.entry-meta`. It comes after everything the page shows,
+including a list of posts, the blogroll or the contact form.
 
 **A post first published elsewhere says so.** A post can name its original
 with `canonical_href` in its front matter. The value is an absolute http or
