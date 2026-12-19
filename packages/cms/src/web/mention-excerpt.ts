@@ -2,9 +2,11 @@ import { isElement, parseHtml } from '../util/html-tree.ts';
 import type { HtmlElement, HtmlNode } from '../util/html-tree.ts';
 
 export const MENTION_EXCERPT_CHARACTERS = 280;
+export const RESPONSE_EXCERPT_CHARACTERS = 500;
 
 const MIN_WORDS_BESIDE_LINK = 4;
 const LONGEST_WORD_KEPT_WHOLE = 40;
+const ONLY_HASHTAGS = /^\s*#\S+(?:\s+#\S+)*\s*$/u;
 const WORDS = new Intl.Segmenter(undefined, { granularity: 'word' });
 
 const BLOCKS: ReadonlySet<string> = new Set([
@@ -49,16 +51,25 @@ export function mentionExcerpt(
   html: string,
   linksToPost: (href: string) => boolean,
 ): string | undefined {
-  const passage = passageAboutPost(passagesIn(parseHtml(html), linksToPost));
-  return passage && cutAround(passage.text, passage.postLinkStart ?? 0);
+  const passages = passagesIn(parseHtml(html), linksToPost);
+  const ownWords = passages.filter(
+    (one) => one.postLinkStart === undefined || saysEnough(one.textOutsidePostLinks),
+  );
+  const linking = ownWords.find((one) => one.postLinkStart !== undefined);
+  if (linking !== undefined) {
+    const cut = cutAround(linking.text, linking.postLinkStart ?? 0, MENTION_EXCERPT_CHARACTERS);
+    return ownWords.length === 1 ? cut : endingInEllipsis(cut);
+  }
+  if (ownWords.length === 0) return undefined;
+  return cutAround(
+    ownWords.map((one) => one.text.trim()).join(' '),
+    0,
+    RESPONSE_EXCERPT_CHARACTERS,
+  );
 }
 
-function passageAboutPost(passages: readonly Passage[]): Passage | undefined {
-  return (
-    passages.find(
-      (one) => one.postLinkStart !== undefined && saysEnough(one.textOutsidePostLinks),
-    ) ?? passages.find((one) => one.postLinkStart === undefined)
-  );
+function endingInEllipsis(text: string): string {
+  return text.endsWith(' …') ? text : `${text} …`;
 }
 
 function passagesIn(root: HtmlElement, linksToPost: (href: string) => boolean): Passage[] {
@@ -66,7 +77,8 @@ function passagesIn(root: HtmlElement, linksToPost: (href: string) => boolean): 
   let current: Passage = { text: '', textOutsidePostLinks: '' };
 
   const finish = (): void => {
-    if (/[\p{L}\p{N}]/u.test(current.text)) passages.push(current);
+    if (/[\p{L}\p{N}]/u.test(current.text) && !ONLY_HASHTAGS.test(current.text))
+      passages.push(current);
     current = { text: '', textOutsidePostLinks: '' };
   };
   const add = (written: string, linked: boolean): void => {
@@ -108,15 +120,14 @@ function saysEnough(text: string): boolean {
   return false;
 }
 
-function cutAround(text: string, linkStart: number): string {
+function cutAround(text: string, linkStart: number, limit: number): string {
   const whole = text.trim();
-  if (whole.length <= MENTION_EXCERPT_CHARACTERS) return whole;
+  if (whole.length <= limit) return whole;
 
-  const half = MENTION_EXCERPT_CHARACTERS / 2;
-  const from =
-    linkStart <= half ? 0 : Math.min(linkStart - half, whole.length - MENTION_EXCERPT_CHARACTERS);
+  const half = limit / 2;
+  const from = linkStart <= half ? 0 : Math.min(linkStart - half, whole.length - limit);
   const start = from === 0 ? 0 : wordStartAfter(whole, from);
-  const room = start + MENTION_EXCERPT_CHARACTERS;
+  const room = start + limit;
   const end = room >= whole.length ? whole.length : wordEndBefore(whole, room, start);
   const cut = whole
     .slice(start, end)

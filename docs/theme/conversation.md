@@ -105,7 +105,7 @@ Each entry, whether a reply, a like or a boost, is:
 | `author.username` | The site user they are, or `null`: whoever wrote a reply post, or the user a comment imported from the site this one replaced names (a WordPress comment written signed in). Such a comment's `author` is that user's, as a reply post's is: their display name, avatar and author archive.                                                                                                                                                                                   |
 | `url`             | Where it can be read: the remote note's `url` for a fediverse reply or quote, the source page for a webmention, and `/comment/{key}/`, its own page, for a native comment (see [A comment's own page](#a-comments-own-page)).                                                                                                                                                                                                                                                 |
 | `content`         | The text, **already sanitised**. Print it with `\| safe`. Empty for a like or a boost.                                                                                                                                                                                                                                                                                                                                                                                        |
-| `excerpt`         | On a `mention` with words: a plain-text passage of about 280 characters of what it says about the post. Not HTML, so print it without `\| safe`. Absent otherwise. See [What a mention says](#what-a-mention-says).                                                                                                                                                                                                                                                           |
+| `excerpt`         | On a `mention` with words: a plain-text passage, at most about 500 characters, of what it says about the post. Not HTML, so print it without `\| safe`. Absent otherwise. See [What a mention says](#what-a-mention-says).                                                                                                                                                                                                                                                    |
 | `published`       | A `Date`: when it was published, or when it arrived if it did not say. Use the `date` filter.                                                                                                                                                                                                                                                                                                                                                                                 |
 | `inReplyTo`       | What it answers: the post's ActivityPub id or another reply's id. `null` for a reaction.                                                                                                                                                                                                                                                                                                                                                                                      |
 | `status`          | `"published"`. Recorded for the sources that are moderated.                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -147,10 +147,15 @@ picks it from `content` each time it reads the conversation, so mentions
 received before this key existed have one too:
 
 1. The paragraph that links to the post, when it has at least four words
-   beside the link. A long paragraph is cut around the link.
-2. Otherwise, the first text that does not link to the post.
+   beside the link. A paragraph longer than about 280 characters is cut around
+   the link.
+2. Otherwise, the text that does not link to the post, from the start and
+   through as many paragraphs as fit in about 500 characters. This is the case
+   for a page that is a response, with the link in its heading.
 
-Quotations are skipped, because they are often the post's own words. A mention
+The excerpt ends with `…` when it leaves out some of the author's text.
+Quotations are skipped, because they are often the post's own words, and so is
+a paragraph of only hashtags. Skipping these does not add the `…`. A mention
 that is only a link or a quotation has no `excerpt`.
 
 ### Why `content` is safe to print
