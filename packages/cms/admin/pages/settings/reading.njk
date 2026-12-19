@@ -3,6 +3,7 @@
    with every other menu the site holds. #}
 {% extends "layouts/settings-page.njk" %}
 {% import "components/fields.njk" as field %}
+{% from "components/button.njk" import button %}
 
 {% block settingsProblems %}
   {{ field.problem('settings-homepage', problems.homepage) }}
@@ -10,6 +11,7 @@
   {{ field.problem('settings-posts-per-page', problems.posts_per_page) }}
   {{ field.problem('settings-notify-server', problems.notify_server) }}
   {{ field.problem('settings-following-opml', problems.following_opml) }}
+  {{ field.problem('settings-blogroll-opml', problems.blogroll_opml) }}
   {{ field.problem('settings-feed-size', problems.feed_size) }}
   {{ field.problem('settings-feed-update-period', problems.feed_update_period) }}
   {{ field.problem('settings-feed-update-frequency', problems.feed_update_frequency) }}
@@ -19,6 +21,20 @@
   {{ field.problem('settings-content-signal-ai-train', problems.content_signal_ai_train) }}
   {{ field.problem('settings-robots-rules', problems.robots_rules) }}
 {% endblock %}
+
+{% macro listStatus(id, list) %}
+  <span class="block mt-1" id="{{ id }}">
+    {%- if list and list.fetchedAt -%}
+      Last fetched <time datetime="{{ list.fetchedAt }}">{{ list.fetchedAt | date('datetime') }}</time>,
+      {{ list.feedCount }} {{ 'feed' if list.feedCount == 1 else 'feeds' }}.
+    {%- else -%}
+      Not fetched yet.
+    {%- endif -%}
+    {%- if list and list.failure %}
+      <span class="block text-error">Last error, <time datetime="{{ list.failure.at }}">{{ list.failure.at | date('datetime') }}</time>: {{ list.failure.reason }}</span>
+    {%- endif -%}
+  </span>
+{% endmacro %}
 
 {% block settingsFields %}
   {# WordPress's "Your homepage displays": the empty option is Your latest
@@ -80,26 +96,37 @@
 
   {% set followingHint %}
     The address of an OPML list of the feeds you follow, such as the one a feed
-    reader publishes. The site fetches it when you save and every six hours, and
+    reader publishes. The site fetches it when you save a new address and every six hours, and
     serves it flat at
     <a href="/.well-known/following.opml"><code>/.well-known/following.opml</code></a>.
     Leave it empty for none.
-    {% if form.following_opml %}
-      <span class="block mt-1" id="settings-following-status">
-        {%- if following and following.fetchedAt -%}
-          Last fetched <time datetime="{{ following.fetchedAt }}">{{ following.fetchedAt | date('datetime') }}</time>,
-          {{ following.feedCount }} {{ 'feed' if following.feedCount == 1 else 'feeds' }}.
-        {%- else -%}
-          Not fetched yet.
-        {%- endif -%}
-        {%- if following and following.failure %}
-          <span class="block text-error">Last error, <time datetime="{{ following.failure.at }}">{{ following.failure.at | date('datetime') }}</time>: {{ following.failure.reason }}</span>
-        {%- endif -%}
-      </span>
-    {% endif %}
+    {% if form.following_opml %}{{ listStatus('settings-following-status', following) }}{% endif %}
   {% endset %}
   {{ field.text('settings-following-opml', fields.following_opml, 'Following list (OPML)', form.following_opml,
        error=problems.following_opml, hintHtml=followingHint, inputmode='url') }}
+  {% if form.following_opml %}
+    <div>
+      {{ button('Refresh now', type='submit', style='soft', size='xs', name='list', value='following',
+           form='refresh-list', ariaLabel='Refresh now: following list') }}
+    </div>
+  {% endif %}
+
+  {% set blogrollHint %}
+    The address of an OPML list of the blogs you recommend, if that is not
+    everything you follow. Some tools read only the first 42. It is fetched as
+    the following list is, and served at
+    <a href="/.well-known/recommendations.opml"><code>/.well-known/recommendations.opml</code></a>.
+    Leave it empty to use the following list.
+    {% if form.blogroll_opml %}{{ listStatus('settings-blogroll-status', blogroll) }}{% endif %}
+  {% endset %}
+  {{ field.text('settings-blogroll-opml', fields.blogroll_opml, 'Blogroll (OPML)', form.blogroll_opml,
+       error=problems.blogroll_opml, hintHtml=blogrollHint, inputmode='url') }}
+  {% if form.blogroll_opml %}
+    <div>
+      {{ button('Refresh now', type='submit', style='soft', size='xs', name='list', value='blogroll',
+           form='refresh-list', ariaLabel='Refresh now: blogroll') }}
+    </div>
+  {% endif %}
 
   {{ field.text('settings-feed-size', fields.feed_size, 'Feed size', form.feed_size,
        error=problems.feed_size, inputmode='numeric', required=true,
@@ -204,4 +231,10 @@
   {% endset %}
   {{ field.checkbox('settings-gemini', fields.gemini, 'Serve over Gemini',
        checked=form.gemini, hintHtml=geminiHint) }}
+{% endblock %}
+
+{% block settingsPanels %}
+  <form id="refresh-list" method="post" action="{{ refreshListUrl }}">
+    <input type="hidden" name="csrf_token" value="{{ csrfToken }}" />
+  </form>
 {% endblock %}

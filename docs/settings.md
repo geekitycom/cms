@@ -71,6 +71,7 @@ The file holds these keys:
   (see [Comments](comments.md))
 - `notifyServer`, `feedSize`, `feedUpdatePeriod`, `feedUpdateFrequency`
 - `followingOpml` (see [Following list](#following-list))
+- `blogrollOpml` (see [Blogroll](#blogroll))
 - `webmentionsSend`, `webmentionsReceive`
 - `fediverseReplies` (see
   [Fediverse replies that wait for review](comments.md#fediverse-replies-that-wait-for-review))
@@ -241,15 +242,29 @@ See [Relays][relays].
 
 **Following list (OPML)** on the Reading page takes the address of an OPML
 subscription list, such as the one a feed reader publishes. It is empty by
-default. The site fetches the list when the setting is saved and every six
+default. The site fetches the list when a new address is saved and every six
 hours after that, and serves a flat copy at `/.well-known/following.opml`. See
 [FollowSpec following list](public-site.md#followspec-following-list).
 
 Below the field, the page shows when the list was last fetched, how many feeds
-it holds, and the error from the last fetch that failed.
+it holds, and the error from the last fetch that failed. **Refresh now** fetches
+the list at once, for when it has changed at its source. Saving the page with
+the same address does not. The button does not save the page, so save any other
+edits first.
 
 A change made with `geekity settings set site.following_opml` runs in another
 process, so the site fetches the new list when it next starts.
+
+## Blogroll
+
+**Blogroll (OPML)** on the Reading page takes the address of an OPML list of the
+blogs the site recommends. Use it when the blogroll is not everything the site
+follows. It is empty by default, and the following list is then the blogroll
+too.
+
+The site fetches and stores it as it does the following list, and serves a flat
+copy at `/.well-known/recommendations.opml`. See
+[Blogroll](public-site.md#blogroll). The setting is `site.blogroll_opml`.
 
 ## The archive bases
 

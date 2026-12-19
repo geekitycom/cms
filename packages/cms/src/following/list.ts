@@ -2,7 +2,7 @@ import { statSync } from 'node:fs';
 
 import type { ResolvedConfig } from '../config.ts';
 import { readFileIfPresentSync, writeFileAtomically } from '../files/atomic.ts';
-import { dataPath, FOLLOWING_LIST } from '../files/data-files.ts';
+import { BLOGROLL_LIST, dataPath, FOLLOWING_LIST } from '../files/data-files.ts';
 import { systemNotificationTimers } from '../notifications/digest.ts';
 import type { NotificationTimers } from '../notifications/digest.ts';
 import { SITE } from '../site/namespace.ts';
@@ -25,6 +25,15 @@ const ACCEPT = 'text/x-opml, application/xml;q=0.9, text/xml;q=0.8, text/html;q=
 
 const HTML_TYPE = /^\s*(?:text\/html|application\/xhtml\+xml)\s*(?:;|$)/i;
 
+export interface SubscriptionList {
+  readonly setting: typeof SITE.following_opml;
+  readonly file: typeof FOLLOWING_LIST;
+}
+
+export const FOLLOWING: SubscriptionList = { setting: SITE.following_opml, file: FOLLOWING_LIST };
+
+export const BLOGROLL: SubscriptionList = { setting: SITE.blogroll_opml, file: BLOGROLL_LIST };
+
 export interface FetchedList {
   readonly feeds: readonly FollowedFeed[];
   readonly fetchedAt: string;
@@ -45,8 +54,11 @@ const parsedUntilFileChanges = new Map<
   { readonly stamp: string; readonly record: FollowingRecord | undefined }
 >();
 
-export function readFollowing(dataDir: string): FollowingRecord | undefined {
-  const file = dataPath(dataDir, FOLLOWING_LIST);
+export function readFollowing(
+  dataDir: string,
+  which: SubscriptionList,
+): FollowingRecord | undefined {
+  const file = dataPath(dataDir, which.file);
   const stats = statSync(file, { throwIfNoEntry: false });
   if (stats === undefined) return undefined;
   const stamp = `${String(stats.ino)}:${String(stats.mtimeMs)}:${String(stats.size)}`;
@@ -63,8 +75,12 @@ export function readFollowing(dataDir: string): FollowingRecord | undefined {
   return record;
 }
 
-export function servedFollowing(dataDir: string, source: string): FetchedList | undefined {
-  return listFor(readFollowing(dataDir), source);
+export function servedFollowing(
+  dataDir: string,
+  which: SubscriptionList,
+  source: string,
+): FetchedList | undefined {
+  return listFor(readFollowing(dataDir, which), source);
 }
 
 export interface FollowingStatus {
@@ -73,8 +89,12 @@ export interface FollowingStatus {
   readonly failure?: FollowingRecord['failure'];
 }
 
-export function followingStatus(dataDir: string, source: string): FollowingStatus | undefined {
-  const record = readFollowing(dataDir);
+export function followingStatus(
+  dataDir: string,
+  which: SubscriptionList,
+  source: string,
+): FollowingStatus | undefined {
+  const record = readFollowing(dataDir, which);
   if (source === '' || record?.source !== source) return undefined;
   return {
     ...(record.list === undefined
@@ -221,6 +241,7 @@ function afterFetch(
 }
 
 export interface CreateFollowingServiceOptions {
+  readonly list: SubscriptionList;
   readonly config: Pick<ResolvedConfig, 'dataDir' | 'hostLookup' | 'now'>;
   readonly settings: Pick<SettingsRegistry, 'get'>;
   readonly timers?: NotificationTimers | undefined;
@@ -236,20 +257,20 @@ export interface FollowingService {
 }
 
 export function createFollowingService(options: CreateFollowingServiceOptions): FollowingService {
-  const { config, settings } = options;
+  const { config, list: which, settings } = options;
   const timers = options.timers ?? systemNotificationTimers;
   const logger = options.logger ?? console;
   const fetches = createSerialQueue();
   let handle: unknown;
 
   async function refreshOnce(): Promise<FollowingRecord | undefined> {
-    const source = await settings.get(SITE.following_opml);
+    const source = await settings.get(which.setting);
     if (source === '') return undefined;
-    const record = readFollowing(config.dataDir);
+    const record = readFollowing(config.dataDir, which);
     const fetched = await fetchFollowing(source, listFor(record, source), config.hostLookup);
     const next = afterFetch(record, source, fetched, config.now());
     await writeFileAtomically(
-      dataPath(config.dataDir, FOLLOWING_LIST),
+      dataPath(config.dataDir, which.file),
       `${JSON.stringify(next, null, 2)}\n`,
     );
     if (next.failure !== undefined) {
@@ -259,9 +280,9 @@ export function createFollowingService(options: CreateFollowingServiceOptions): 
   }
 
   async function due(): Promise<boolean> {
-    const source = await settings.get(SITE.following_opml);
+    const source = await settings.get(which.setting);
     if (source === '') return false;
-    const list = servedFollowing(config.dataDir, source);
+    const list = servedFollowing(config.dataDir, which, source);
     return (
       list === undefined ||
       config.now().getTime() - new Date(list.fetchedAt).getTime() >= FOLLOWING_REFRESH_MS

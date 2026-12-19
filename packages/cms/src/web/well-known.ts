@@ -1,4 +1,4 @@
-import type { Hono } from 'hono';
+import type { Context, Hono } from 'hono';
 
 import { LOGIN_PATH, editUserPath } from '../site/admin-paths.ts';
 import { signedInAccount } from './signed-in.ts';
@@ -15,8 +15,11 @@ import {
   profileFileResponse,
   siteProfileOf,
 } from './social-profile.ts';
-import { servedFollowing } from '../following/list.ts';
+import { BLOGROLL, FOLLOWING, servedFollowing } from '../following/list.ts';
+import type { SubscriptionList } from '../following/list.ts';
 import {
+  BLOGROLL_OPML_PATH,
+  blogrollTitle,
   FOLLOWING_OPML_PATH,
   FOLLOWING_OPML_TYPE,
   followingOpml,
@@ -86,15 +89,12 @@ export function mountWellKnown(app: Hono<GeekityEnv>): void {
   });
 
   app.get(FOLLOWING_OPML_PATH, (c) => {
-    const settings = c.var.siteAtRequestStart;
-    const list = servedFollowing(c.var.config.dataDir, settings.following_opml);
-    if (list === undefined) return c.notFound();
-    const body = followingOpml({
-      title: followingTitle(settings.title),
-      changedAt: new Date(list.changedAt),
-      feeds: list.feeds,
-    });
-    return profileFileResponse(c, body, FOLLOWING_OPML_TYPE);
+    const { following_opml, title } = c.var.siteAtRequestStart;
+    return listResponse(c, FOLLOWING, following_opml, followingTitle(title));
+  });
+  app.get(BLOGROLL_OPML_PATH, (c) => {
+    const { blogroll_opml, title } = c.var.siteAtRequestStart;
+    return listResponse(c, BLOGROLL, blogroll_opml, blogrollTitle(title));
   });
 
   // Where it lands depends on the cookie, so no cache may keep one answer.
@@ -106,4 +106,16 @@ export function mountWellKnown(app: Hono<GeekityEnv>): void {
       302,
     );
   });
+}
+
+function listResponse(
+  c: Context<GeekityEnv>,
+  which: SubscriptionList,
+  source: string,
+  title: string,
+): Response | Promise<Response> {
+  const list = servedFollowing(c.var.config.dataDir, which, source);
+  if (list === undefined) return c.notFound();
+  const body = followingOpml({ title, changedAt: new Date(list.changedAt), feeds: list.feeds });
+  return profileFileResponse(c, body, FOLLOWING_OPML_TYPE);
 }

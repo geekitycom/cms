@@ -951,8 +951,8 @@ with `301` to the feeds the site already serves, `/feed/` (RSS 2.0) and
 that **Following list (OPML)** names on the Reading settings page. See
 [Following list](settings.md#following-list).
 
-The site fetches the list when the setting is saved, and again every six
-hours:
+The site fetches the list when a new address is saved, when **Refresh now** is
+pressed on the Reading page, and every six hours:
 
 - The request asks for OPML with `Accept: text/x-opml, application/xml;q=0.9,
 text/xml;q=0.8, text/html;q=0.1`.
@@ -1003,6 +1003,39 @@ find it:
 The link comes from the default theme's `layouts/base.njk`, from the
 `following` value the CMS gives the front page, so a theme that replaces that
 layout draws it itself.
+
+## Blogroll
+
+The front page also links a blogroll, which tools such as
+[Blogroll](https://blogroll.brine.dev) and the
+[Blogroll Network Map](https://alexsci.com/rss-blogroll-network/) look for:
+
+```html
+<link
+  rel="blogroll"
+  type="text/xml"
+  title="{site title} blogroll"
+  href="https://example.com/.well-known/following.opml"
+/>
+```
+
+Which list it links depends on **Blogroll (OPML)** on the Reading settings page.
+See [Blogroll](settings.md#blogroll).
+
+- While the setting is empty, the link is to the following list. There is no
+  link while that list is not served.
+- While the setting names a list, the link is to
+  `/.well-known/recommendations.opml`, the path
+  [Micro.blog](https://help.micro.blog/t/recommendations/2671) uses. The file is
+  fetched, stored and written as the following list is, from
+  `data/blogroll.json`. Until the first fetch succeeds the file is a 404 and
+  there is no link.
+
+Some tools read only the start of the list. Blogroll counts the first 42 blogs,
+in the order of the source list.
+
+A theme that replaces `layouts/base.njk` draws the link itself, from the
+`blogroll` value.
 
 ## Year and month archives
 

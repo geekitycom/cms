@@ -9,14 +9,16 @@
  * a page of fields can be.
  */
 
-import type { Context } from 'hono';
+import type { Context, Hono } from 'hono';
 
 import { postLabel } from '../content/post-type.ts';
 import { isServed } from '../content/served.ts';
-import { followingStatus } from '../following/list.ts';
+import { BLOGROLL, FOLLOWING, followingStatus } from '../following/list.ts';
 import { readGeminiCertificate } from '../gemini/certificate.ts';
 import { geminiHost } from '../gemini/site-certificate.ts';
+import { stringOrEmpty } from '../util/forms.ts';
 import type { GeekityEnv } from '../web/env.ts';
+import { flashAndRedirect } from './flash.ts';
 import { settingsPagePath } from './settings-page.ts';
 import type { SettingsPage } from './settings-page.ts';
 import { ADMIN_TEMPLATES } from './templates.ts';
@@ -61,6 +63,7 @@ export const READING_SETTINGS: SettingsPage = {
     'posts_per_page',
     'notify_server',
     'following_opml',
+    'blogroll_opml',
     'feed_size',
     'feed_update_period',
     'feed_update_frequency',
@@ -83,10 +86,53 @@ export const READING_SETTINGS: SettingsPage = {
       pageChoices: choices,
       homepageMissing: missing(settings.homepage),
       postsPageMissing: missing(settings.posts_page),
-      following: followingStatus(c.var.config.dataDir, settings.following_opml),
+      following: followingStatus(c.var.config.dataDir, FOLLOWING, settings.following_opml),
+      blogroll: followingStatus(c.var.config.dataDir, BLOGROLL, settings.blogroll_opml),
+      refreshListUrl: REFRESH_LIST_PATH,
       geminiCertificate: settings.gemini
         ? await readGeminiCertificate(c.var.config, geminiHost(c.var.config, settings))
         : undefined,
     };
   },
+
+  endpoints: mountRefreshList,
 };
+
+export const REFRESH_LIST_PATH = `${settingsPagePath('reading')}/refresh-list`;
+
+const REFRESHED_LISTS = { following: 'following list', blogroll: 'blogroll' } as const;
+
+function mountRefreshList(app: Hono<GeekityEnv>): void {
+  app.post(REFRESH_LIST_PATH, async (c) => {
+    const here = READING_SETTINGS.path;
+    const list = stringOrEmpty((await c.req.parseBody())['list']);
+    if (list !== 'following' && list !== 'blogroll') return c.notFound();
+
+    const name = REFRESHED_LISTS[list];
+    const record = await c.var[list].refresh();
+    if (record === undefined) {
+      return flashAndRedirect(
+        c,
+        'error',
+        `The ${name} was not fetched. Save an address for it first.`,
+        here,
+      );
+    }
+    if (record.failure !== undefined) {
+      const kept = record.list === undefined ? '' : ' The last good copy is still served.';
+      return flashAndRedirect(
+        c,
+        'error',
+        `The ${name} was not fetched: ${record.failure.reason}.${kept}`,
+        here,
+      );
+    }
+    const count = record.list?.feeds.length ?? 0;
+    return flashAndRedirect(
+      c,
+      'notice',
+      `The ${name} is up to date, with ${String(count)} ${count === 1 ? 'feed' : 'feeds'}.`,
+      here,
+    );
+  });
+}
