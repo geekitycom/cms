@@ -184,6 +184,10 @@ export function normalizeLanguageList(value: string): string | undefined {
   return tags.every((tag) => LANGUAGE_TAG_PATTERN.test(tag)) ? tags.join(', ') : undefined;
 }
 
+export function isTimeOfDay(value: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
 /** Whether `Intl` knows the zone. An empty name is not a zone. */
 export function isValidTimezone(value: string): boolean {
   const zone = value.trim();

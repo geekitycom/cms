@@ -72,6 +72,7 @@ export const SETTINGS_PAGE_FORMS: Record<string, Record<string, string>> = {
     mail_from_name: '',
     mail_from_address: '',
     mail_reply_to: '',
+    daily_digest_time: '08:00',
     contact_email: '',
     security_contacts: '',
     security_policy: '',

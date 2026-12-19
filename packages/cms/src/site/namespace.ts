@@ -57,6 +57,7 @@ import {
   clientsWithoutPkceOf,
   EMAIL_PATTERN,
   isLicenseChoice,
+  isTimeOfDay,
   isValidTimezone,
   normalizeBaseUrl,
   normalizeLanguageList,
@@ -535,6 +536,13 @@ export const SITE = declareNamespace({
       default: '',
       description: 'Where replies to the site mail go. Empty means the From address.',
       check: emailOrEmpty('A reply-to'),
+    },
+    daily_digest_time: {
+      fileKey: 'dailyDigestTime',
+      type: nonEmptyText,
+      default: '08:00',
+      description: 'When daily digests are sent, as HH:MM in the site time zone.',
+      check: (value) => (isTimeOfDay(value) ? undefined : 'That is not a time such as 08:00.'),
     },
     contact_email: {
       fileKey: 'contactEmail',

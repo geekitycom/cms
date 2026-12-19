@@ -14,6 +14,7 @@ import { createMemoryMailProvider } from '../mail/memory.ts';
 import type { MemoryMailProvider } from '../mail/memory.ts';
 import type { OutgoingMail } from '../mail/provider.ts';
 import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
+import { recordDailyCheck } from '../notifications/digest.ts';
 import { listUsers, setUserNotification, setUserNotificationMode } from '../site/users.ts';
 import { writeSiteSettings } from '../__testing__/site-settings.ts';
 import { seedActorKeys, testKeyPair } from './__testing__/keys.ts';
@@ -253,6 +254,7 @@ function onlyMessage(provider: MemoryMailProvider): OutgoingMail {
 
 async function digest(box: Site): Promise<OutgoingMail | undefined> {
   box.provider.clear();
+  await recordDailyCheck(box.dataDir, new Date(NOW.getTime() - 48 * 60 * 60 * 1000));
   await box.cms.digests.run();
   await box.cms.mail.settled();
   return box.provider.sent[0];

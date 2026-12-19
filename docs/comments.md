@@ -395,11 +395,24 @@ and the site never emails it about replies again. The comments are not changed.
 ### One message an hour instead of one a comment
 
 An event set to an hourly or a daily digest on Settings > Notifications sends
-one message per user per window instead of one per item. The setting is per
-user, and each event has its own default, listed in the table above.
+one message per user instead of one per item. The setting is per user, and each
+event has its own default, listed in the table above.
 
-On a digest, a comment entering the queue sends nothing. Instead, after each
-window, the server sends one message that lists every item **still waiting**.
+- An **hourly** digest goes out at most once an hour for each event.
+- The **daily** digest goes out once a day, at the **Daily digest time** on
+  Settings > Email. The default is 08:00, in the site's time zone. Everything a
+  user takes daily is in that one message.
+
+If the server is down at the daily digest time, it sends the digest when it is
+back. If you change the time to one that has already passed today, and the
+digest has not run since that time, the digest goes out within a minute. If you
+move the time later on a day when the digest has already run, it runs again at
+the new time. A site
+that has never run a daily digest sends its first one at the next daily digest
+time.
+
+On a digest, a comment entering the queue sends nothing. Instead, when a
+digest is due, the server sends one message that lists every item **still waiting**.
 Each item has its own approve, spam and delete links. The server builds this
 part of a digest from the queue as it is at that moment, not from a list of
 events. An item that someone moderated in the meantime is not in it, and no
@@ -413,18 +426,18 @@ file, so a restart neither loses an item nor sends it twice. An item recorded
 twice under the same key is listed once, and an item taken back before the
 digest goes, such as an undone like, is not listed. Items are kept for a week.
 
-Each notice keeps its own window. When several of a user's notices are due at
-the same time, they go out in one message, one part for each notice. A user
-with nothing in any due notice gets no message. A window starts only when a
-digest for that notice is sent, so a quiet site sends nothing and the first
-thing that does happen goes out at the next check.
+When several of a user's notices are due at the same time, they go out in one
+message, one part for each notice. A user with nothing in any due notice gets
+no message. The hour of an hourly notice starts only when a digest for that
+notice is sent, so after a quiet hour the first thing that happens goes out at
+the next check.
 
 A digest lists up to a hundred items for each notice. A longer queue, such as a
 spam wave that Akismet let through, ends with a line that counts the rest and
 points to `/admin/comments`. For other notices, the next digest lists the rest.
 
-The server records when each user last got a digest of each notice, in
-`data/notification-digests.json`.
+The server records when each user last got a digest of each notice, and when the
+daily digest last ran, in `data/notification-digests.json`.
 
 - It is a file, not a database row, because decision-9 lets a site delete the
   database whenever the site is stopped. A lost timestamp would skip a window

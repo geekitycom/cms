@@ -383,6 +383,7 @@ describe('where mail credentials live (AC #3)', () => {
       mail_from_name: 'A Site',
       mail_from_address: 'blog@example.com',
       mail_reply_to: 'hello@example.com',
+      daily_digest_time: '18:30',
     });
 
     assert.equal(response.status, 303);
@@ -391,6 +392,7 @@ describe('where mail credentials live (AC #3)', () => {
     assert.equal(file['mailFromName'], 'A Site');
     assert.equal(file['mailFromAddress'], 'blog@example.com');
     assert.equal(file['mailReplyTo'], 'hello@example.com');
+    assert.equal(file['dailyDigestTime'], '18:30');
   });
 });
 

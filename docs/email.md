@@ -14,10 +14,10 @@ breaks without a mail account.
 The configuration is in two files. They are separate for the same reason the
 Akismet key is kept out of `site.json`:
 
-| Where                     | What                                                                              |
-| ------------------------- | --------------------------------------------------------------------------------- |
-| `content/_data/site.json` | `mailProvider`, `mailFromName`, `mailFromAddress`, `mailReplyTo`, `contactEmail`. |
-| `data/mail.json`          | The Brevo API key, and the SMTP host, port, TLS flag, user and password.          |
+| Where                     | What                                                                                                 |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `content/_data/site.json` | `mailProvider`, `mailFromName`, `mailFromAddress`, `mailReplyTo`, `dailyDigestTime`, `contactEmail`. |
+| `data/mail.json`          | The Brevo API key, and the SMTP host, port, TLS flag, user and password.                             |
 
 `site.json` is public, in git and published with the site. `data/mail.json` is
 private, has mode `0600`, and is next to the password hashes and the users'

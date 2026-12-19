@@ -41,6 +41,8 @@ export const NOTIFICATIONS_SETTINGS: SettingsPage = {
       eventsField: NOTIFICATIONS_FIELDS.events,
       noticeEmail: user?.email ?? '',
       mailConfigured: c.var.mailConfigured,
+      dailyDigestTime: c.var.siteAtRequestStart.daily_digest_time,
+      siteTimezone: c.var.siteAtRequestStart.timezone,
       ...(user === undefined ? {} : { accountUrl: editUserPath(user.id) }),
     };
   },

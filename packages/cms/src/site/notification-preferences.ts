@@ -46,17 +46,7 @@ export type NotificationDeliveryMode = (typeof NOTIFICATION_DELIVERY_MODES)[numb
 
 export const DEFAULT_DELIVERY_MODE: NotificationDeliveryMode = 'immediately';
 
-/**
- * How long a batched mode waits between messages.
- *
- * `immediately` is zero because it never waits: it is here so that the map is
- * total and nothing has to special-case the mode that does not batch.
- */
-export const DELIVERY_WINDOW_MS: Readonly<Record<NotificationDeliveryMode, number>> = {
-  immediately: 0,
-  hourly: 60 * 60 * 1000,
-  daily: 24 * 60 * 60 * 1000,
-};
+export const HOURLY_DIGEST_MS = 60 * 60 * 1000;
 
 export const DELIVERY_MODE_LABELS: Readonly<Record<NotificationDeliveryMode, string>> = {
   immediately: 'As they arrive',
@@ -66,7 +56,7 @@ export const DELIVERY_MODE_LABELS: Readonly<Record<NotificationDeliveryMode, str
 
 /** Whether a mode collects things up rather than sending each one. */
 export function isBatchedMode(mode: NotificationDeliveryMode): boolean {
-  return DELIVERY_WINDOW_MS[mode] > 0;
+  return mode !== 'immediately';
 }
 
 interface NotificationEventBase {
