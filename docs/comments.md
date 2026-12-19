@@ -358,6 +358,9 @@ Across all of them:
   quoting post, takes the item out of any digest not yet sent. A message
   already sent as it arrived cannot be recalled.
 
+A user with no email address gets none of these. The
+[dashboard](admin.md#the-dashboard) says so when they sign in.
+
 The Waiting for review message holds the comment, the post it is on, and
 approve, spam and delete links that work without a login. The server sends
 nothing about a comment that Akismet filed as spam or told the site to

@@ -45,6 +45,8 @@ const ADA = '0000000000000001';
 const GRACE = '0000000000000002';
 const MENTION = '0000000000000003';
 const CLOSED_COMMENT = '0000000000000004';
+const BARE_MENTION = '0000000000000005';
+const LONE_MENTION = '0000000000000006';
 const NOTE = 'https://remote.example/notes/1';
 
 /** The page a webmention came from. */
@@ -164,9 +166,21 @@ async function site(): Promise<Cms> {
             email: null,
             avatar: 'https://grace.example/avatar.png',
           },
-          content: { markdown: 'Wrote about this', html: '<p>Wrote about this</p>' },
+          content: {
+            markdown: 'A walk. I read Hello & liked it a lot.',
+            html: `<p>A walk.</p><p>I read <a href="${HELLO}?utm_source=feed#top">Hello</a> &amp; liked it a lot.</p>`,
+          },
           submitted: '2026-09-11T12:00:00.000Z',
           url: SOURCE_PAGE,
+        }),
+        entry({
+          id: BARE_MENTION,
+          source: 'webmention',
+          kind: 'mention',
+          author: { name: 'links.example', url: null, email: null, avatar: null },
+          content: { markdown: 'Hello', html: `<p><a href="${HELLO}">Hello</a></p>` },
+          submitted: '2026-09-11T12:30:00.000Z',
+          url: 'https://links.example/',
         }),
       ],
     }),
@@ -177,6 +191,13 @@ async function site(): Promise<Cms> {
           id: CLOSED_COMMENT,
           author: { name: 'Ada Lovelace', url: null, email: null, avatar: null },
           content: { markdown: 'Said while it was open.', html: '<p>Said while it was open.</p>' },
+        }),
+        entry({
+          id: LONE_MENTION,
+          source: 'webmention',
+          kind: 'mention',
+          author: { name: 'links.example', url: null, email: null, avatar: null },
+          url: 'https://links.example/',
         }),
       ],
     }),
@@ -333,7 +354,7 @@ describe('the reactions under a post (AC #1)', () => {
     );
     assert.match(
       group(section, 'p-mention'),
-      /<h2 class="reaction-title">Mentions <span class="reaction-count">1<\/span><\/h2>/,
+      /<h2 class="reaction-title">Mentions <span class="reaction-count">2<\/span><\/h2>/,
     );
     assert.doesNotMatch(section, /<details/, 'the disclosure groups are gone');
   });
@@ -360,6 +381,35 @@ describe('the reactions under a post (AC #1)', () => {
     const html = await body(await sharedSite(), '/2026/09/hello/');
 
     assert.match(group(reactions(html), 'p-mention'), new RegExp(`href="${SOURCE_PAGE}"`));
+  });
+
+  it('prints what a mention says about the post, with who wrote it and when', async () => {
+    const mentions = group(
+      reactions(await body(await sharedSite(), '/2026/09/hello/')),
+      'p-mention',
+    );
+    const said = mentions.slice(
+      mentions.indexOf(`id="comment-${MENTION}"`),
+      mentions.indexOf('</li>'),
+    );
+
+    assert.match(
+      said,
+      /<p class="mention-excerpt p-summary">I read Hello &amp; liked it a lot\.<\/p>/,
+    );
+    assert.match(said, /href="https:\/\/grace\.example\/"[^>]*>Grace Hopper<\/a>/);
+    assert.match(said, /<time class="dt-published" datetime="2026-09-11T12:00:00\.000Z">/);
+    assert.doesNotMatch(mentions, /A walk/, 'a passage that is not about the post was printed');
+  });
+
+  it('keeps a mention with nothing to quote as a face', async () => {
+    const cms = await sharedSite();
+    const beside = group(reactions(await body(cms, '/2026/09/hello/')), 'p-mention');
+    assert.match(beside, /<div class="facepile">[^]*<span class="reaction-name">links\.example</);
+
+    const alone = await body(cms, '/2026/09/closed/');
+    assert.match(group(reactions(alone), 'p-mention'), /<div class="facepile">/);
+    assert.doesNotMatch(alone, /mention-list/);
   });
 
   it('prints no group for a kind nothing has', async () => {

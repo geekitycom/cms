@@ -20,7 +20,8 @@
   `conversation` is on a post or page that has been answered: what
   `conversation.njk` draws, from the same reader, so nothing the HTML hides
   is in it. Its `rsvps`, `likes`, `boosts` and `mentions` are people, each a
-  `label` and a `url` when there is one. Its `replies` are threaded as the
+  `label` and a `url` when there is one, and a mention with words has an
+  `excerpt` of them. Its `replies` are threaded as the
   HTML's are, each a `key`, `source`, `author` (a `label` and a `url`), `url`,
   `published`, `rsvp`, `text` (its words as Markdown) and its own `replies`,
   or a `withheld` placeholder with only `replies`. `nest` indents a reply
@@ -92,7 +93,7 @@
 ## {{ group.label | escapeMarkdown }} ({{ group.people.length }})
 
 {% for person in group.people %}
-- {{ conversing.named(person) }}
+- {{ conversing.named(person) }}{{ (": " + (person.excerpt | escapeMarkdown)) if person.excerpt }}
 {% endfor %}
 
 {% endif %}

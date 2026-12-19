@@ -19,6 +19,7 @@ import type { AdminRender } from './documents.ts';
 import { FEDERATION_PATH } from './federation.ts';
 import { formatInTimezone } from './formatting.ts';
 import { MESSAGES_PATH, unreadMessages } from './messages.ts';
+import { setupWarnings } from './setup-warnings.ts';
 import { ADMIN_TEMPLATES } from './templates.ts';
 import {
   createWidgetBoard,
@@ -94,6 +95,7 @@ export function mountDashboard(app: Hono<GeekityEnv>, options: { render: AdminRe
     return render(c, ADMIN_TEMPLATES.dashboard, {
       section: 'dashboard',
       child: 'home',
+      setupWarnings: await setupWarnings(c, signedInUser(c)),
       periods: DASHBOARD_PERIODS.map((days) => ({
         label: `${String(days)} days`,
         url: dashboardUrl(days, wait),
@@ -240,10 +242,13 @@ function dashboardUrl(days: DashboardPeriod, wait: boolean): string {
   return query.size === 0 ? ADMIN_PREFIX : `${ADMIN_PREFIX}?${query.toString()}`;
 }
 
-function layoutOf(c: Context<GeekityEnv>): DashboardLayout {
+function signedInUser(c: Context<GeekityEnv>) {
   const userId = c.var.session?.userId;
-  if (userId == null) return EMPTY_LAYOUT;
-  return findUserById(c.var.config.dataDir, userId)?.dashboardLayout ?? EMPTY_LAYOUT;
+  return userId == null ? undefined : findUserById(c.var.config.dataDir, userId);
+}
+
+function layoutOf(c: Context<GeekityEnv>): DashboardLayout {
+  return signedInUser(c)?.dashboardLayout ?? EMPTY_LAYOUT;
 }
 
 function layoutChange(body: Record<string, unknown>): LayoutChange | undefined {

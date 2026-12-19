@@ -442,7 +442,9 @@ async function page(instance: Cms): Promise<string> {
 
 /** The Mentions group of the default theme, or `undefined` when the page has none. */
 function mentions(html: string): string | undefined {
-  return /<div class="reaction-group p-mention">[\s\S]*?<\/div>\s*<\/div>/.exec(html)?.[0];
+  return /<div class="reaction-group p-mention">[\s\S]*?(?=<section|<div id="comments"|<\/main>)/.exec(
+    html,
+  )?.[0];
 }
 
 describe('an approved quote on the quoted post’s page (TASK-171)', () => {
