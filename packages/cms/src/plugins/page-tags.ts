@@ -1,4 +1,9 @@
-import type { PluginPageTag, PluginPageTagAttributes, PluginPageTags } from '../plugin.ts';
+import type {
+  PluginBlogroll,
+  PluginPageTag,
+  PluginPageTagAttributes,
+  PluginPageTags,
+} from '../plugin.ts';
 import { isRecord } from '../util/guards.ts';
 import { escapeAttribute } from '../util/html.ts';
 
@@ -9,6 +14,11 @@ export interface DrawnPageTags {
 
 export const NO_PAGE_TAGS: DrawnPageTags = { headEnd: '', bodyEnd: '' };
 
+export function joinedTags(parts: readonly (string | undefined)[]): string {
+  const drawn = parts.flatMap((part) => part?.trimEnd() || []);
+  return drawn.length === 0 ? '' : `${drawn.join('\n')}\n`;
+}
+
 const ATTRIBUTE_NAME = /^[a-zA-Z][a-zA-Z0-9_:.-]*$/;
 const EVENT_HANDLER = /^on/i;
 const URL_ATTRIBUTES = new Set(['src', 'href']);
@@ -16,6 +26,27 @@ const URL_ATTRIBUTES = new Set(['src', 'href']);
 export function drawPageTags(tags: PluginPageTags): DrawnPageTags {
   if (!isRecord(tags)) throw new Error('Its page tags are not an object.');
   return { headEnd: drawList(tags.headEnd, 'headEnd'), bodyEnd: drawList(tags.bodyEnd, 'bodyEnd') };
+}
+
+export interface DrawnBlogroll extends DrawnPageTags {
+  readonly start: string;
+  readonly end: string;
+}
+
+const CUSTOM_ELEMENT_NAME = /^[a-z][a-z0-9._]*-[a-z0-9._-]*$/;
+
+export function drawBlogroll(blogroll: PluginBlogroll): DrawnBlogroll {
+  const tags = drawPageTags(blogroll);
+  const { element } = blogroll;
+  if (!isRecord(element)) throw new Error('Its blogroll names no element.');
+  if (typeof element.name !== 'string' || !CUSTOM_ELEMENT_NAME.test(element.name)) {
+    throw new Error(`${JSON.stringify(element.name)} is not the name of a custom element.`);
+  }
+  return {
+    ...tags,
+    start: `<${element.name}${drawAttributes(element.attributes ?? {})}>`,
+    end: `</${element.name}>`,
+  };
 }
 
 function drawList(list: unknown, where: string): string {

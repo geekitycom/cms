@@ -211,6 +211,7 @@ not. It declares what the plugin adds through `host`:
 - commands
 - editor actions
 - page tags
+- one blogroll element
 - dashboard widgets
 - MCP tools
 - settings
@@ -514,6 +515,54 @@ representations. A site built with Eleventy runs no plugins, so a static build
 has no plugin tags. Use the partials for a tag that a static build must carry.
 [Adding to every page](theme/adding-to-every-page.md) describes the partials.
 
+**Blogroll element.** `host.blogroll(read)` puts a custom element around the
+list on every public HTML page that
+[shows the blogroll](content.md#the-blogroll-page), while the plugin is enabled.
+Use it to replace the plain list with a live one:
+
+```ts
+host.blogroll(({ opmlUrl }) => ({
+  element: { name: 'river-blogroll', attributes: { opml: opmlUrl } },
+  headEnd: [
+    {
+      tag: 'link',
+      attributes: {
+        rel: 'stylesheet',
+        href: 'https://river.example/river.css',
+      },
+    },
+    {
+      tag: 'script',
+      src: 'https://river.example/river-blogroll.js',
+      attributes: { type: 'module' },
+    },
+  ],
+}));
+```
+
+`read` returns these fields, or a promise of them:
+
+| Field                | Value                                                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `element`            | The `name` of a custom element, lower case with a `-` in it, and its optional `attributes`, which follow the rules for a page tag's attributes. |
+| `headEnd`, `bodyEnd` | Optional tags, as `host.pageTags` takes them. They are added only to pages that show the blogroll.                                              |
+
+The CMS writes the element with its own list inside. That list is what a reader
+sees until the script replaces it, and what a reader without JavaScript keeps.
+The script should leave the list in place until it has something to show, and
+when it fails.
+
+`read` gets `signedIn` and `devMode`, as page tags do, and `opmlUrl`, the address
+of the OPML list the blogroll was read from. The CMS calls it on each public
+request while the blogroll has a list, so it should not fetch anything. Return
+`undefined` to keep the plain list. When `read` throws or returns something that
+breaks a rule, the server logs a warning and the plain list stays. When several
+plugins offer an element, the first one in the order the plugins run is used.
+
+The Markdown and Gemini pages and the editor's preview always have the plain
+list. A script the element loads runs on the admin's origin, as one a page tag
+loads does.
+
 **Dashboard widgets.** `host.widget(widget)` adds a card to the admin
 dashboard while the plugin is enabled. A plugin may declare more than one. A
 widget has these fields:
@@ -788,7 +837,8 @@ the oldest version it keeps, which is 2. A plugin that targets a newer version,
 or one older than that, is unavailable, with the reason on the Plugins screen.
 Version 3 added page tags and dashboard widgets. A plugin that calls
 `host.pageTags` or `host.widget` targets 3. Version 4 added MCP tools. A
-plugin that calls `host.tool` targets 4. The peer range of `@geekity/cms` says which releases of core
+plugin that calls `host.tool` targets 4. Version 5 added the blogroll element. A
+plugin that calls `host.blogroll` targets 5. The peer range of `@geekity/cms` says which releases of core
 the package works with. npm checks it for a site that installs with npm. The
 registry checks the copy in `plugin.json` for a folder install. Before 1.0,
 write it as `>=<the core you built against> <1.0.0`, and write the range of a

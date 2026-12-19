@@ -470,6 +470,13 @@ uses:
 - [2026-09-01 First post](/first/index.md)
 ```
 
+A page whose front matter says `blogroll: true` lists the sites on the blogroll
+after its own Markdown, one link each, as its HTML does:
+
+```markdown
+- [Scripting News](http://scripting.com/)
+```
+
 On an author archive the header writes the author's bio under the heading.
 On a site whose author is a user, a homepage that lists the latest posts
 carries that bio too. A homepage that is a page shows only the page, as its
@@ -1015,21 +1022,20 @@ The front page also links a blogroll, which tools such as
   rel="blogroll"
   type="text/xml"
   title="{site title} blogroll"
-  href="https://example.com/.well-known/following.opml"
+  href="https://example.com/.well-known/recommendations.opml"
 />
 ```
 
-Which list it links depends on **Blogroll (OPML)** on the Reading settings page.
-See [Blogroll](settings.md#blogroll).
+The list is the one **Blogroll (OPML)** names on the Reading settings page. See
+[Blogroll](settings.md#blogroll). The path is the one
+[Micro.blog](https://help.micro.blog/t/recommendations/2671) uses. The file is
+fetched, stored and written as the following list is, from
+`data/blogroll.json`. While the setting is empty, and until the first fetch
+succeeds, the file is a 404 and there is no link. The following list is never
+used in its place.
 
-- While the setting is empty, the link is to the following list. There is no
-  link while that list is not served.
-- While the setting names a list, the link is to
-  `/.well-known/recommendations.opml`, the path
-  [Micro.blog](https://help.micro.blog/t/recommendations/2671) uses. The file is
-  fetched, stored and written as the following list is, from
-  `data/blogroll.json`. Until the first fetch succeeds the file is a 404 and
-  there is no link.
+A page can show the same list to readers. See
+[The blogroll page](content.md#the-blogroll-page).
 
 Some tools read only the start of the list. Blogroll counts the first 42 blogs,
 in the order of the source list.

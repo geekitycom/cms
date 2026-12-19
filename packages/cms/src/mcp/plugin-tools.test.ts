@@ -240,7 +240,7 @@ describe('an MCP tool from an enabled plugin', () => {
 
 describe('the host API version', () => {
   it('goes up for MCP tools, and a plugin built against version 3 still loads', async () => {
-    assert.equal(HOST_API_VERSION, 4);
+    assert.ok(HOST_API_VERSION >= 4);
     const contentDir = await box.dir('geekity-mcp-plugin-older-content-');
     const dataDir = await box.dir('geekity-mcp-plugin-older-data-');
     const older = definePlugin({

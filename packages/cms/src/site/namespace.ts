@@ -438,7 +438,7 @@ export const SITE = declareNamespace({
       default: '',
       description:
         'The OPML list served flat at /.well-known/recommendations.opml and linked as the ' +
-        'blogroll. Empty links the following list.',
+        'blogroll. Empty for none.',
       check: (value) =>
         value === '' || normalizeWebAddress(value) !== undefined
           ? undefined

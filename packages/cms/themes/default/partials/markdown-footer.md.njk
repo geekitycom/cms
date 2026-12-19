@@ -1,5 +1,6 @@
 {#
-  The end of every page's Markdown: the archive on a page that asked for one,
+  The end of every page's Markdown: the archive or the blogroll on a page that
+  asked for one,
   what the page is filed under, what links to it, a post's neighbours, the
   conversation, where the comment and contact forms are, the feeds, then a
   heading and the site's link lists.
@@ -9,6 +10,10 @@
   first. Each post is a `label`, a `url`, a `date` (`YYYY-MM-DD`) and a
   `description` already on one line, written here in the shape a listing's
   Markdown has.
+
+  `blogrollPage` is on the context only of a page whose front matter says
+  `blogroll: true`: its `sites` are the blogs the site recommends, each a
+  `label` and a `url`.
 
   `categories` and `tags` are a post's, each a `label` (the term as written)
   and the `url` of its archive. `backlinks` are the site's posts and pages
@@ -57,6 +62,12 @@
 {% endfor %}
 
 {% endfor %}
+{% if blogrollPage %}
+{% for site in blogrollPage.sites %}
+- [{{ site.label | escapeMarkdown }}]({{ site.url | markdownUrl }})
+{% endfor %}
+
+{% endif %}
 {% if categories.length or tags.length %}
 ## Filed under
 

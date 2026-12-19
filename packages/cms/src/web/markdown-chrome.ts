@@ -22,7 +22,7 @@ import type {
   MarkdownLink,
 } from './markdown-page.ts';
 import { markdownCites } from './markdown-cites.ts';
-import type { PageContexts } from './page-context.ts';
+import type { BlogrollSite, PageContexts } from './page-context.ts';
 import type {
   MarkdownChromeOptions,
   MarkdownChromeText,
@@ -67,6 +67,9 @@ export function createMarkdownChrome(
         deps,
         document === undefined ? undefined : contexts.archiveOf(document),
         format === 'gemini',
+      ),
+      ...markdownBlogrollContext(
+        document === undefined ? undefined : contexts.blogrollOf(document),
       ),
       ...markdownLinksContext(deps, document),
       ...markdownKindContext(deps, document),
@@ -157,6 +160,14 @@ function markdownArchiveContext(
     })),
   }));
   return { archiveMonths: markdownMonths };
+}
+
+function markdownBlogrollContext(
+  sites: readonly BlogrollSite[] | undefined,
+): Record<string, unknown> {
+  if (sites === undefined) return {};
+  const links: MarkdownLink[] = sites.map(({ title, url }) => ({ label: title, url }));
+  return { blogrollPage: { sites: links } };
 }
 
 function markdownLinksContext(

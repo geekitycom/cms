@@ -279,6 +279,7 @@ describe('the plugin registry', () => {
     );
     assert.deepEqual(keys, [
       'apiVersion',
+      'blogroll',
       'command',
       'data',
       'editorAction',

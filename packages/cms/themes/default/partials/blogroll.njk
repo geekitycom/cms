@@ -1,0 +1,18 @@
+{#
+  The blogs the site recommends, on a page whose front matter says
+  `blogroll: true`. `blogrollPage.sites` holds each one's `title` and `url`.
+
+  A plugin may wrap the list in a custom element of its own.
+  `pluginTags.blogrollStart` and `pluginTags.blogrollEnd` are that element's
+  tags, and empty without one, so the list is what a reader gets until the
+  element's script has run.
+#}
+<section class="blogroll" aria-label="Blogroll">
+  {{ pluginTags.blogrollStart }}
+  <ul>
+    {% for site in blogrollPage.sites %}
+    <li><a href="{{ site.url }}">{{ site.title }}</a></li>
+    {% endfor %}
+  </ul>
+  {{ pluginTags.blogrollEnd }}
+</section>

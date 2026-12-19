@@ -29,7 +29,7 @@ import type { FromSchema, ObjectSchema } from './util/json-schema.ts';
  * removed or renamed, an argument or return value reshaped, or a behavior a
  * plugin relies on changed) also raises the oldest version the core keeps.
  */
-export const HOST_API_VERSION = 4;
+export const HOST_API_VERSION = 5;
 
 /**
  * The site federation's key-value store, as Fedify defines it. A plugin that
@@ -555,6 +555,25 @@ export interface PluginPageTagsContext {
   readonly devMode: boolean;
 }
 
+/** Who a public page is drawn for, and the blogroll it may list. */
+export interface PluginBlogrollContext extends PluginPageTagsContext {
+  /** The address of the OPML list the blogroll was read from. */
+  readonly opmlUrl: string;
+}
+
+/**
+ * The custom element a plugin puts around the blogroll on an HTML page. The
+ * CMS writes its tags, with the plain list of links inside, so the list is
+ * what a reader gets until the element's script replaces it.
+ */
+export interface PluginBlogroll extends PluginPageTags {
+  readonly element: {
+    /** A custom element's name: lower case, with a `-` in it, such as `river-blogroll`. */
+    readonly name: string;
+    readonly attributes?: PluginPageTagAttributes | undefined;
+  };
+}
+
 /** What every settings field has. */
 interface PluginSettingBase {
   /**
@@ -1051,6 +1070,19 @@ export interface PluginHost<
    */
   pageTags(
     read: (context: PluginPageTagsContext) => PluginPageTags | Promise<PluginPageTags>,
+  ): void;
+  /**
+   * Put a custom element around the list on every public HTML page that shows
+   * the blogroll, and add the tags it needs to those pages alone. `read` is
+   * called on every public request while the blogroll has a list, so keep it
+   * cheap; return `undefined` to leave the plain list. When two plugins offer
+   * an element, the first in the order they run is used. Left out of the
+   * Markdown, the Gemini page and the editor's preview. At most once per plugin.
+   */
+  blogroll(
+    read: (
+      context: PluginBlogrollContext,
+    ) => PluginBlogroll | undefined | Promise<PluginBlogroll | undefined>,
   ): void;
   /** Add a card to the admin dashboard, drawn while the plugin is enabled. */
   widget(widget: PluginWidget): void;

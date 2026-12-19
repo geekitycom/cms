@@ -1703,7 +1703,7 @@
       "address_hash_retention_days": "Keep it for a whole number of days, or 0 to keep it forever.",
       "ai_crawlers": "An AI-crawler policy is one of allow, block-training, block-all.",
       "base_url": "The base URL has to be an absolute http:// or https:// URL.",
-      "blogroll_opml": "A blogroll is an absolute http:// or https:// URL, or empty for the following list.",
+      "blogroll_opml": "A blogroll is an absolute http:// or https:// URL, or empty for none.",
       "category_base": "The tag base and the category base have to be different words.",
       "comment_email_retention_days": "Keep it for a whole number of days, or 0 to keep it forever.",
       "comments_close_after_days": "Comments close after a whole number of days, or 0 for never.",

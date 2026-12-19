@@ -83,6 +83,7 @@ inside it. The `markdownLinks` filter passes each of them through
 | `newestPosts`     | On the homepage, when it is a page: the function the front page layout has. See [Template context](template-context.md).                               |
 | `staticFrontPage` | True on the homepage when it is a page, false everywhere else.                                                                                         |
 | `archiveMonths`   | On a page whose front matter says `archive: true`: every published post as `{ year, month, posts }`, newest month first.                               |
+| `blogrollPage`    | On a page whose front matter says `blogroll: true`: the blogs the site recommends, as `{ sites }`, each a `label` and a `url`.                         |
 | `type`            | `post`, `page`, `wiki`, `listing`, `comment` or `status`. The search and the wiki index are a `listing`, and a 404, 410, 500 or 503 is a `status`.     |
 | `categories`      | On a post: its categories, in the order the file lists them.                                                                                           |
 | `tags`            | On a post: its tags, in the order the file lists them.                                                                                                 |
@@ -463,7 +464,10 @@ that month's posts, one line each, in the shape a listing's Markdown has:
 - [2026-09-03 Third post](/third/index.md): The third post's description.
 ```
 
-After the archive, the footer writes these sections, each as a level-two
+On a page with `blogrollPage` it starts with the blogroll instead, one link for
+each site.
+
+After these, the footer writes these sections, each as a level-two
 heading over a list, and leaves out a section that has nothing to list:
 
 | Heading           | What it lists                                                                       |

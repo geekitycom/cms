@@ -999,6 +999,39 @@ list on another kind of page, add the same three lines to that layout.
 The page's Markdown lists the same posts. See
 [The Markdown representation](markdown.md#context).
 
+## A blogroll page
+
+A page whose front matter says `blogroll: true` prints the sites on the
+blogroll under its own words:
+
+```html
+<section class="blogroll" aria-label="Blogroll">
+  <ul>
+    <li><a href="http://scripting.com/">Scripting News</a></li>
+  </ul>
+</section>
+```
+
+`partials/blogroll.njk` draws the list. `layouts/page.njk` and
+`layouts/front-page.njk` include it. `blogrollPage` is on the context **only**
+for a page that says `blogroll: true`, and only while the blogroll has been
+fetched and names a feed, so a layout checks for it:
+
+```njk
+{% if blogrollPage %}
+{% include "partials/blogroll.njk" %}
+{% endif %}
+```
+
+`blogrollPage.sites` holds the entries in the order of the OPML list, each
+`{ title, url }`. It is not the `blogroll` value, which is the front page's
+`rel="blogroll"` link.
+
+A plugin can wrap the list in a custom element. A partial that replaces this one
+prints `{{ pluginTags.blogrollStart }}` before its list and
+`{{ pluginTags.blogrollEnd }}` after it, so that keeps working. Both are empty
+when no plugin offers an element.
+
 ## A wiki page and the wiki index
 
 [Wiki pages](../content.md#wiki-pages) have two layouts of their own:

@@ -45,8 +45,18 @@ const GROUPS: Readonly<Record<EditorGroup, GroupRule>> = {
   },
   display: {
     filled: (form) =>
-      form.comments !== COMMENT_SETTINGS.site || form.exclude || form.contact || form.pinned,
-    fieldPrefixes: ['editor-comments', 'editor-exclude', 'editor-contact', 'editor-pinned'],
+      form.comments !== COMMENT_SETTINGS.site ||
+      form.exclude ||
+      form.contact ||
+      form.blogroll ||
+      form.pinned,
+    fieldPrefixes: [
+      'editor-comments',
+      'editor-exclude',
+      'editor-contact',
+      'editor-blogroll',
+      'editor-pinned',
+    ],
   },
 };
 

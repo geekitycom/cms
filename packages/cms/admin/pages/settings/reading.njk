@@ -112,11 +112,11 @@
   {% endif %}
 
   {% set blogrollHint %}
-    The address of an OPML list of the blogs you recommend, if that is not
-    everything you follow. Some tools read only the first 42. It is fetched as
+    The address of an OPML list of the blogs you recommend. A page can show them:
+    tick Blogroll in its editor. Some tools read only the first 42. It is fetched as
     the following list is, and served at
     <a href="/.well-known/recommendations.opml"><code>/.well-known/recommendations.opml</code></a>.
-    Leave it empty to use the following list.
+    Leave it empty for none.
     {% if form.blogroll_opml %}{{ listStatus('settings-blogroll-status', blogroll) }}{% endif %}
   {% endset %}
   {{ field.text('settings-blogroll-opml', fields.blogroll_opml, 'Blogroll (OPML)', form.blogroll_opml,
