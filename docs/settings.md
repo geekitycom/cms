@@ -75,7 +75,8 @@ The file holds these keys:
 - `webmentionsSend`, `webmentionsReceive`
 - `fediverseReplies` (see
   [Fediverse replies that wait for review](comments.md#fediverse-replies-that-wait-for-review))
-- `mailProvider`, `mailFromName`, `mailFromAddress`, `mailReplyTo`
+- `mailProvider`, `mailFromName`, `mailFromAddress`, `mailReplyTo`,
+  `dailyDigestTime`
 - `contactEmail`, `securityContacts`, `securityPolicy`, `securityLanguages`
 - `relays`, `menus` and `taxonomyRedirects`
 - `formerWikiBases` (when the wiki base has changed, see
@@ -186,22 +187,23 @@ every feature that sends email keeps working. See [Email][email].
 Nothing is written until every field is valid. A form with a problem returns a
 400 with one message under each field that has one:
 
-| Field          | Has to be                                                                                   |
-| -------------- | ------------------------------------------------------------------------------------------- |
-| Title          | Not empty.                                                                                  |
-| Base URL       | An absolute `http://` or `https://` URL. See [The base URL](configuration.md#the-base-url). |
-| Time zone      | An IANA zone name `Intl` knows, such as `Europe/London`.                                    |
-| Language       | A BCP 47 tag, such as `en` or `en-GB`. It is the page's `lang` and the feeds'.              |
-| Posts per page | A whole number of one or more. It is what the home page and tag archives page by.           |
-| Tag base       | One URL-safe path segment. See below.                                                       |
-| Category base  | The same, and not the same word as the tag base.                                            |
-| Wiki base      | The same, and not the same word as the tag base or the category base.                       |
-| Relays         | One relay inbox per line, each an absolute `http://` or `https://` URL.                     |
-| Notify server  | An absolute `http://` or `https://` URL, or empty for none. See below.                      |
-| Following list | An absolute `http://` or `https://` URL, or empty for none.                                 |
-| Mail provider  | `none`, `brevo` or `smtp`. See [Credentials](#credentials).                                 |
-| From address   | An email address, or empty for `no-reply@` at the site's host.                              |
-| Reply-to       | An email address, or empty to reply to the From address.                                    |
+| Field             | Has to be                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------- |
+| Title             | Not empty.                                                                                  |
+| Base URL          | An absolute `http://` or `https://` URL. See [The base URL](configuration.md#the-base-url). |
+| Time zone         | An IANA zone name `Intl` knows, such as `Europe/London`.                                    |
+| Language          | A BCP 47 tag, such as `en` or `en-GB`. It is the page's `lang` and the feeds'.              |
+| Posts per page    | A whole number of one or more. It is what the home page and tag archives page by.           |
+| Tag base          | One URL-safe path segment. See below.                                                       |
+| Category base     | The same, and not the same word as the tag base.                                            |
+| Wiki base         | The same, and not the same word as the tag base or the category base.                       |
+| Relays            | One relay inbox per line, each an absolute `http://` or `https://` URL.                     |
+| Notify server     | An absolute `http://` or `https://` URL, or empty for none. See below.                      |
+| Following list    | An absolute `http://` or `https://` URL, or empty for none.                                 |
+| Mail provider     | `none`, `brevo` or `smtp`. See [Credentials](#credentials).                                 |
+| From address      | An email address, or empty for `no-reply@` at the site's host.                              |
+| Reply-to          | An email address, or empty to reply to the From address.                                    |
+| Daily digest time | A time as `HH:MM`, from `00:00` to `23:59`, in the site's time zone.                        |
 
 ## The notify server and relays
 

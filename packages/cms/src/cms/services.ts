@@ -411,10 +411,10 @@ export function createServices({
   });
 
   // A user who asked for an hourly or a daily digest hears nothing from the
-  // notifiers and one message per window from here,
-  // listing whatever is still pending when their window comes up and whatever
-  // else they batch that happened since. It reads the users file, the notice
-  // log and the record of what it has sent per run, for the same reason: a
+  // notifiers and one message when a digest is due from here,
+  // listing whatever is still pending then and whatever
+  // else they batch that happened since. It reads the users file, the site
+  // settings, the notice log and the record of what it has sent per run, for the same reason: a
   // mode chosen on Settings > Notifications takes effect at the next tick.
   const digests = createCommentDigest({ ...site, mail, cited });
 

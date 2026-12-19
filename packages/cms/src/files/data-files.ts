@@ -302,7 +302,7 @@ export const MCP_ACTIVITY = declareDataFile({
 export const NOTIFICATION_DIGESTS = declareDataFile({
   pattern: 'notification-digests.json',
   dataClass: REBUILDABLE,
-  lost: 'When each user last had a digest, so one digest may come a window early.',
+  lost: 'When each user last had a digest, so an hourly digest may come early and a daily one a day late.',
 });
 
 export const NOTIFICATION_LOG = declareDataFile({

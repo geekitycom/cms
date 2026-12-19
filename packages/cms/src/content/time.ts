@@ -63,8 +63,6 @@ export function wallClockIn(instant: string | Date, timezone: string): string {
   if (utc === undefined) return '';
 
   const zoned = zonedInstant(utc, timezone);
-  if (zoned === undefined) return '';
-
   const plain = zoned.toPlainDateTime().toString({ smallestUnit: 'second' }).replace('T', ' ');
   const fraction = /\.\d+/.exec(utc);
   return fraction === null ? plain : `${plain}${fraction[0]}`;
@@ -81,7 +79,7 @@ export function calendarDayIn(instant: string | Date, timezone: string): string 
   const utc = toUtcInstant(instant, DEFAULT_TIMEZONE);
   if (utc === undefined) return undefined;
 
-  return zonedInstant(utc, timezone)?.toPlainDate().toString();
+  return zonedInstant(utc, timezone).toPlainDate().toString();
 }
 
 /**
@@ -113,8 +111,18 @@ export function zoneLabel(instant: string | Date, timezone: string, now: Date): 
   return `${timezone} (${abbreviation})`;
 }
 
+export function lastTimeOfDay(time: string, timezone: string, now: Date): Date {
+  const zoned = zonedInstant(now.toISOString(), timezone);
+  const today = zoned.withPlainTime(time);
+  const last =
+    Temporal.ZonedDateTime.compare(today, zoned) <= 0
+      ? today
+      : zoned.subtract({ days: 1 }).withPlainTime(time);
+  return new Date(last.epochMilliseconds);
+}
+
 /** An instant in a zone, falling back to UTC for a zone that is not one. */
-function zonedInstant(utc: string, timezone: string): Temporal.ZonedDateTime | undefined {
+function zonedInstant(utc: string, timezone: string): Temporal.ZonedDateTime {
   const instant = Temporal.Instant.from(utc);
   try {
     return instant.toZonedDateTimeISO(timezone);

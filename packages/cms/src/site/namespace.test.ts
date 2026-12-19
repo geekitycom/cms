@@ -63,6 +63,7 @@ const STABLE_SITE_JSON_KEYS = [
   'mailFromName',
   'mailFromAddress',
   'mailReplyTo',
+  'dailyDigestTime',
   'contactEmail',
   'securityContacts',
   'securityPolicy',

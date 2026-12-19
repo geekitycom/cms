@@ -10,6 +10,7 @@
   {{ field.problem('settings-mail-provider', problems.mail_provider) }}
   {{ field.problem('settings-mail-from-address', problems.mail_from_address) }}
   {{ field.problem('settings-mail-reply-to', problems.mail_reply_to) }}
+  {{ field.problem('settings-daily-digest-time', problems.daily_digest_time) }}
   {{ field.problem('settings-contact-email', problems.contact_email) }}
   {{ field.problem('settings-security-contacts', problems.security_contacts) }}
   {{ field.problem('settings-security-policy', problems.security_policy) }}
@@ -44,6 +45,15 @@
   {{ field.text('settings-mail-reply-to', fields.mail_reply_to, 'Reply-to', form.mail_reply_to,
        error=problems.mail_reply_to, inputmode='email',
        hint='Where a reply goes. Empty replies to the From address.') }}
+
+  {% set digestTimeHint %}
+    When every daily digest goes out, in the site&rsquo;s time zone ({{ siteTimezone }}). Each user
+    chooses what to take in a digest on
+    <a class="link" href="{{ adminUrl }}/settings/notifications">Settings &rsaquo; Notifications</a>.
+  {% endset %}
+  {{ field.text('settings-daily-digest-time', fields.daily_digest_time, 'Daily digest time',
+       form.daily_digest_time, type='time', error=problems.daily_digest_time,
+       hintHtml=digestTimeHint) }}
 
   {% set contactHint %}
     Where a message from a page&rsquo;s contact form is sent, with reply-to set to whoever

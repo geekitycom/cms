@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -14,6 +14,7 @@ import { createMemoryMailProvider } from '../mail/memory.ts';
 import type { MemoryMailProvider } from '../mail/memory.ts';
 import type { OutgoingMail } from '../mail/provider.ts';
 import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
+import type { SiteSettings } from '../site/settings.ts';
 import { writeSiteSettings } from '../__testing__/site-settings.ts';
 import { createUser, setUserNotification, setUserNotificationMode } from '../site/users.ts';
 import { NOTIFICATION_EVENTS } from '../site/notification-preferences.ts';
@@ -21,6 +22,7 @@ import type { NotificationEvent } from '../site/notification-preferences.ts';
 import { createCommentDigest, readDigestTimes } from './digest.ts';
 import type { CommentDigest, NotificationTimers } from './digest.ts';
 import { noticeLogFile, recordNotice, withdrawNotice } from './notice-log.ts';
+import type { MailService } from './mail-service.ts';
 import type { NoticeItem } from './notice-log.ts';
 
 /**
@@ -89,6 +91,7 @@ async function site(
     /** Where the clock starts. */
     now?: Date | undefined;
     config?: GeekityConfig;
+    settings?: Partial<SiteSettings>;
   } = {},
 ): Promise<Site> {
   const contentDir = options.contentDir ?? (await temporaryDir('geekity-digest-content-'));
@@ -102,7 +105,12 @@ async function site(
     await writeFile(file, POST, 'utf8');
     await writeSiteSettings({
       contentDir,
-      settings: { ...DEFAULT_SITE_SETTINGS, title: 'A Site', base_url: BASE_URL },
+      settings: {
+        ...DEFAULT_SITE_SETTINGS,
+        title: 'A Site',
+        base_url: BASE_URL,
+        ...options.settings,
+      },
     });
   }
 
@@ -302,7 +310,7 @@ describe('a user who has asked for a digest (AC #2)', () => {
   it('sends one message each to two users who both asked', async () => {
     const box = await site();
     await digestUser(box, 'ada', 'ada@example.com');
-    await digestUser(box, 'grace', 'grace.admin@example.com', 'daily');
+    await digestUser(box, 'grace', 'grace.admin@example.com');
     await comment(box, 'Grace Hopper', 'A thought about this.');
 
     const sent = await runDigests(box);
@@ -423,6 +431,7 @@ describe('a queue too long to put in one message', () => {
       store: box.cms.store,
       mail: box.cms.mail,
       config: box.cms.config,
+      settings: box.cms.settings,
       maxItems: 1,
     });
     assert.equal(await digests.run(), 1);
@@ -452,20 +461,124 @@ describe('one message per window', () => {
     assert.equal(await runDigests(box), 1, 'and out the other side of it');
     assert.match(onlyMessage(box.provider).text, /The second thought\./);
   });
+});
 
-  it('waits a day for a user who asked for a day', async () => {
-    const box = await site();
+describe('the daily digest time', () => {
+  const ten = new Date('2026-09-20T10:00:00.000Z');
+
+  async function dailySite(
+    settings: { daily_digest_time?: string; timezone?: string } = {},
+  ): Promise<Site> {
+    const box = await site({ now: ten, settings });
     await digestUser(box, 'ada', 'ada@example.com', 'daily');
+    assert.equal(await runDigests(box), 0, 'the first run starts the record');
+    return box;
+  }
+
+  it('sends nothing until the time comes, then one message with every daily event', async () => {
+    const box = await dailySite();
     await comment(box, 'Grace Hopper', 'The first thought.');
-    assert.equal(await runDigests(box), 1);
+    await happened(box, FOLLOWERS, {
+      key: 'edsger',
+      actor: { name: 'Edsger' },
+      action: 'followed the site',
+    });
+
+    box.advance(22 * HOUR - 1000);
+    assert.equal(await runOver(box), 0, 'one second before eight');
+    box.advance(1000);
+    assert.equal(await runOver(box), 1);
+    const message = onlyMessage(box.provider);
+    assert.match(message.text, /The first thought\./);
+    assert.match(message.text, /Edsger followed the site/);
+
     box.provider.clear();
-
-    box.advance(2 * HOUR);
+    box.advance(HOUR);
     await comment(box, 'Alan Turing', 'The second thought.');
-    assert.equal(await runDigests(box), 0, 'an hour is not a day');
+    assert.equal(await runOver(box), 0, 'the next one is tomorrow');
+    box.advance(23 * HOUR);
+    assert.equal(await runOver(box), 1);
+  });
 
-    box.advance(DAY);
+  it('waits for the time after a day with nothing to send', async () => {
+    const box = await dailySite();
+    box.advance(22 * HOUR);
+    assert.equal(await runDigests(box), 0);
+
+    box.advance(HOUR);
+    await comment(box, 'Grace Hopper', 'A thought about this.');
+    assert.equal(await runDigests(box), 0);
+    box.advance(23 * HOUR);
     assert.equal(await runDigests(box), 1);
+  });
+
+  it('is read in the time zone of the site', async () => {
+    const box = await dailySite({ daily_digest_time: '18:30', timezone: 'America/Chicago' });
+    await comment(box, 'Grace Hopper', 'A thought about this.');
+
+    box.advance(13 * HOUR);
+    assert.equal(await runDigests(box), 0, '18:00 in Chicago');
+    box.advance(HOUR / 2);
+    assert.equal(await runDigests(box), 1);
+  });
+
+  it('still sends with a time or zone in site.json that is not one', async () => {
+    const box = await site({
+      now: ten,
+      settings: { daily_digest_time: '8am', timezone: 'Mars/X' },
+    });
+    await digestUser(box, 'ada', 'ada@example.com');
+    await digestUser(box, 'grace', 'grace.admin@example.com', 'daily');
+    await comment(box, 'Grace Hopper', 'A thought about this.');
+    assert.equal(await runDigests(box), 1, 'the hourly one');
+
+    box.advance(22 * HOUR);
+    assert.equal(await runDigests(box), 2, 'both, at 08:00 UTC');
+  });
+
+  it('is not sent again when a run fails after sending it', async () => {
+    const box = await dailySite();
+    await happened(box, FOLLOWERS, {
+      key: 'edsger',
+      actor: { name: 'Edsger' },
+      action: 'followed the site',
+    });
+    box.advance(22 * HOUR);
+
+    const log = noticeLogFile(box.dataDir);
+    const digest = digestOver(box, {
+      ...box.cms.mail,
+      send: (message) => {
+        rmSync(log);
+        mkdirSync(log);
+        return box.cms.mail.send(message);
+      },
+    });
+    await assert.rejects(runOver(box, digest));
+    await box.cms.mail.settled();
+    assert.equal(box.provider.sent.length, 1);
+
+    await rm(log, { recursive: true });
+    await comment(box, 'Grace Hopper', 'A thought about this.');
+    assert.equal(await runOver(box), 0);
+  });
+
+  it('catches up when the server was down at the time', async () => {
+    const first = await dailySite();
+    await happened(first, FOLLOWERS, {
+      key: 'edsger',
+      actor: { name: 'Edsger' },
+      action: 'followed the site',
+    });
+    await first.cms.close();
+
+    const again = await site({
+      contentDir: first.contentDir,
+      dataDir: first.dataDir,
+      now: new Date(ten.getTime() + 27 * HOUR),
+    });
+    assert.equal(await runOver(again), 1);
+    assert.equal(await runOver(again), 0);
   });
 });
 
@@ -538,6 +651,7 @@ describe('the timer', () => {
       store: box.cms.store,
       mail: box.cms.mail,
       config: box.cms.config,
+      settings: box.cms.settings,
       timers,
     });
 
@@ -590,12 +704,13 @@ const FOLLOWERS: NotificationEvent = {
 };
 const TEST_EVENTS: readonly NotificationEvent[] = [...NOTIFICATION_EVENTS, QUOTES, FOLLOWERS];
 
-function digestOver(box: Site): CommentDigest {
+function digestOver(box: Site, mail: MailService = box.cms.mail): CommentDigest {
   return createCommentDigest({
     admin: box.cms.admin,
     store: box.cms.store,
-    mail: box.cms.mail,
+    mail,
     config: box.cms.config,
+    settings: box.cms.settings,
     events: TEST_EVENTS,
   });
 }
@@ -604,6 +719,12 @@ async function runOver(box: Site, digest: CommentDigest = digestOver(box)): Prom
   const sent = await digest.run();
   await box.cms.mail.settled();
   return sent;
+}
+
+async function siteBeforeDailyDigest(): Promise<Site> {
+  const box = await site({ now: new Date('2026-09-20T07:00:00.000Z') });
+  assert.equal(await runOver(box), 0);
+  return box;
 }
 
 async function admin(box: Site, username: string, email: string): Promise<number> {
@@ -639,10 +760,11 @@ async function happened(box: Site, event: NotificationEvent, item: NoticeItem): 
 
 describe('a digest of events that are not the queue', () => {
   it('lists the queue and what happened in one message', async () => {
-    const box = await site();
+    const box = await siteBeforeDailyDigest();
     await digestUser(box, 'ada', 'ada@example.com');
     await comment(box, 'Grace Hopper', 'A thought about this.');
     await happened(box, QUOTES, quote('Alan'));
+    box.advance(HOUR);
     await happened(box, FOLLOWERS, {
       key: 'https://social.example/@edsger',
       actor: { name: 'Edsger', url: 'https://social.example/@edsger' },
@@ -757,9 +879,10 @@ describe('a digest of events that are not the queue', () => {
 
 describe('one message per user per window, across events', () => {
   it('sends each event on its own window, never two messages at once', async () => {
-    const box = await site();
+    const box = await siteBeforeDailyDigest();
     await digestUser(box, 'ada', 'ada@example.com');
     await comment(box, 'Grace Hopper', 'The first thought.');
+    box.advance(HOUR);
     await happened(box, FOLLOWERS, {
       key: 'edsger',
       actor: { name: 'Edsger' },
@@ -778,7 +901,7 @@ describe('one message per user per window, across events', () => {
     assert.equal(await runOver(box), 1);
     const hourly = onlyMessage(box.provider);
     assert.match(hourly.text, /The second thought\./, 'the hourly event came up');
-    assert.doesNotMatch(hourly.text, /Barbara/, 'the daily one waits for its day');
+    assert.doesNotMatch(hourly.text, /Barbara/, 'the daily one waits for its time');
     box.provider.clear();
 
     box.advance(DAY);

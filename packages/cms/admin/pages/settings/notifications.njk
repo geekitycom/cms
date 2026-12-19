@@ -34,7 +34,7 @@
            checked=notice.on, hint=notice.description) }}
       {% if notice.batched %}
         {% call field.select('notice-mode-' + notice.name, notice.modeField, 'How often',
-             hint='A digest sends one message a window listing what happened, and nothing when nothing did.') %}
+             hint='An hourly digest goes out at most once an hour. Daily digests go out together at ' + dailyDigestTime + ' (' + siteTimezone + '). Neither is sent when nothing happened.') %}
           {% for choice in notice.modes %}
             <option value="{{ choice.value }}"{% if choice.chosen %} selected{% endif %}>{{ choice.label }}</option>
           {% endfor %}
