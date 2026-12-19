@@ -66,7 +66,7 @@ export function createThemeEnvironment(deps: RenderDeps): ThemeEnvironment {
       ...followingContext(config, site, context),
       devMode: requestDevMode(),
       signedIn: requestSignedIn(),
-      pluginTags: pluginTagsContext(),
+      pluginTags: pluginTagsContext(isRecord(context['blogrollPage'])),
     });
   }
 
@@ -184,12 +184,7 @@ function followingContext(
       : undefined;
 
   const following = linked(FOLLOWING, site['followingOpml'], FOLLOWING_OPML_PATH);
-  // A blogroll that is set and not fetched yet is not the following list: a
-  // tool may take everyone on it as allowed to mention the site.
-  const blogroll =
-    (site['blogrollOpml'] ?? '') === ''
-      ? following
-      : linked(BLOGROLL, site['blogrollOpml'], BLOGROLL_OPML_PATH);
+  const blogroll = linked(BLOGROLL, site['blogrollOpml'], BLOGROLL_OPML_PATH);
   return {
     ...(following === undefined
       ? {}

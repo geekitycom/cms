@@ -756,6 +756,23 @@ The page's Markdown lists the same posts after its own text. See
 Eleventy ignores the key. A static build of the same directory publishes the
 page as an ordinary page.
 
+## The blogroll page
+
+A page with `blogroll: true` in its front matter lists the sites on the
+[blogroll](settings.md#blogroll) under the page's own text, in the order of the
+OPML list. Each entry links to the blog's web address, or to its feed when the
+list gives no web address. The HTML, the Markdown and the Gemini page all carry
+the list. Without a blogroll address, or before its first fetch succeeds, the
+page shows only its own text.
+
+The page editor has a **Blogroll** checkbox for the key while a blogroll address
+is set. Without one the checkbox is not shown, and saving the page keeps the key
+as it was.
+
+The default theme renders the list from `partials/blogroll.njk`. A plugin can
+replace it on the HTML page with an element of its own. See
+[Blogroll element](plugins.md#writing-a-plugin). Eleventy ignores the key.
+
 ## Wiki pages
 
 A wiki page is a Markdown file under `content/wiki/` (decision-66). Wiki pages

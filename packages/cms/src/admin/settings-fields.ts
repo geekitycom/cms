@@ -403,7 +403,7 @@ const SETTING_ROWS: SettingRows = {
     submitted: (form) => normalizeWebAddress(form.blogroll_opml) ?? '',
     check: (form) =>
       form.blogroll_opml.trim() !== '' && normalizeWebAddress(form.blogroll_opml) === undefined
-        ? 'A blogroll is an absolute http:// or https:// URL, or empty for the following list.'
+        ? 'A blogroll is an absolute http:// or https:// URL, or empty for none.'
         : undefined,
   },
 

@@ -171,7 +171,10 @@ describe('a blogroll of its own', () => {
     );
 
     const front = (await get(cms, '/')).body;
-    assert.match(BLOGROLL_LINK.exec(front)?.[0] ?? '', /\/\.well-known\/recommendations\.opml"/);
+    assert.equal(
+      BLOGROLL_LINK.exec(front)?.[0],
+      '<link rel="blogroll" type="text/xml" title="Engines blogroll" href="https://blog.example/.well-known/recommendations.opml">',
+    );
     assert.match(FOLLOWING_LINK.exec(front)?.[0] ?? '', /\/\.well-known\/following\.opml"/);
   });
 
@@ -196,7 +199,7 @@ describe('a blogroll of its own', () => {
 });
 
 describe('the front page’s links to the list', () => {
-  it('name it as following and as a blogroll while one is served', async () => {
+  it('name it as following, and not as a blogroll, while one is served', async () => {
     const cms = await site({ followingOpml: SOURCE, record: RECORD });
     const { body } = await get(cms, '/');
 
@@ -204,10 +207,7 @@ describe('the front page’s links to the list', () => {
       FOLLOWING_LINK.exec(body)?.[0],
       '<link rel="following" type="text/x-opml" title="Feeds Engines follows" href="https://blog.example/.well-known/following.opml">',
     );
-    assert.equal(
-      BLOGROLL_LINK.exec(body)?.[0],
-      '<link rel="blogroll" type="text/xml" title="Engines blogroll" href="https://blog.example/.well-known/following.opml">',
-    );
+    assert.doesNotMatch(body, BLOGROLL_LINK);
   });
 
   it('are left out while no list is served', async () => {

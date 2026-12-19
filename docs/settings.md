@@ -258,13 +258,16 @@ process, so the site fetches the new list when it next starts.
 ## Blogroll
 
 **Blogroll (OPML)** on the Reading page takes the address of an OPML list of the
-blogs the site recommends. Use it when the blogroll is not everything the site
-follows. It is empty by default, and the following list is then the blogroll
-too.
+blogs the site recommends. It is empty by default, and the site then has no
+blogroll. It is separate from the following list. To recommend everything the
+site follows, enter the same address in both fields.
 
 The site fetches and stores it as it does the following list, and serves a flat
 copy at `/.well-known/recommendations.opml`. See
 [Blogroll](public-site.md#blogroll). The setting is `site.blogroll_opml`.
+
+While an address is set, the page editor has a **Blogroll** checkbox that lists
+the blogs on that page. See [The blogroll page](content.md#the-blogroll-page).
 
 ## The archive bases
 

@@ -445,6 +445,7 @@ export function submittedForm(
     visibility: formVisibility(stringOrEmpty(body['visibility'])),
     exclude: body['exclude'] !== undefined,
     contact: body['contact'] !== undefined,
+    blogroll: body['blogroll'] !== undefined,
     aliases: trimmedField(body, 'aliases'),
     comments: commentSetting(stringOrEmpty(body['comments'])),
     location: kind.located ? readLocationForm(body) : BLANK_LOCATION_FORM,
@@ -1109,6 +1110,7 @@ async function editorModel(
     // Who this can be attributed to, and who it is attributed to now.
     authors: authorChoices(c, form.author),
     editorActions: editorActionViews(c, kind, form),
+    blogrollNamed: c.var.siteAtRequestStart.blogroll_opml !== '',
     // What an empty Language field means.
     siteLanguage: c.var.siteAtRequestStart.language,
     heading:

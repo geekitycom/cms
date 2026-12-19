@@ -20,6 +20,8 @@ import type {
   PluginEditorAction,
   PluginFederationMiddleware,
   PluginHost,
+  PluginBlogroll,
+  PluginBlogrollContext,
   PluginPageTags,
   PluginPageTagsContext,
   PluginRouteHandler,
@@ -83,6 +85,11 @@ export interface PluginContributions {
   editorActions: readonly PluginEditorAction[];
   pageTags:
     ((context: PluginPageTagsContext) => PluginPageTags | Promise<PluginPageTags>) | undefined;
+  blogroll:
+    | ((
+        context: PluginBlogrollContext,
+      ) => PluginBlogroll | undefined | Promise<PluginBlogroll | undefined>)
+    | undefined;
   widgets: readonly PluginWidget[];
   tools: readonly PluginMcpTool[];
   dataFiles: readonly DataFileDeclaration[];
@@ -368,6 +375,7 @@ const NOTHING_DECLARED: PluginContributions = {
   settingsNamespace: undefined,
   editorActions: [],
   pageTags: undefined,
+  blogroll: undefined,
   widgets: [],
   tools: [],
   dataFiles: [],
@@ -435,6 +443,7 @@ function register(
   const tools: PluginMcpTool[] = [];
   let screen: PluginScreen | undefined;
   let pageTags: PluginContributions['pageTags'];
+  let blogroll: PluginContributions['blogroll'];
   let renderedSettings: readonly RenderedSetting[] | undefined;
   let settingsNamespace: DeclaredNamespace | undefined;
   let service: ProvidedService | undefined;
@@ -483,6 +492,11 @@ function register(
       declaring('page tags');
       if (pageTags !== undefined) throw new Error('A plugin declares its page tags once.');
       pageTags = read;
+    },
+    blogroll(read) {
+      declaring('a blogroll element');
+      if (blogroll !== undefined) throw new Error('A plugin declares its blogroll element once.');
+      blogroll = read;
     },
     widget(declared) {
       declaring('a widget');
@@ -581,6 +595,7 @@ function register(
         settingsNamespace,
         editorActions,
         pageTags,
+        blogroll,
         widgets,
         tools,
         dataFiles,

@@ -120,6 +120,7 @@ function documentPageContext(
       ? { commentsFeed: commentsFeedPath(document.permalink) }
       : {}),
     ...contexts.archiveContext(document),
+    ...contexts.blogrollContext(document),
     ...responses,
     ...contexts.citedBy(document),
     ...syndicationContext(deps, document, settings),

@@ -1,3 +1,4 @@
+import { BLOGROLL_FRONT_MATTER_KEY, showsBlogroll } from './blogroll.ts';
 import { COMMENTS_FRONT_MATTER_KEY } from './comments.ts';
 import { CONTACT_FRONT_MATTER_KEY } from './contact.ts';
 import { LANG_FRONT_MATTER_KEY } from './language.ts';
@@ -109,6 +110,7 @@ export interface EditorForm {
   exclude: boolean;
   /** Whether the page offers a contact form. Pages only. */
   contact: boolean;
+  blogroll: boolean;
   /** The other names a wiki page answers to, separated by commas. Wiki pages only. */
   aliases: string;
   /** Whether the post is pinned to its author's profile. Posts only. */
@@ -218,6 +220,7 @@ export function blankForm(kind: DocumentKind, timezone: string, now: Date): Edit
     visibility: 'public',
     exclude: false,
     contact: false,
+    blogroll: false,
     aliases: '',
     comments: COMMENT_SETTINGS.site,
     location: BLANK_LOCATION_FORM,
@@ -263,6 +266,7 @@ export function formFor(
     visibility: visibilityOf(document),
     exclude: document.extra[EXCLUDE_KEY] === true,
     contact: document.extra[CONTACT_FRONT_MATTER_KEY] === true,
+    blogroll: showsBlogroll(document),
     aliases: aliasesOf(document).join(', '),
     comments: commentSettingOf(document),
     location: kind.located ? locationForm(location) : BLANK_LOCATION_FORM,
@@ -343,6 +347,11 @@ export function extraFromForm(
     // and false mean the same thing to everything that reads it.
     if (form.contact) extra[CONTACT_FRONT_MATTER_KEY] = true;
     else delete extra[CONTACT_FRONT_MATTER_KEY];
+  }
+
+  if (kind.listsBlogroll) {
+    if (form.blogroll) extra[BLOGROLL_FRONT_MATTER_KEY] = true;
+    else delete extra[BLOGROLL_FRONT_MATTER_KEY];
   }
 
   if (kind.aliased) {

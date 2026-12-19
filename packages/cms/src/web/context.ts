@@ -303,7 +303,7 @@ export function documentContext(
 ): DocumentContext {
   const date = toDate(document.date);
   const photos = photoContexts(document, images, loading);
-  const { location: _frontMatterLocation, ...extra } = document.extra;
+  const { location: _frontMatterLocation, blogroll: _showsBlogroll, ...extra } = document.extra;
   const original = originalOf(document.extra);
 
   return {

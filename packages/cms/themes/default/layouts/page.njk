@@ -53,6 +53,10 @@
   {% include "partials/archive.njk" %}
   {% endif %}
 
+  {% if blogrollPage %}
+  {% include "partials/blogroll.njk" %}
+  {% endif %}
+
   {% if contactForm %}
   {% include "partials/contact-form.njk" %}
   {% endif %}

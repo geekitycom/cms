@@ -18,6 +18,10 @@
   {{ content | safe }}
 </div>
 
+{% if blogrollPage %}
+{% include "partials/blogroll.njk" %}
+{% endif %}
+
 {# A homepage may ask for a contact form like any other page (TASK-56). #}
 {% if contactForm %}
 {% include "partials/contact-form.njk" %}

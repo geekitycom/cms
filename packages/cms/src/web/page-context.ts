@@ -1,13 +1,16 @@
+import { showsBlogroll } from '../content/blogroll.ts';
 import { citationsOf, citesAnImage, previewShown } from '../content/citation.ts';
 import type { Citation, CitedPageReader } from '../content/citation.ts';
 import type { Document } from '../content/document.ts';
 import { postLabel, replyTarget } from '../content/post-type.ts';
+import { BLOGROLL, servedFollowing } from '../following/list.ts';
 import { capsuleUrl } from '../gemini/capsule.ts';
 import type { ImageLoading } from '../images/markup.ts';
 import { isListed } from '../content/served.ts';
 import { authorContext } from '../site/authors.ts';
 import type { User } from '../site/users.ts';
 import { frontPageSlugs, siteLocale, siteTimezone } from '../theme/site-data.ts';
+import { stringOrEmpty } from '../util/forms.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { citedContextIn } from '../webmention/cited-context.ts';
 import { citedPictureAlt } from '../webmention/cited-picture.ts';
@@ -26,12 +29,19 @@ export interface CitedContext {
   citations: (Citation & { context?: Record<string, unknown> })[];
 }
 
+export interface BlogrollSite {
+  readonly title: string;
+  readonly url: string;
+}
+
 export interface PageContexts {
   citedBy(document: Document): CitedContext;
   entryContext(document: Document, people: readonly User[], loading: ImageLoading): DocumentContext;
   newestPostsContext(page: Document): Record<string, unknown>;
   archiveOf(document: Document): ArchiveMonth[] | undefined;
   archiveContext(document: Document): Record<string, unknown>;
+  blogrollOf(document: Document): BlogrollSite[] | undefined;
+  blogrollContext(document: Document): Record<string, unknown>;
   postsPageContext(): Record<string, unknown>;
   archivePageContext(): Record<string, unknown>;
   capsuleContext(url: string): { capsuleUrl?: string };
@@ -89,6 +99,22 @@ export function createPageContexts(deps: RenderDeps): PageContexts {
     return months === undefined ? {} : { archiveMonths: months };
   }
 
+  function blogrollOf(document: Document): BlogrollSite[] | undefined {
+    if (!showsBlogroll(document)) return undefined;
+    const list = servedFollowing(
+      config.dataDir,
+      BLOGROLL,
+      stringOrEmpty(siteData.read()['blogrollOpml']),
+    );
+    if (list === undefined || list.feeds.length === 0) return undefined;
+    return list.feeds.map(({ text, htmlUrl, xmlUrl }) => ({ title: text, url: htmlUrl ?? xmlUrl }));
+  }
+
+  function blogrollContext(document: Document): Record<string, unknown> {
+    const sites = blogrollOf(document);
+    return sites === undefined ? {} : { blogrollPage: { sites } };
+  }
+
   function postsPageContext(): Record<string, unknown> {
     const slug = frontPageSlugs(siteData.read()).postsPage;
     if (slug === '') return {};
@@ -123,6 +149,8 @@ export function createPageContexts(deps: RenderDeps): PageContexts {
     newestPostsContext,
     archiveOf,
     archiveContext,
+    blogrollOf,
+    blogrollContext,
     postsPageContext,
     archivePageContext,
     capsuleContext,

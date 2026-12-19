@@ -32,6 +32,7 @@ export interface DocumentKind {
    * where the checkbox is offered.
    */
   contactable: boolean;
+  listsBlogroll: boolean;
   /**
    * Whether it takes `aliases`, other names whose slugs under the wiki base
    * lead to it. Wiki pages only.
@@ -65,6 +66,7 @@ export const POST_KIND: DocumentKind = {
   categorised: true,
   excludable: false,
   contactable: false,
+  listsBlogroll: false,
   aliased: false,
   replies: true,
   located: true,
@@ -81,6 +83,7 @@ export const PAGE_KIND: DocumentKind = {
   categorised: false,
   excludable: true,
   contactable: true,
+  listsBlogroll: true,
   aliased: false,
   replies: false,
   located: false,
@@ -96,6 +99,7 @@ export const WIKI_KIND: DocumentKind = {
   categorised: false,
   excludable: false,
   contactable: false,
+  listsBlogroll: false,
   aliased: true,
   replies: false,
   located: false,

@@ -3,8 +3,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import nunjucks from 'nunjucks';
 
 import type { ChallengeWidget } from '../forms/challenge.ts';
-import { NO_PAGE_TAGS } from '../plugins/page-tags.ts';
-import type { DrawnPageTags } from '../plugins/page-tags.ts';
+import { joinedTags, NO_PAGE_TAGS } from '../plugins/page-tags.ts';
+import type { DrawnBlogroll, DrawnPageTags } from '../plugins/page-tags.ts';
 import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
 import type { SiteSettings } from '../site/settings.ts';
 
@@ -27,20 +27,29 @@ export function drawnWith<T>(inputs: RequestInputs, draw: () => T): T {
   return requestInputs.run(inputs, draw);
 }
 
-const pageTags = new AsyncLocalStorage<DrawnPageTags>();
-
-export function drawnWithPageTags<T>(tags: DrawnPageTags, draw: () => T): T {
-  return pageTags.run(tags, draw);
+export interface PluginMarkup {
+  readonly tags: DrawnPageTags;
+  readonly blogroll?: DrawnBlogroll | undefined;
 }
 
-export function pluginTagsContext(): {
-  headEnd: nunjucks.runtime.SafeString;
-  bodyEnd: nunjucks.runtime.SafeString;
-} {
-  const { headEnd, bodyEnd } = pageTags.getStore() ?? NO_PAGE_TAGS;
+const pluginMarkup = new AsyncLocalStorage<PluginMarkup>();
+
+export function drawnWithPluginMarkup<T>(markup: PluginMarkup, draw: () => T): T {
+  return pluginMarkup.run(markup, draw);
+}
+
+export function pluginTagsContext(
+  showsBlogroll: boolean,
+): Record<'headEnd' | 'bodyEnd' | 'blogrollStart' | 'blogrollEnd', nunjucks.runtime.SafeString> {
+  const { tags, blogroll } = pluginMarkup.getStore() ?? { tags: NO_PAGE_TAGS };
+  const shown = showsBlogroll ? blogroll : undefined;
+  const safe = (markup: string): nunjucks.runtime.SafeString =>
+    new nunjucks.runtime.SafeString(markup);
   return {
-    headEnd: new nunjucks.runtime.SafeString(headEnd),
-    bodyEnd: new nunjucks.runtime.SafeString(bodyEnd),
+    headEnd: safe(joinedTags([tags.headEnd, shown?.headEnd])),
+    bodyEnd: safe(joinedTags([tags.bodyEnd, shown?.bodyEnd])),
+    blogrollStart: safe(shown?.start ?? ''),
+    blogrollEnd: safe(shown?.end ?? ''),
   };
 }
 

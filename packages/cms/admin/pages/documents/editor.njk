@@ -674,6 +674,14 @@
           {% set contactHint %}Writes <code>contact: true</code> into the front matter and puts a name, email, subject and message form under this {{ kind.singular }}. Messages arrive on the Messages screen and are emailed to the contact address on Settings.{% endset %}
           {{ field.checkbox('editor-contact', 'contact', 'Contact form', checked=form.contact, hintHtml=contactHint) }}
         {% endif %}
+
+        {% if kind.listsBlogroll %}
+          {% if blogrollNamed %}
+            {{ field.checkbox('editor-blogroll', 'blogroll', 'Blogroll', checked=form.blogroll, hintHtml='Writes <code>blogroll: true</code> into the front matter and lists the sites on your blogroll under this page. The list is the one set on the <a class="link" href="/admin/settings/reading">Reading settings</a>.') }}
+          {% elif form.blogroll %}
+            <input type="hidden" name="blogroll" value="on" />
+          {% endif %}
+        {% endif %}
       {% endcall %}
     </div>
   </form>

@@ -15,7 +15,8 @@ document. To show the form under a post as well, add the same lines to
 
 `archive: true` is the other front matter key of this kind. It puts every
 published post on the page, in place of a form. See
-[An archive page](page-shell.md#an-archive-page).
+[An archive page](page-shell.md#an-archive-page). `blogroll: true` is another,
+and lists the blogroll. See [A blogroll page](page-shell.md#a-blogroll-page).
 
 The packaged partial is a `section#contact.comment-respond.contact-form`. It
 has the comment form's `comment-respond` class, so the two forms share one set
