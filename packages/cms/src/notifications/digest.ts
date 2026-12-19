@@ -8,11 +8,17 @@ import type { CitedPageReader, CitedPagesNow } from '../content/citation.ts';
 import type { MailService } from './mail-service.ts';
 import { listUsers } from '../site/users.ts';
 import { messageOf } from '../util/errors.ts';
+import { isRecord } from '../util/guards.ts';
+import { lastTimeOfDay } from '../content/time.ts';
+import { SITE } from '../site/namespace.ts';
+import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
+import { isTimeOfDay } from '../site/setting-values.ts';
+import type { SettingsRegistry } from '../settings/types.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { COMMENTS_NOTIFICATION } from './comments.ts';
 import { moderationLink } from './links.ts';
 import {
-  DELIVERY_WINDOW_MS,
+  HOURLY_DIGEST_MS,
   NOTIFICATION_EVENTS,
   isBatchedMode,
   notificationMode,
@@ -33,8 +39,8 @@ export const DIGEST_TIMES_FILE_MODE = 0o600;
 /**
  * How often the timer looks.
  *
- * A minute. The tick is not the window — each user's own mode decides whether
- * they are due — so this only sets how promptly a window that has come up is
+ * A minute. The tick is not the window — each user's own mode, and the site's
+ * daily digest time, decide whether they are due — so this only sets how promptly a window that has come up is
  * noticed, and a minute's lag on an hourly digest is nothing while a busier
  * tick would be a query a minute for no one.
  */
@@ -60,14 +66,27 @@ export function digestTimesFile(dataDir: string): string {
  * When each user last had a digest of each event, as
  * `{ [event]: { [userId]: instant } }`.
  *
- * Keyed by event as well as by user because each event is on a window of its
- * own. A file that is missing, damaged or the wrong shape reads as nobody
+ * Keyed by event as well as by user because each hourly event is on a window
+ * of its own. A file that is missing, damaged or the wrong shape reads as nobody
  * having had anything — the same direction {@link readCommentOptOuts} fails
- * in, and for the same reason: the cost is a duplicate digest, and the
+ * in, and for the same reason: the cost is an hourly digest early or a daily one late, and the
  * alternative is a site whose timer throws over a stray comma.
  */
 export function readDigestTimes(dataDir: string): Record<string, Record<string, string>> {
-  return digestTimesIn(readFileIfPresentSync(digestTimesFile(dataDir)));
+  return digestRecordIn(readFileIfPresentSync(digestTimesFile(dataDir))).times;
+}
+
+export function readDailyCheck(dataDir: string): string | undefined {
+  return digestRecordIn(readFileIfPresentSync(digestTimesFile(dataDir))).dailyCheckedAt;
+}
+
+export async function recordDailyCheck(dataDir: string, at: Date): Promise<void> {
+  await updateFileAtomically(
+    digestTimesFile(dataDir),
+    (current) =>
+      digestRecordSource({ ...digestRecordIn(current), dailyCheckedAt: at.toISOString() }),
+    { mode: DIGEST_TIMES_FILE_MODE },
+  );
 }
 
 /**
@@ -87,10 +106,10 @@ export async function recordDigestTimes(
   await updateFileAtomically(
     digestTimesFile(dataDir),
     (current) => {
-      const held = digestTimesIn(current);
-      const forEvent = { ...held[event] };
+      const { times, dailyCheckedAt } = digestRecordIn(current);
+      const forEvent = { ...times[event] };
       for (const id of users) forEvent[String(id)] = at.toISOString();
-      return `${JSON.stringify({ ...held, [event]: forEvent }, null, 2)}\n`;
+      return digestRecordSource({ times: { ...times, [event]: forEvent }, dailyCheckedAt });
     },
     { mode: DIGEST_TIMES_FILE_MODE },
   );
@@ -137,6 +156,7 @@ export interface CreateCommentDigestOptions {
    * data directory the signing secret and the record live in, and the clock.
    */
   config: Pick<ResolvedConfig, 'baseUrl' | 'dataDir' | 'now'>;
+  settings: Pick<SettingsRegistry, 'values'>;
   /** The timer to tick on. Defaults to {@link systemNotificationTimers}. */
   timers?: NotificationTimers | undefined;
   /** How often it ticks. Defaults to {@link DIGEST_TICK_MS}. */
@@ -176,7 +196,7 @@ export interface CommentDigest {
 
 /** Build the digest sender for one site. */
 export function createCommentDigest(options: CreateCommentDigestOptions): CommentDigest {
-  const { admin, store, mail, config } = options;
+  const { admin, store, mail, config, settings } = options;
   const timers = options.timers ?? systemNotificationTimers;
   const tickMs = options.tickMs ?? DIGEST_TICK_MS;
   const maxItems = options.maxItems ?? DIGEST_MAX_ITEMS;
@@ -245,6 +265,14 @@ export function createCommentDigest(options: CreateCommentDigestOptions): Commen
     // or one restored with the rest of `data/` — is what this run goes on.
     const sentAt = readDigestTimes(config.dataDir);
     const log = readNoticeLog(config.dataDir);
+    const site = await settings.values(SITE);
+    const sendTime = isTimeOfDay(site.daily_digest_time)
+      ? site.daily_digest_time
+      : DEFAULT_SITE_SETTINGS.daily_digest_time;
+    const dailyCheckedAt = Date.parse(readDailyCheck(config.dataDir) ?? '');
+    const neverChecked = Number.isNaN(dailyCheckedAt);
+    const dailyDue =
+      !neverChecked && dailyCheckedAt < lastTimeOfDay(sendTime, site.timezone, now).getTime();
     const queueUrl = absoluteUrl('/admin/comments', config.baseUrl);
     const settingsUrl = absoluteUrl('/admin/settings/notifications', config.baseUrl);
 
@@ -305,8 +333,11 @@ export function createCommentDigest(options: CreateCommentDigestOptions): Commen
         if (!notificationWanted(user, event.name, events)) continue;
         const mode = notificationMode(user, event.name, events);
         if (!isBatchedMode(mode)) continue;
-        if (elapsed(sentAt[event.name]?.[String(user.id)], now) < DELIVERY_WINDOW_MS[mode])
-          continue;
+        const due =
+          mode === 'daily'
+            ? dailyDue
+            : elapsed(sentAt[event.name]?.[String(user.id)], now) >= HOURLY_DIGEST_MS;
+        if (!due) continue;
         const section = await sectionOf(event, user.id, mode);
         if (section !== undefined) sections.push(section);
       }
@@ -338,6 +369,7 @@ export function createCommentDigest(options: CreateCommentDigestOptions): Commen
     // After the sends rather than before, because `send` never rejects: a
     // message the provider refuses is retried by the mail service itself, and
     // a run that recorded nothing would send the whole digest again next tick.
+    if (dailyDue || neverChecked) await recordDailyCheck(config.dataDir, now);
     for (const [event, users] of recorded) {
       await recordDigestTimes(config.dataDir, event, users, now);
     }
@@ -390,29 +422,38 @@ function elapsed(instant: string | undefined, now: Date): number {
   return now.getTime() - at;
 }
 
-/** The record a file's bytes hold. */
-function digestTimesIn(source: string | undefined): Record<string, Record<string, string>> {
-  if (source === undefined) return {};
+interface DigestRecord {
+  readonly times: Record<string, Record<string, string>>;
+  readonly dailyCheckedAt: string | undefined;
+}
 
-  let parsed: unknown;
+function digestRecordIn(source: string | undefined): DigestRecord {
+  const parsed = parsedRecord(source);
+  const { dailyCheckedAt, ...events } = parsed;
+
+  const times: Record<string, Record<string, string>> = {};
+  for (const [event, byUser] of Object.entries(events)) {
+    if (!isRecord(byUser)) continue;
+    const forEvent: Record<string, string> = {};
+    for (const [id, at] of Object.entries(byUser)) {
+      if (typeof at === 'string' && at !== '') forEvent[id] = at;
+    }
+    if (Object.keys(forEvent).length > 0) times[event] = forEvent;
+  }
+  return { times, dailyCheckedAt: typeof dailyCheckedAt === 'string' ? dailyCheckedAt : undefined };
+}
+
+function digestRecordSource({ times, dailyCheckedAt }: DigestRecord): string {
+  return `${JSON.stringify({ dailyCheckedAt, ...times }, null, 2)}\n`;
+}
+
+function parsedRecord(source: string | undefined): Record<string, unknown> {
   try {
-    parsed = JSON.parse(source);
+    const parsed: unknown = JSON.parse(source ?? '');
+    return isRecord(parsed) ? parsed : {};
   } catch {
     return {};
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
-
-  const found: Record<string, Record<string, string>> = {};
-  for (const [event, times] of Object.entries(parsed as Record<string, unknown>)) {
-    if (typeof times !== 'object' || times === null || Array.isArray(times)) continue;
-    const forEvent: Record<string, string> = {};
-    for (const [id, at] of Object.entries(times as Record<string, unknown>)) {
-      if (typeof at === 'string' && at !== '') forEvent[id] = at;
-    }
-    if (Object.keys(forEvent).length > 0) found[event] = forEvent;
-  }
-
-  return found;
 }
 
 function ignore(): void {

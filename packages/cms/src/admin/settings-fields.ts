@@ -21,6 +21,7 @@ import {
   isLicenseChoice,
   isMailProvider,
   isPollCount,
+  isTimeOfDay,
   isValidTimezone,
   isWholeDays,
   normalizeBaseUrl,
@@ -489,6 +490,13 @@ const SETTING_ROWS: SettingRows = {
       'mail_reply_to',
       'A reply-to is an email address, such as hello@example.com, or empty to reply to the From address.',
     ),
+  }),
+
+  daily_digest_time: text('daily_digest_time', 'daily_digest_time', {
+    check: (form) =>
+      isTimeOfDay(form.daily_digest_time.trim())
+        ? undefined
+        : 'The daily digest time is hours and minutes, such as 08:00.',
   }),
 
   contact_email: text('contact_email', 'contact_email', {

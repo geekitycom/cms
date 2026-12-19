@@ -654,7 +654,7 @@ describe('a comment that goes public without a moderator', () => {
       dataDir: box.dataDir,
       userId: 1,
       event: 'published',
-      mode: 'daily',
+      mode: 'hourly',
     });
     box.provider.clear();
 

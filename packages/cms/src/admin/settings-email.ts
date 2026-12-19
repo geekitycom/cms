@@ -69,6 +69,7 @@ export const EMAIL_SETTINGS: SettingsPage = {
     'mail_from_name',
     'mail_from_address',
     'mail_reply_to',
+    'daily_digest_time',
     'contact_email',
     'security_contacts',
     'security_policy',
@@ -227,6 +228,7 @@ export async function mailPanel(
   const present = settings.mail_provider === 'brevo' ? brevoPresent : smtpPresent;
 
   return {
+    siteTimezone: settings.timezone,
     mailUrl: MAIL_PATH,
     mailFields: MAIL_FIELDS,
     mailRemove: MAIL_REMOVE,

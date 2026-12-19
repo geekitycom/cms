@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { calendarDayIn, toUtcInstant, wallClockIn, zoneLabel } from './time.ts';
+import { calendarDayIn, lastTimeOfDay, toUtcInstant, wallClockIn, zoneLabel } from './time.ts';
 
 describe('toUtcInstant', () => {
   it('reads an offset-less wall clock in the given zone', () => {
@@ -70,6 +70,27 @@ describe('calendarDayIn', () => {
 
   it('falls back to UTC for a zone the runtime does not know', () => {
     assert.equal(calendarDayIn('2026-09-30T22:30:00Z', 'Mars/Olympus'), '2026-09-30');
+  });
+});
+
+describe('lastTimeOfDay', () => {
+  const last = (time: string, timezone: string, now: string): string =>
+    lastTimeOfDay(time, timezone, new Date(now)).toISOString();
+
+  it('is today once the clock has reached it, and yesterday before that', () => {
+    assert.equal(last('08:00', 'UTC', '2026-09-20T08:00:00Z'), '2026-09-20T08:00:00.000Z');
+    assert.equal(last('08:00', 'UTC', '2026-09-20T07:59:59Z'), '2026-09-19T08:00:00.000Z');
+  });
+
+  it('reads the clock of the zone, through a change to it', () => {
+    assert.equal(
+      last('08:00', 'America/Chicago', '2026-10-31T20:00:00Z'),
+      '2026-10-31T13:00:00.000Z',
+    );
+    assert.equal(
+      last('08:00', 'America/Chicago', '2026-11-01T20:00:00Z'),
+      '2026-11-01T14:00:00.000Z',
+    );
   });
 });
 

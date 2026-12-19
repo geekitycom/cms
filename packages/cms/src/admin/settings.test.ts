@@ -90,6 +90,7 @@ describe('content/_data/site.json', () => {
       mailFromName: '',
       mailFromAddress: '',
       mailReplyTo: '',
+      dailyDigestTime: '08:00',
       contactEmail: '',
       securityContacts: [],
       securityPolicy: '',
