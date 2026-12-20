@@ -106,11 +106,10 @@ offers none.
 
 ### Styles and strength
 
-`style` is `regular`, `italic`, `bold`, `bold-italic` or `mixed` (regular, with italic headings
-inside the text). It says two things: the style the stylesheet draws the role in
+`style` is `regular`, `italic`, `bold` or `bold-italic`. It says two things: the style the stylesheet draws the role in
 by default, and that the stylesheet can draw the others. **Appearance > Look**
 then offers a style for the role. The CMS has that setting for `heading` and
-`label`, and a label has no `mixed`. A page drawn in another style than the
+`label`. A page drawn in another style than the
 role's `style` prints it on `<html>` as `data-style-<role>`, for example
 `data-style-heading="italic"`. A role with no `style` offers none.
 
@@ -121,9 +120,8 @@ needs no rule for it.
 ### Families a theme ships
 
 `families` maps a family name to an object. `stylesheet` is the path of its
-`@font-face` stylesheet under the theme's `static/` directory. `style` and
-`strength` are optional, and are the defaults for this family where they differ
-from the role's own:
+`@font-face` stylesheet under the theme's `static/` directory. `strength` is optional, and is the
+default for this family where it differs from the role's own:
 
 ```json
 "fonts": {

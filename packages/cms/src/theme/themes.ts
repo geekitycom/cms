@@ -160,8 +160,8 @@ export const COLOR_MODES = ['system', 'light', 'dark'] as const;
 
 export type ColorMode = (typeof COLOR_MODES)[number];
 
-/** How a font role is drawn. `mixed` is regular, with italic headings inside the text. */
-export const ROLE_STYLES = ['regular', 'italic', 'bold', 'bold-italic', 'mixed'] as const;
+/** How a font role is drawn. */
+export const ROLE_STYLES = ['regular', 'italic', 'bold', 'bold-italic'] as const;
 
 export type RoleStyle = (typeof ROLE_STYLES)[number];
 
@@ -173,11 +173,10 @@ export type TextStrength = (typeof TEXT_STRENGTHS)[number];
 /** The value of a style or strength setting that leaves the choice to the theme. */
 export const THEME_DEFAULT = 'default';
 
-/** A family the theme ships, and what it is drawn in where that is not the role's own default. */
+/** A family the theme ships, and the strength it is drawn in where that is not the role's own. */
 export interface ShippedFamily {
   /** Its `@font-face` stylesheet, under `static/`. */
   readonly stylesheet: string;
-  readonly style?: RoleStyle;
   readonly strength?: TextStrength;
 }
 
@@ -374,7 +373,8 @@ function shippedFamiliesOf(value: unknown): Map<string, ShippedFamily> {
     if (!isFontFamilyName(name) || !isRecord(entry)) continue;
     const { stylesheet } = entry;
     if (typeof stylesheet !== 'string' || !SHIPPED_STYLESHEET.test(stylesheet)) continue;
-    families.set(name, { stylesheet, ...drawnAs(entry) });
+    const { strength } = drawnAs(entry);
+    families.set(name, { stylesheet, ...(strength === undefined ? {} : { strength }) });
   }
   return families;
 }

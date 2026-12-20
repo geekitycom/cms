@@ -1804,7 +1804,7 @@
   }
 
   /* A role drawn in another style than the theme's default. */
-  :is([data-style-heading='regular'], [data-style-heading='italic'], [data-style-heading='mixed'])
+  :is([data-style-heading='regular'], [data-style-heading='italic'])
     :is(h1, h2, h3, h4, h5, h6, .header-link-home):not(
       .section-title,
       .reaction-title,
@@ -1859,9 +1859,7 @@
       .reaction-count,
       .site-nav ul,
       .site-nav a[aria-current='page']
-    ),
-  [data-style-heading='mixed']
-    :is(.header-link-home, .e-content :is(h2, h3, h4, h5, h6), .page-body :is(h2, h3, h4, h5, h6)) {
+    ) {
     @apply italic;
   }
 

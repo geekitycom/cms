@@ -1,9 +1,8 @@
 /* The Typeface form on the Look screen. Without this file every field stays
    open, and the server ignores the ones under a ticked "Theme's default".
 
-   Here that box shows the theme's own choice and locks the fields, a new font
-   brings the style it is drawn in by default, and the list beside the form
-   shows choices that are not saved yet. `pageshow` covers a browser that
+   Here that box shows the theme's own choice and locks the fields, and the
+   list beside the form shows choices that are not saved yet. `pageshow` covers a browser that
    restores the fields when somebody comes back to the page. */
 (function () {
   var strengthGroup = document.querySelector('[data-strength-group]');
@@ -32,7 +31,7 @@
     var font = document.getElementById('font-' + role);
     var custom = document.getElementById('font-' + role + '-custom');
     var style = document.getElementById('font-' + role + '-style');
-    var usualStyle = chosen(font).getAttribute('data-style');
+    var choice = group.querySelector('[data-typeface-choice]');
 
     group.addEventListener('input', function () {
       update();
@@ -41,12 +40,11 @@
     return update;
 
     function update() {
-      if (themeDefault.checked) font.value = '';
-      var nextUsual = chosen(font).getAttribute('data-style');
-      if (style && (themeDefault.checked || style.value === usualStyle)) style.value = nextUsual;
-      usualStyle = nextUsual;
-
-      group.querySelector('[data-typeface-choice]').disabled = themeDefault.checked;
+      if (themeDefault.checked) {
+        font.value = '';
+        if (style) style.value = choice.getAttribute('data-theme-style');
+      }
+      choice.disabled = themeDefault.checked;
       var name = (font.value === 'custom' && custom.value.trim()) || chosen(font).text;
       current.textContent = style ? name + ', ' + chosen(style).text.toLowerCase() : name;
     }

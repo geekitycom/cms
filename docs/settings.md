@@ -552,14 +552,14 @@ These settings choose the typeface for the headings, the body text, and the
 menus and labels of the site's pages (decision-61). Each names a family the theme ships, such as
 ET Book, or a Google Fonts family:
 
-| Setting              | `site.json` key | Value                                                            | Default                   |
-| -------------------- | --------------- | ---------------------------------------------------------------- | ------------------------- |
-| `site.heading_font`  | `headingFont`   | A family name, or empty                                          | Empty: the theme's stack. |
-| `site.body_font`     | `bodyFont`      | A family name, or empty                                          | Empty: the theme's stack. |
-| `site.label_font`    | `labelFont`     | A family name, or empty                                          | Empty: the theme's stack. |
-| `site.heading_style` | `headingStyle`  | `default`, `regular`, `italic`, `bold`, `bold-italic` or `mixed` | `default`                 |
-| `site.label_style`   | `labelStyle`    | `default`, `regular`, `italic`, `bold` or `bold-italic`          | `default`                 |
-| `site.text_strength` | `textStrength`  | `default`, `lighter` or `stronger`                               | `default`                 |
+| Setting              | `site.json` key | Value                                                   | Default                   |
+| -------------------- | --------------- | ------------------------------------------------------- | ------------------------- |
+| `site.heading_font`  | `headingFont`   | A family name, or empty                                 | Empty: the theme's stack. |
+| `site.body_font`     | `bodyFont`      | A family name, or empty                                 | Empty: the theme's stack. |
+| `site.label_font`    | `labelFont`     | A family name, or empty                                 | Empty: the theme's stack. |
+| `site.heading_style` | `headingStyle`  | `default`, `regular`, `italic`, `bold` or `bold-italic` | `default`                 |
+| `site.label_style`   | `labelStyle`    | `default`, `regular`, `italic`, `bold` or `bold-italic` | `default`                 |
+| `site.text_strength` | `textStrength`  | `default`, `lighter` or `stronger`                      | `default`                 |
 
 Set them on **Appearance > Look** in the admin. Its Typeface section lists the
 font roles that the active theme declares, each with its chosen font (see
@@ -581,11 +581,10 @@ has:
 - A **Custom Google Fonts family** box, shown when **Custom…** is chosen. Type
   the family as Google Fonts names it, for example `Bitter`.
 - A **Style** list for headings, and for menus and labels: regular, italic, bold
-  or bold italic. Headings also have **Regular with italic subheadings**
-  (`mixed`), which draws titles in regular and the headings inside the text in
-  italic. ET Book headings start in it. A label style applies to menus, kickers
-  and small headings. Body text is always regular, so its **Style** field is
-  locked.
+  or bold italic. A heading style applies to titles and to the headings inside
+  the text. A label style applies to menus,
+  kickers and small headings. Body text is always regular, so its **Style**
+  field is locked.
 - A sample line set in the saved font. The admin loads the sample from the
   files the site hosts, so the admin's Content-Security-Policy needs no
   Google host.
@@ -599,12 +598,12 @@ the whole site. macOS can draw the same text lighter or stronger, and other
 systems ignore the setting. The packaged theme's default is stronger when the
 body font is ET Book, and lighter otherwise.
 
-A style or strength left at `default` in `site.json` follows the theme and the
-chosen font.
+A style left at `default` in `site.json` follows the theme, and a strength left
+at `default` follows the theme and the body font. Choosing another font does not
+change the style.
 
 The Typeface section works without JavaScript. Its fields are then never locked,
-and the server ignores those under a ticked **Theme's default** box. The
-**Style** list also does not follow a new font, so choose the style as well.
+and the server ignores those under a ticked **Theme's default** box.
 
 ET Book is the typeface of the Tufte CSS project. It works with every colour
 scheme. Choose it for all three roles to get the whole style: regular and
@@ -622,10 +621,9 @@ A role needs these styles from a Google Fonts family:
 | Label   | 400, 400 italic and 700 |
 
 Body text and labels use regular, italic and bold, and a browser that has to synthesise
-an italic or a bold draws it badly. Headings need only the styles they are drawn
-in: 400 for regular, 400 italic for italic, 700 for bold, 700 italic for bold
-italic, and 400 and 400 italic for `mixed`. Labels in bold italic need 700
-italic as well.
+an italic or a bold draws it badly. Headings need only the style they are drawn
+in: 400 for regular, 400 italic for italic, 700 for bold, or 700 italic for bold
+italic. Labels in bold italic need 700 italic as well.
 
 When you save, the server downloads each chosen Google family in its role's styles
 before it writes anything (see [Hosted Google Fonts](#hosted-google-fonts)).

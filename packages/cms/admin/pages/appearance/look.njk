@@ -134,10 +134,10 @@
                   <p data-font-sample="{{ font.role }}" class="text-xl">The quick brown fox jumps over the lazy dog.</p>
                   <p class="label block whitespace-normal">The sample is in the saved font.</p>
                   {{ field.checkbox('font-' + font.role + '-default', font.fields.themeDefault, 'Theme’s default', checked=font.themeDefault) }}
-                  <fieldset data-typeface-choice>
+                  <fieldset data-typeface-choice{% if font.style %} data-theme-style="{{ font.style.themeDefault }}"{% endif %}>
                     {% call field.select('font-' + font.role, font.fields.select, 'Font', error=(font.problem if not font.customChosen else '')) %}
                       {% for option in font.options %}
-                        <option value="{{ option.value }}"{% if option.style %} data-style="{{ option.style }}"{% endif %}{% if option.strength %} data-strength="{{ option.strength }}"{% endif %}{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
+                        <option value="{{ option.value }}"{% if option.strength %} data-strength="{{ option.strength }}"{% endif %}{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
                       {% endfor %}
                     {% endcall %}
                     <div data-font-custom>

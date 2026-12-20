@@ -71,7 +71,6 @@ const STYLE_LABELS: Readonly<Record<RoleStyle, string>> = {
   italic: 'Italic',
   bold: 'Bold',
   'bold-italic': 'Bold italic',
-  mixed: 'Regular with italic subheadings',
 };
 
 const STRENGTH_LABELS: Readonly<Record<TextStrength, string>> = {
@@ -86,7 +85,6 @@ interface Option {
 }
 
 interface FontOption extends Option {
-  style: RoleStyle | undefined;
   strength: TextStrength | undefined;
 }
 
@@ -120,7 +118,7 @@ interface FontControl {
   themeDefault: boolean;
   fields: { themeDefault: string; select: string; custom: string };
   options: FontOption[];
-  style: { field: string; options: Option[] } | undefined;
+  style: { field: string; themeDefault: RoleStyle; options: Option[] } | undefined;
   custom: string;
   customChosen: boolean;
   summary: string;
@@ -177,11 +175,10 @@ function fontControl(
   ].map((option) => ({
     ...option,
     selected: option.value === choice.picked,
-    style: drawnStyle(font, role, option.value, THEME_DEFAULT),
     strength: drawnStrength(font, option.value, THEME_DEFAULT),
   }));
   const family = familyOf(choice);
-  const style = drawnStyle(font, role, family, choice.style);
+  const style = drawnStyle(font, role, choice.style);
   const name = family === '' ? options.find((option) => option.selected)?.label : family;
   return {
     ...shown,
@@ -195,11 +192,12 @@ function fontControl(
     },
     options,
     style:
-      style === undefined || role.style === undefined
+      style === undefined || font.style === undefined || role.style === undefined
         ? undefined
         : {
             field: role.style.setting,
-            options: optionsOf(STYLE_LABELS, role.style.choices, style),
+            themeDefault: font.style,
+            options: optionsOf(STYLE_LABELS, ROLE_STYLES, style),
           },
     custom: choice.custom,
     customChosen: choice.picked === CUSTOM_FAMILY_OPTION,
@@ -325,7 +323,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
     for (const { font, role } of roles) {
       const choice = submittedChoice(body, role);
       submitted.set(role.role, choice);
-      if (role.style !== undefined && drawnStyle(font, role, '', THEME_DEFAULT) !== undefined)
+      if (role.style !== undefined && font.style !== undefined)
         changes.set(role.style.setting, choice.style);
       const family = familyOf(choice);
       if (family === '' && choice.picked === CUSTOM_FAMILY_OPTION) {
@@ -342,7 +340,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
       }
       const fetched = await c.var.fonts.ensure(
         family,
-        neededStyles(role, drawnStyle(font, role, family, choice.style)),
+        neededStyles(role, drawnStyle(font, role, choice.style)),
         c.req.raw.signal,
       );
       if (fetched.ok) changes.set(role.setting, fetched.stylesheet.family);
@@ -407,7 +405,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
     const fonts = roles.map(({ font, role }) => {
       const family = site[role.setting];
       const named = role.style === undefined ? THEME_DEFAULT : site[role.style.setting];
-      const style = drawnStyle(font, role, family, named);
+      const style = drawnStyle(font, role, named);
       const sample =
         family === ''
           ? undefined

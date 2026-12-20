@@ -125,7 +125,7 @@ describe('a typeface the theme ships', () => {
 
     assert.match(
       html,
-      /<html [^>]*data-scheme="ocean"[^>]* data-font-heading="ET Book" data-font-body="ET Book" data-font-label="ET Book" data-style-heading="mixed">/,
+      /<html [^>]*data-scheme="ocean"[^>]* data-font-heading="ET Book" data-font-body="ET Book" data-font-label="ET Book">/,
     );
     assert.ok(html.includes(`--font-body: "ET Book", ${fallbackOf('body')};`));
     assert.match(html, /-webkit-font-smoothing: auto;/);

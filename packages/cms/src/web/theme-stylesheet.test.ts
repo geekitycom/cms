@@ -251,14 +251,13 @@ describe('the default theme stylesheet', () => {
           .map(({ declarations }) => declarations.get(property))
           .find((value) => value !== undefined) ?? '';
 
-      for (const style of ['regular', 'italic', 'mixed']) {
+      for (const style of ['regular', 'italic']) {
         assert.match(declaredBy(`style-heading="${style}"`, 'h1', 'font-weight'), /normal/, style);
         for (const { selectors } of drawing(`style-heading="${style}"`, 'h1')) {
           assert.match(selectors.join(','), /:not\(.*\.interact-title/);
         }
       }
       assert.equal(declaredBy('style-heading="italic"', 'h1', 'font-style'), 'italic');
-      assert.equal(declaredBy('style-heading="mixed"', '.e-content', 'font-style'), 'italic');
       for (const [role, target] of [
         ['heading', 'h1'],
         ['label', '.site-nav ul'],

@@ -309,18 +309,18 @@ describe('saving the fonts (AC #3)', () => {
       ].map(([, label]) => label);
 
     const plain = ['Regular', 'Italic', 'Bold', 'Bold italic'];
-    assert.deepEqual(styles('heading'), [...plain, 'Regular with italic subheadings']);
+    assert.deepEqual(styles('heading'), plain);
     assert.deepEqual(styles('label'), plain);
     assert.deepEqual(styles('body'), ['Regular']);
     assert.match(roleFieldset(html, 'body'), /<select id="font-body-style-fixed"[^>]* disabled/);
   });
 
-  it('shows the style and strength a shipped typeface is drawn in by default', async () => {
+  it('keeps the theme’s style and shows the strength a shipped typeface is drawn in', async () => {
     const { agent } = await site({ settings: { headingFont: 'ET Book', bodyFont: 'ET Book' } });
     const html = await (await screen(agent)).text();
 
     assert.doesNotMatch(html, /<input id="font-heading-default"[^>]* checked/);
-    assert.match(roleFieldset(html, 'heading'), /<option value="mixed" selected>/);
+    assert.match(roleFieldset(html, 'heading'), /<option value="bold" selected>/);
     assert.match(html, /<option value="stronger" selected>/);
   });
 
@@ -372,7 +372,7 @@ describe('saving the fonts (AC #3)', () => {
   it('leaves alone the style and strength a theme does not offer', async () => {
     const fonts = {
       heading: { fallback: 'Georgia, serif', strength: 'lighter' },
-      label: { fallback: 'system-ui', style: 'mixed' },
+      label: { fallback: 'system-ui', style: 'loud' },
     };
     const { agent, siteJson } = await site({
       settings: { labelStyle: 'italic', textStrength: 'stronger' },

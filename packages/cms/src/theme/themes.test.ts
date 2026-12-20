@@ -527,7 +527,7 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
         property: '--font-heading',
         fallback: SERIF,
         style: 'bold',
-        families: new Map([['ET Book', { stylesheet, style: 'mixed' }]]),
+        families: new Map([['ET Book', { stylesheet }]]),
       },
       {
         role: 'body',

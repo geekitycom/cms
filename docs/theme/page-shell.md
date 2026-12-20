@@ -1610,15 +1610,12 @@ A page with a chosen font names the family on `<html>`, one attribute per role:
   data-font-heading="ET Book"
   data-font-body="ET Book"
   data-font-label="ET Book"
-  data-style-heading="mixed"
 ></html>
 ```
 
 The stylesheet matches those attributes to set ET Book the way Tufte CSS does:
 
-- As the heading font, letters are spaced normally. The theme names `mixed` as
-  the default style of ET Book headings, so the page also prints
-  `data-style-heading="mixed"`.
+- As the heading font, letters are spaced normally.
 - As the body font, an article has the size and line spacing of the Tufte CSS
   page.
 - As the label font, menus, kickers and section titles are in small capitals.
@@ -1629,10 +1626,8 @@ Colours, links, quotes and the layout stay as the scheme draws them.
 
 `roleStyles` on the page context lists one `{ role, style }` per role drawn in
 another style than the one `theme.json` gives it, and `base.njk` prints each as
-`data-style-<role>` on `<html>`. The style is the one the site chose, else the
-default for the chosen family. For headings, the stylesheet draws `regular`,
-`italic`, `bold-italic` and `mixed` (regular, with the inner-page home link and
-the headings inside the text in italic). For menus, kickers and small headings
+`data-style-<role>` on `<html>`. For headings, the stylesheet draws `regular`,
+`italic` and `bold-italic`. For menus, kickers and small headings
 it draws `italic`, `bold` and `bold-italic`, and underlines the current menu
 item more heavily, because its weight no longer sets it apart.
 
