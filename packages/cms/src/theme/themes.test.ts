@@ -367,13 +367,13 @@ describe('the colour schemes a theme declares (TASK-487 AC #1)', () => {
     assert.deepEqual(read.theme.colors, { themeColor: {} });
   });
 
-  it('is what the packaged theme declares: Paper first, then five more', () => {
+  it('is what the packaged theme declares: Paper first, then six more', () => {
     const read = readTheme(PACKAGED_THEME_DIR);
 
     assert.ok(read.ok, read.ok ? '' : read.reason);
     assert.deepEqual(
       read.theme.schemes.map((scheme) => scheme.name),
-      ['paper', 'slate', 'forest', 'plum', 'ocean', 'ink'],
+      ['paper', 'slate', 'forest', 'plum', 'ocean', 'ink', 'tufte'],
     );
     assert.deepEqual(read.theme.schemes[0], {
       name: 'paper',

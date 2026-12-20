@@ -39,6 +39,23 @@ The admin form proposes a slug with `slugify(title)` and a permalink with
 footnotes, heading ids and a language class on fenced code. It also turns
 `[[wiki links]]` into links. See [Wiki links](#wiki-links).
 
+### Footnotes and sidenotes
+
+Mark the place with `[^name]` and write the note anywhere below it, or write
+the note in place with `^[...]`:
+
+```markdown
+The data was reanalysed.[^source] It held up.^[Twice, in fact.]
+
+[^source]: See the 1986 report.
+```
+
+Notes are numbered in order and print at the end of the text, with a link each
+way. A wide window shows each note in the margin beside its reference. See
+[Sidenotes](theme/page-shell.md#sidenotes).
+
+### Fixtures
+
 The fixtures that this package and the Eleventy compatibility test both build
 from are in `packages/cms/test/fixtures/content/`.
 

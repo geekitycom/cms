@@ -168,7 +168,7 @@ describe('the schemes on the Look screen (AC #1, #4)', () => {
     const mode = fieldset(html, 'Mode');
     assert.ok(scheme !== undefined, 'a Colour scheme fieldset');
     assert.ok(mode !== undefined, 'a Mode fieldset');
-    assert.equal([...scheme.matchAll(/<input type="radio" [^>]*name="color_scheme"/g)].length, 6);
+    assert.equal([...scheme.matchAll(/<input type="radio" [^>]*name="color_scheme"/g)].length, 7);
     assert.equal([...mode.matchAll(/<input type="radio" [^>]*name="color_mode"/g)].length, 3);
   });
 

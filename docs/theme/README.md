@@ -69,6 +69,7 @@ themes/default/
   static/
     style.css    the compiled stylesheet, served at /theme/style.css
     highlight.js the code highlighter
+    sidenotes.js puts footnotes in the margin of a wide window
     interact.js  sends a visitor to their own server to like, boost or reply
 ```
 

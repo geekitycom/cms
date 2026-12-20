@@ -481,8 +481,10 @@ saves `colorMode` alone.
 
 `colorScheme` names one of the colour schemes that the active theme declares in
 its `theme.json` (see [Colour schemes](theme/manifest.md#colour-schemes)). The
-packaged theme declares `paper`, `slate`, `forest`, `plum`, `ocean` and `ink`.
-Paper is its first. `site.json` has no `colorScheme` while the value is empty.
+packaged theme declares `paper`, `slate`, `forest`, `plum`, `ocean`, `ink` and
+`tufte`. Paper is its first. Tufte also changes the layout (see [Colour schemes
+and modes](theme/page-shell.md#colour-schemes-and-modes)). `site.json` has no
+`colorScheme` while the value is empty.
 
 `colorMode` sets which of the scheme's two sets of colours a page uses:
 

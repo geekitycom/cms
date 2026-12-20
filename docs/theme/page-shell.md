@@ -1503,9 +1503,17 @@ The packaged schemes:
 | `plum`   | `#fbf3fa`   | `#822973`  | `#1b121d`  | `#f493e0` |
 | `ocean`  | `#eef9fb`   | `#04585c`  | `#08191f`  | `#57c5cb` |
 | `ink`    | `#ffffff`   | `#1b388a`  | `#0d0d0d`  | `#aec8fe` |
+| `tufte`  | `#fffff8`   | `#7f1d14`  | `#151515`  | `#eba79a` |
 
 Ink is monochrome with one blue for links. It holds text to 10:1 and borders
 to 4.5:1.
+
+Tufte is a layout as well as a palette, after
+[Tufte CSS](https://edwardtufte.github.io/tufte-css/). Headings are light, and
+italic inside the text. Links in the text are in the ink with an underline,
+and turn to the link colour on hover. In a window at least 1080px wide, the
+text column sits to one side with a margin beside it for
+[sidenotes](#sidenotes).
 
 Under `@media (forced-colors: active)`, the visitor's own palette replaces
 every colour, and the stylesheet gives a border to anything that a background
@@ -1653,6 +1661,37 @@ each role:
 A site theme that replaces `static/style.css` and declares no `fonts` offers
 no font roles, and a font a site chose for the packaged theme does not apply
 to it.
+
+## Sidenotes
+
+A [footnote](../content.md#footnotes-and-sidenotes) is drawn in the margin,
+level with its reference, when the window has room beside the text. That is
+1280px under most colour schemes and 1080px under `tufte`, which moves its text
+column over. In a narrower window, in print, and without JavaScript, footnotes
+stay at the end of the text.
+
+The markup is the same `section.footnotes` in every case, so feeds and parsers
+see ordinary footnotes. A note that would overlap the one above it moves down.
+A note with no visible reference in the text, because only another note refers
+to it or because it is in a closed `<details>`, goes below the note before it.
+The note is highlighted while its reference has the pointer or the focus, and
+after the reference is clicked.
+
+`static/sidenotes.js` does the placing. The `scripts` block of
+`layouts/base.njk` loads it, deferred, only on a page whose rendered body has a
+footnote. It sets these, and the stylesheet does the rest:
+
+| Name             | On                                   | Meaning                                                  |
+| ---------------- | ------------------------------------ | -------------------------------------------------------- |
+| `has-sidenotes`  | The element that holds the footnotes | The script has run.                                      |
+| `--sidenote-top` | Each `.footnote-item`                | The distance from the top of that element to the note.   |
+| `is-referenced`  | A `.footnote-item`                   | The pointer or the focus is on a reference to this note. |
+
+`--sidenote-width` and `--sidenote-gap` on `.global-wrapper` set the size of a
+note and its distance from the text. To keep footnotes at the end of the text,
+put an empty `static/sidenotes.js` in your theme. A theme with its own
+`static/style.css` also keeps them there until it positions
+`.has-sidenotes .footnote-item` itself.
 
 ## Code highlighting
 

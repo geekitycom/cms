@@ -70,8 +70,8 @@ ships no `static/style.css` of its own keeps the packaged stylesheet, so it
 offers the packaged theme's schemes. A site theme with no `schemes` that ships
 its own `static/style.css` offers none.
 
-The packaged theme declares `paper`, `slate`, `forest`, `plum`, `ocean` and
-`ink`. Paper is the default.
+The packaged theme declares `paper`, `slate`, `forest`, `plum`, `ocean`,
+`ink` and `tufte`. Paper is the default.
 
 ## Font roles
 
