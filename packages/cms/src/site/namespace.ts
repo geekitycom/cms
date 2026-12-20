@@ -36,6 +36,7 @@ import type {
 import {
   chooseTheme,
   COLOR_MODES,
+  LETTER_SPACINGS,
   ROLE_STYLES,
   TEXT_STRENGTHS,
   THEME_DEFAULT,
@@ -661,6 +662,12 @@ export const SITE = declareNamespace({
       type: oneOf([THEME_DEFAULT, ...ROLE_STYLES]),
       default: THEME_DEFAULT,
       description: 'The style of headings. default leaves it to the theme.',
+    },
+    heading_spacing: {
+      fileKey: 'headingSpacing',
+      type: oneOf([THEME_DEFAULT, ...LETTER_SPACINGS]),
+      default: THEME_DEFAULT,
+      description: 'The letter spacing of headings. default leaves it to the theme.',
     },
     label_style: {
       fileKey: 'labelStyle',

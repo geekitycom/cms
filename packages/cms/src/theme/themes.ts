@@ -149,6 +149,8 @@ export interface ThemeFont {
   readonly fallback: CssFontStack;
   /** The style the stylesheet draws the role in, when it can draw the others too. */
   readonly style?: RoleStyle;
+  /** The letter spacing of headings, when the stylesheet can draw the other too. */
+  readonly spacing?: LetterSpacing;
   /** The strength the stylesheet draws all text in, on the `body` role. */
   readonly strength?: TextStrength;
   /** The families the theme ships, each with its `@font-face` stylesheet under `static/`. */
@@ -168,12 +170,16 @@ export const ROLE_STYLES = ['regular', 'italic', 'bold', 'bold-italic'] as const
 
 export type RoleStyle = (typeof ROLE_STYLES)[number];
 
+export const LETTER_SPACINGS = ['tight', 'normal'] as const;
+
+export type LetterSpacing = (typeof LETTER_SPACINGS)[number];
+
 /** How heavily macOS draws text. */
 export const TEXT_STRENGTHS = ['lighter', 'stronger'] as const;
 
 export type TextStrength = (typeof TEXT_STRENGTHS)[number];
 
-/** The value of a style or strength setting that leaves the choice to the theme. */
+/** The value of a style, spacing or strength setting that leaves the choice to the theme. */
 export const THEME_DEFAULT = 'default';
 
 /**
@@ -353,12 +359,15 @@ const SHIPPED_STYLESHEET = /^(?:[\w-]+\/)*[\w-]+\.css$/;
 
 function drawnAs(entry: Record<string, unknown>): {
   style?: RoleStyle;
+  spacing?: LetterSpacing;
   strength?: TextStrength;
 } {
   const style = ROLE_STYLES.find((each) => each === entry['style']);
+  const spacing = LETTER_SPACINGS.find((each) => each === entry['spacing']);
   const strength = TEXT_STRENGTHS.find((each) => each === entry['strength']);
   return {
     ...(style === undefined ? {} : { style }),
+    ...(spacing === undefined ? {} : { spacing }),
     ...(strength === undefined ? {} : { strength }),
   };
 }

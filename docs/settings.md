@@ -84,7 +84,7 @@ The file holds these keys:
 - `colorScheme` (when set) and `colorMode` (see
   [Colour scheme and mode](#colour-scheme-and-mode))
 - `headingFont`, `bodyFont` and `labelFont` (when set), `headingStyle`,
-  `labelStyle` and `textStrength` (see [Typeface](#typeface))
+  `headingSpacing`, `labelStyle` and `textStrength` (see [Typeface](#typeface))
 - `gemini` (see
   [The Gemini certificate](configuration.md#the-gemini-certificate))
 
@@ -552,14 +552,15 @@ These settings choose the typeface for the headings, the body text, and the
 menus and labels of the site's pages (decision-61). Each names a family the theme ships, such as
 ET Book, or a Google Fonts family:
 
-| Setting              | `site.json` key | Value                                                   | Default                   |
-| -------------------- | --------------- | ------------------------------------------------------- | ------------------------- |
-| `site.heading_font`  | `headingFont`   | A family name, or empty                                 | Empty: the theme's stack. |
-| `site.body_font`     | `bodyFont`      | A family name, or empty                                 | Empty: the theme's stack. |
-| `site.label_font`    | `labelFont`     | A family name, or empty                                 | Empty: the theme's stack. |
-| `site.heading_style` | `headingStyle`  | `default`, `regular`, `italic`, `bold` or `bold-italic` | `default`                 |
-| `site.label_style`   | `labelStyle`    | `default`, `regular`, `italic`, `bold` or `bold-italic` | `default`                 |
-| `site.text_strength` | `textStrength`  | `default`, `lighter` or `stronger`                      | `default`                 |
+| Setting                | `site.json` key  | Value                                                   | Default                   |
+| ---------------------- | ---------------- | ------------------------------------------------------- | ------------------------- |
+| `site.heading_font`    | `headingFont`    | A family name, or empty                                 | Empty: the theme's stack. |
+| `site.body_font`       | `bodyFont`       | A family name, or empty                                 | Empty: the theme's stack. |
+| `site.label_font`      | `labelFont`      | A family name, or empty                                 | Empty: the theme's stack. |
+| `site.heading_style`   | `headingStyle`   | `default`, `regular`, `italic`, `bold` or `bold-italic` | `default`                 |
+| `site.heading_spacing` | `headingSpacing` | `default`, `tight` or `normal`                          | `default`                 |
+| `site.label_style`     | `labelStyle`     | `default`, `regular`, `italic`, `bold` or `bold-italic` | `default`                 |
+| `site.text_strength`   | `textStrength`   | `default`, `lighter` or `stronger`                      | `default`                 |
 
 Set them on **Appearance > Look** in the admin. Its Typeface section lists the
 font roles that the active theme declares, each with its chosen font (see
@@ -570,8 +571,8 @@ footnotes. Choose a role to open its form. One button saves every role. The form
 has:
 
 - A **Theme's default** box. While it is ticked, the other fields are locked and
-  show the font and style the theme uses. Saving it ticked clears the role's
-  font and style. Untick it to choose others.
+  show the font, style and letter spacing the theme uses. Saving it ticked clears
+  the role's font, style and spacing. Untick it to choose others.
 - A **Font** list with the theme's own font first, then the families the theme
   ships, then the curated Google families, then **Custom…**. The packaged theme
   ships ET Book. The body and label lists offer Atkinson Hyperlegible, Source
@@ -586,6 +587,10 @@ has:
   kickers, small headings and the Previous and Next labels. The label font also
   sets captions, footnotes, tables, buttons and post details. Body text is always regular, so its **Style**
   field is locked.
+- A **Letter spacing** list for headings: tight or normal. It applies to the same
+  text as the heading style, apart from the small site name above other pages,
+  which is never tight. The packaged theme's default is tight. The field is locked
+  for body text and for menus and labels.
 - A sample line set in the saved font. The admin loads the sample from the
   files the site hosts, so the admin's Content-Security-Policy needs no
   Google host.
@@ -598,8 +603,8 @@ Palatino Linotype.
 the whole site. macOS can draw the same text lighter or stronger, and other
 systems ignore the setting. The packaged theme's default is lighter.
 
-A style or strength left at `default` in `site.json` follows the theme. Choosing
-another font changes neither.
+A style, spacing or strength left at `default` in `site.json` follows the theme.
+Choosing another font changes none of them.
 
 The Typeface section works without JavaScript. Its fields are then never locked,
 a note says to untick the box first, and the server ignores those under a ticked **Theme's default** box.
@@ -661,7 +666,7 @@ A page never fails because of these values:
   the chosen family and Google Fonts does not have it.
 
 The variables `GEEKITY_SITE__HEADING_FONT`, `GEEKITY_SITE__BODY_FONT`,
-`GEEKITY_SITE__LABEL_FONT`, `GEEKITY_SITE__HEADING_STYLE`,
+`GEEKITY_SITE__LABEL_FONT`, `GEEKITY_SITE__HEADING_STYLE`, `GEEKITY_SITE__HEADING_SPACING`,
 `GEEKITY_SITE__LABEL_STYLE` and `GEEKITY_SITE__TEXT_STRENGTH` override the
 settings in the admin and on the command line. A setting that a variable
 overrides cannot be saved on the Look page. As with the colour settings, the

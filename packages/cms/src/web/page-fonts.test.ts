@@ -125,7 +125,7 @@ describe('a typeface the theme ships', () => {
 
     assert.match(html, /<html [^>]*data-scheme="ocean" data-mode="system">/);
     assert.ok(html.includes(`--font-body: "ET Book", ${fallbackOf('body')};`));
-    assert.doesNotMatch(html, /data-style-|-webkit-font-smoothing/);
+    assert.doesNotMatch(html, /data-style-|data-spacing-|-webkit-font-smoothing/);
     const links = [...html.matchAll(/href="(\/theme\/et-book\/et-book\.css\?v=[0-9a-f]{12})"/g)];
     assert.equal(links.length, 1);
 
@@ -161,16 +161,23 @@ describe('the style and strength of the text', () => {
   it('are named on <html> and in the head only when they differ from the theme’s', async () => {
     const chosen = await site({
       headingStyle: 'italic',
+      headingSpacing: 'normal',
       labelStyle: 'bold',
       textStrength: 'stronger',
     });
     const html = await (await chosen.app.request('/')).text();
-    assert.match(html, /<html [^>]* data-style-heading="italic" data-style-label="bold">/);
+    assert.match(
+      html,
+      /<html [^>]* data-style-heading="italic" data-style-label="bold" data-spacing-heading="normal">/,
+    );
     assert.match(html, /\* \{ -webkit-font-smoothing: auto; -moz-osx-font-smoothing: auto; \}/);
 
-    for (const asTheme of [{}, { headingStyle: 'bold', textStrength: 'lighter' }]) {
+    for (const asTheme of [
+      {},
+      { headingStyle: 'bold', headingSpacing: 'tight', textStrength: 'lighter' },
+    ]) {
       const html = await (await (await site(asTheme)).app.request('/')).text();
-      assert.doesNotMatch(html, /data-style-|-webkit-font-smoothing/);
+      assert.doesNotMatch(html, /data-style-|data-spacing-|-webkit-font-smoothing/);
     }
   });
 

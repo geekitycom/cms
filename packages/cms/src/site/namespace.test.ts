@@ -80,6 +80,7 @@ const STABLE_SITE_JSON_KEYS = [
   'bodyFont',
   'labelFont',
   'headingStyle',
+  'headingSpacing',
   'labelStyle',
   'textStrength',
 ];

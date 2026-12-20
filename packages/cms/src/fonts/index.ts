@@ -9,6 +9,7 @@ export {
   FONT_RETRY_BASE_MS,
   createPageFonts,
   declaredFontRoles,
+  drawnSpacing,
   drawnStrength,
   drawnStyle,
   neededStyles,

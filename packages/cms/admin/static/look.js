@@ -30,6 +30,7 @@
     var font = document.getElementById('font-' + role);
     var custom = document.getElementById('font-' + role + '-custom');
     var style = document.getElementById('font-' + role + '-style');
+    var spacing = document.getElementById('font-' + role + '-spacing');
     var choice = group.querySelector('[data-typeface-choice]');
 
     group.addEventListener('input', update);
@@ -39,6 +40,7 @@
       if (themeDefault.checked) {
         font.value = '';
         if (style) style.value = choice.getAttribute('data-theme-style');
+        if (spacing) spacing.value = choice.getAttribute('data-theme-spacing');
       }
       choice.disabled = themeDefault.checked;
       var name = (font.value === 'custom' && custom.value.trim()) || chosen(font).text;

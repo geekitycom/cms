@@ -1811,6 +1811,18 @@
     @apply italic;
   }
 
+  [data-spacing-heading='normal']
+    :is(h1, h2, h3, h4, h5, h6):not(
+      .section-title,
+      .reaction-title,
+      .backlinks-title,
+      .interact-title,
+      .comment-error h3,
+      .contact-error h3
+    ) {
+    @apply tracking-normal;
+  }
+
   /* Every menu item has one weight here, so the current one takes a heavier line. */
   [data-style-label] .site-nav a[aria-current='page'] {
     @apply decoration-current decoration-2;

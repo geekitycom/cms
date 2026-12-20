@@ -169,8 +169,8 @@ const SMOOTHING: Readonly<Record<TextStrength, string>> = {
 };
 
 function typeStyleContext(site: SiteData, chosen: ChosenTheme): Record<string, unknown> {
-  const { roleStyles, strength } = pageStyles(site, chosen.fonts);
-  return { roleStyles, ...(strength === undefined ? {} : { fontSmoothing: SMOOTHING[strength] }) };
+  const { strength, ...named } = pageStyles(site, chosen.fonts);
+  return { ...named, ...(strength === undefined ? {} : { fontSmoothing: SMOOTHING[strength] }) };
 }
 
 function svgElseTouchIconHref(icons: readonly SiteIcon[]): string | undefined {

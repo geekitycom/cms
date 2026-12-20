@@ -93,7 +93,7 @@
         {% endif %}{% endfor %}
         <style nonce="{{ cspNonce }}">
           {% for font in fonts %}
-          [data-font-sample="{{ font.role }}"] { font-family: {% if font.sample %}"{{ font.sample.family }}", {% endif %}{{ font.fallback | safe }};{% if font.sampleStyle %} font-weight: {{ 700 if font.sampleStyle in ['bold', 'bold-italic'] else 400 }}; font-style: {{ 'italic' if font.sampleStyle in ['italic', 'bold-italic'] else 'normal' }};{% endif %} }
+          [data-font-sample="{{ font.role }}"] { font-family: {% if font.sample %}"{{ font.sample.family }}", {% endif %}{{ font.fallback | safe }};{% if font.sampleStyle %} font-weight: {{ 700 if font.sampleStyle in ['bold', 'bold-italic'] else 400 }}; font-style: {{ 'italic' if font.sampleStyle in ['italic', 'bold-italic'] else 'normal' }};{% endif %}{% if font.sampleSpacing == 'tight' %} letter-spacing: -0.025em;{% endif %} }
           [data-typeface]:has([data-font-tab="{{ font.role }}"]:checked) [data-font-role]:not([data-font-role="{{ font.role }}"], [data-font-problem]) { display: none; }
           {% endfor %}
           [data-font-role]:not(:has(option[value="custom"]:checked)) [data-font-custom] { display: none; }
@@ -138,7 +138,7 @@
                   <p data-font-sample="{{ font.role }}" class="text-xl">The quick brown fox jumps over the lazy dog.</p>
                   <p class="label block whitespace-normal">The sample is in the saved font.</p>
                   {{ field.checkbox('font-' + font.role + '-default', font.fields.themeDefault, 'Theme’s default', checked=font.themeDefault) }}
-                  <fieldset data-typeface-choice{% if font.style %} data-theme-style="{{ font.style.themeDefault }}"{% endif %}>
+                  <fieldset data-typeface-choice{% if font.style %} data-theme-style="{{ font.style.themeDefault }}"{% endif %}{% if font.spacing %} data-theme-spacing="{{ font.spacing.themeDefault }}"{% endif %}>
                     {% call field.select('font-' + font.role, font.fields.select, 'Font', error=(font.problem if not font.customChosen else '')) %}
                       {% for option in font.options %}
                         <option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
@@ -157,6 +157,17 @@
                       {# Keeps every form one height, so the page below does not move. #}
                       {% call field.select('font-' + font.role + '-style-fixed', '', 'Style', disabled=true) %}
                         <option>{{ 'Regular' if font.role == 'body' else 'Set by the theme' }}</option>
+                      {% endcall %}
+                    {% endif %}
+                    {% if font.spacing %}
+                      {% call field.select('font-' + font.role + '-spacing', font.spacing.field, 'Letter spacing') %}
+                        {% for option in font.spacing.options %}
+                          <option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
+                        {% endfor %}
+                      {% endcall %}
+                    {% else %}
+                      {% call field.select('font-' + font.role + '-spacing-fixed', '', 'Letter spacing', disabled=true) %}
+                        <option>{{ 'Normal' if font.role == 'body' else 'Set by the theme' }}</option>
                       {% endcall %}
                     {% endif %}
                   </fieldset>

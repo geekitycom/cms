@@ -254,6 +254,12 @@ describe('the default theme stylesheet', () => {
           }
         }
       }
+      const spaced = drawing('spacing-heading="normal"', 'h1');
+      assert.equal(spaced.length, 1);
+      for (const label of labelHeadings) {
+        assert.ok(spaced[0]?.selectors.join(',').split(':not(')[1]?.includes(label), label);
+      }
+      assert.match(declaredBy('spacing-heading="normal"', 'h1', 'letter-spacing'), /normal/);
       assert.equal(declaredBy('style-heading="italic"', 'h1', 'font-style'), 'italic');
       for (const [role, target] of [
         ['heading', 'h1'],
