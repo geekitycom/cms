@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.74.0](https://github.com/geekitycom/cms/compare/v0.73.0...v0.74.0) (2026-12-20)
+
+
+### Features
+
+* **cms:** choose the font and style of headings, body text and labels ([14351ca](https://github.com/geekitycom/cms/commit/14351ca819cb411990e637f6c8ba14eb1038f0ca))
+* **cms:** drop the breadcrumbs, and the wrong ET Book angle quotes ([6084bff](https://github.com/geekitycom/cms/commit/6084bffe73765ca9f9209df626ad64bd107bb195))
+* **cms:** ET Book as a typeface under any look, with fonts and styles per role ([4008102](https://github.com/geekitycom/cms/commit/4008102ce57438ab1563edae10ac11830f4cb838))
+* **cms:** keep the heading style apart from the font ([72f0e8b](https://github.com/geekitycom/cms/commit/72f0e8bf33312b73c37bb849cc5f577ea6bccf41))
+* **cms:** keep the text strength apart from the font ([46f854f](https://github.com/geekitycom/cms/commit/46f854fa6f363ed882fdf978a79c7af1d06e92b1))
+* **cms:** let a font choice change only the font ([f8cca40](https://github.com/geekitycom/cms/commit/f8cca40359893e956ad6e88c9240fb3d70d03932))
+* **cms:** offer bold italic, and keep the typeface form one height ([ecf39c1](https://github.com/geekitycom/cms/commit/ecf39c12b2693379845b27978517f3341748a70d))
+* **cms:** offer ET Book as a typeface under any look ([bebb196](https://github.com/geekitycom/cms/commit/bebb196e892c2073420c75c014fe8030261d61bd))
+* **cms:** say what else the label font sets ([b77061f](https://github.com/geekitycom/cms/commit/b77061fabd145a60d436b7db41145c714493db50))
+* **cms:** set the Tufte look in ET Book ([c07f258](https://github.com/geekitycom/cms/commit/c07f25804e1ee763b3c9fbe20a3209e590d64020))
+
+
+### Bug Fixes
+
+* **cms:** apply the text strength in Firefox and report a refused one ([859fb5a](https://github.com/geekitycom/cms/commit/859fb5ae626fd87d9ee4328baa8242e06f0ed53e))
+* **cms:** keep each typeface setting to itself ([5d37d14](https://github.com/geekitycom/cms/commit/5d37d14dded89777ecb429043c90a88f6b5f10e7))
+
 ## [0.73.0](https://github.com/geekitycom/cms/compare/v0.72.0...v0.73.0) (2026-12-20)
 
 
