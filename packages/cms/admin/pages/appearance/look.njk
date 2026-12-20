@@ -86,7 +86,7 @@
       </form>
     {% endcall %}
 
-    {% call card(title='Fonts') %}
+    {% call card(title='Typeface') %}
       {% if fonts.length %}
         {% for font in fonts %}{% if font.sample %}
           <link rel="stylesheet" href="{{ font.sample.href }}" />
@@ -98,7 +98,7 @@
         </style>
 
         {% if fontProblems %}
-          {% call field.summary('The fonts were not saved. Fix the fields marked below.') %}
+          {% call field.summary('The typeface was not saved. Fix the fields marked below.') %}
             {% for font in fonts %}
               {{ field.problem('font-' + font.role + ('-custom' if font.customChosen else ''), font.problem) }}
             {% endfor %}
@@ -121,10 +121,10 @@
               </fieldset>
             {% endfor %}
           </div>
-          <p class="label mt-2 block whitespace-normal">Saving downloads each family from Google Fonts to this site, so readers load it from here. Body text needs regular, italic and bold; headings need bold.</p>
+          <p class="label mt-2 block whitespace-normal">Saving downloads a Google Fonts family to this site, so readers load it from here. Body text needs regular, italic and bold; headings need bold.</p>
 
           {% call cardActions() %}
-            {{ button('Save fonts', type='submit', color='primary') }}
+            {{ button('Save typeface', type='submit', color='primary') }}
           {% endcall %}
         </form>
       {% else %}

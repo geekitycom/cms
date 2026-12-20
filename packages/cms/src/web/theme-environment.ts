@@ -55,7 +55,7 @@ export function createThemeEnvironment(deps: RenderDeps): ThemeEnvironment {
     useThemeDirs(environment, chosen.dirs);
     const siteOwner = siteAuthorContext(users(), site.author);
     const icons = siteIcons(config, iconSetting(site));
-    const fonts = options.fonts?.(site, chosen.fonts) ?? [];
+    const fonts = options.fonts?.(site, chosen.fonts, chosen.dirs) ?? [];
     return environment.render(template, {
       site,
       ...headContext(site, chosen, icons, fonts),
@@ -153,11 +153,16 @@ export function siteColorsWithTokens(
 
 function pageFontsContext(fonts: readonly PageFont[]): {
   stylesheets: string[];
-  properties: { property: string; value: string }[];
+  properties: { role: string; family: string; property: string; value: string }[];
 } {
   return {
     stylesheets: [...new Set(fonts.map((font) => font.href))],
-    properties: fonts.map((font) => ({ property: font.font.property, value: font.value })),
+    properties: fonts.map(({ font, family, value }) => ({
+      role: font.role,
+      family,
+      property: font.property,
+      value,
+    })),
   };
 }
 

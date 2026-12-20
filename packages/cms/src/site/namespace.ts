@@ -202,7 +202,7 @@ function permalinkBase(which: PermalinkBase) {
 function fontFamily(value: string): string | undefined {
   return value === '' || isFontFamilyName(value)
     ? undefined
-    : 'A font is a Google Fonts family name, letters and digits in words, or empty.';
+    : 'A font is a family name, letters and digits in words, or empty.';
 }
 
 function frontPage(after: Readonly<Record<string, unknown>>): string | undefined {
@@ -643,14 +643,14 @@ export const SITE = declareNamespace({
       fileKey: 'headingFont',
       type: optionalText,
       default: '',
-      description: 'The Google Fonts family for headings. Empty means the theme stack.',
+      description: 'The theme or Google Fonts family for headings. Empty means the theme stack.',
       check: fontFamily,
     },
     body_font: {
       fileKey: 'bodyFont',
       type: optionalText,
       default: '',
-      description: 'The Google Fonts family for body text. Empty means the theme stack.',
+      description: 'The theme or Google Fonts family for body text. Empty means the theme stack.',
       check: fontFamily,
     },
     locale: {

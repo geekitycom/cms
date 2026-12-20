@@ -114,7 +114,7 @@ Templates are Nunjucks (decision-4). The default theme lives in
 `pnpm build` compiles that stylesheet from `src/style.css` with Tailwind v4
 (decision-22). The output is a build product. It is gitignored and shipped in
 the package. A visitor's browser loads one plain CSS file, with no script or
-CDN. A site that chooses a Google Fonts family on Appearance > Look also loads
+CDN. A site that chooses a typeface on Appearance > Look also loads
 that family's files from the site itself (see
 [Heading and body fonts](settings.md#heading-and-body-fonts)). `pnpm --filter @geekity/cms build:theme` recompiles the stylesheet
 alone. The package's `pretest` runs it before the test suites read the file.
@@ -155,10 +155,12 @@ The stylesheet sets:
 - serif body text and headings at an 18px root, read through the `heading` and
   `body` font roles, with sans for small labels
 - one column at 42rem
-- warm paper with a rust primary and a blue secondary
-- seven colour schemes (Paper, Slate, Forest, Plum, Ocean, Ink and Tufte), each
-  with a light and a dark set of the same `--color-*` tokens. Tufte also has
-  [a typeface of its own](theme/page-shell.md#colour-schemes-and-modes)
+- ivory paper with near-black text, a rust primary and a blue
+  secondary
+- six colour schemes (Paper, Slate, Forest, Plum, Ocean and Ink), each with a
+  light and a dark set of the same `--color-*` tokens
+- ET Book, when the site chooses it as its typeface, with small-capital labels
+  and regular or italic headings
 
 Choose the scheme and the mode on **Appearance > Look** in the admin. The screen
 shows each scheme of the theme in use as a card with its page, text, accent and

@@ -1643,15 +1643,13 @@ describe('sidenotes in the shell', () => {
       '---\ntitle: Aside\npermalink: /aside/\n---\n\nA claim.[^1]\n\n[^1]: Its source.\n',
   };
 
-  for (const colorScheme of ['paper', 'tufte']) {
-    it(`loads the script over ordinary footnote markup under ${colorScheme}`, async () => {
-      const { cms } = await siteWithContent({ colorScheme }, {}, NOTED);
-      const html = await body(cms, '/aside/');
+  it('loads the script over ordinary footnote markup', async () => {
+    const { cms } = await siteWithContent({}, {}, NOTED);
+    const html = await body(cms, '/aside/');
 
-      assert.match(html, /<script src="\/theme\/sidenotes\.js\?v=[0-9a-f]{12}" defer><\/script>/);
-      assert.match(html, /<section class="footnotes">[\s\S]*Its source\./);
-    });
-  }
+    assert.match(html, /<script src="\/theme\/sidenotes\.js\?v=[0-9a-f]{12}" defer><\/script>/);
+    assert.match(html, /<section class="footnotes">[\s\S]*Its source\./);
+  });
 
   it('loads nothing on a page with no footnote', async () => {
     assert.doesNotMatch(await body(await sharedSite(), '/about/'), /sidenotes\.js/);

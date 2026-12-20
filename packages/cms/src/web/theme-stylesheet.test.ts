@@ -13,7 +13,6 @@
  */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { before, describe, it } from 'node:test';
 
@@ -220,34 +219,35 @@ describe('the default theme stylesheet', () => {
       }
     });
 
-    it('sets the Tufte scheme, and no other, in the ET Book files it ships', async () => {
-      const naming = rules.filter(
-        ({ selectors, declarations }) =>
-          selectors.every((selector) => selector !== '@font-face') &&
-          [...declarations.values()].some((value) => value.includes('ET Book')),
-      );
-      assert.deepEqual(
-        naming.flatMap(({ selectors }) => selectors),
-        [':root[data-scheme="tufte"]'],
-      );
-      for (const role of ['heading', 'body']) {
-        assert.match(naming[0]?.declarations.get(`--font-${role}`) ?? '', /^"ET Book",/);
-      }
-
-      const faces = rules.filter(({ selectors }) => selectors.includes('@font-face'));
-      assert.equal(faces.length, 3);
-      for (const { declarations } of faces) {
-        const file = /^url\("([^"]+)"\)/.exec(declarations.get('src') ?? '')?.[1] ?? '';
-        const bytes = await readFile(path.join(PACKAGED_THEME_DIR, 'static', file));
-        assert.equal(bytes.subarray(0, 4).toString('latin1'), 'wOFF', file);
-      }
-    });
-
     it('sets body text from --font-body and every heading and the site title from --font-heading', () => {
       assert.equal(declared('body').get('font-family'), 'var(--font-body)');
       for (const heading of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', '.header-link-home']) {
         assert.equal(declared(heading).get('font-family'), 'var(--font-heading)', heading);
       }
+    });
+
+    it('sets ET Book headings regular, and menus and labels in it as small capitals', () => {
+      const rule = (role: string, target: string, property: string) =>
+        rules.some(
+          ({ selectors, declarations }) =>
+            declarations.has(property) &&
+            selectors.join(',').includes(`[data-font-${role}="ET Book"]`) &&
+            selectors.join(',').includes(target),
+        );
+      const headings = rules.find(
+        ({ selectors, declarations }) =>
+          declarations.has('font-weight') &&
+          selectors.join(',').startsWith('[data-font-heading="ET Book"] :is(h1,'),
+      );
+
+      assert.match(headings?.declarations.get('font-weight') ?? '', /normal/);
+      for (const label of ['section', 'reaction', 'backlinks', 'interact']) {
+        assert.match(headings?.selectors.join(',') ?? '', new RegExp(`:not\\(.*\\.${label}-title`));
+        assert.ok(rule('body', `.${label}-title`, 'font-variant-caps'), label);
+      }
+      assert.ok(rule('body', '.site-nav ul', 'font-variant-caps'));
+      assert.ok(rule('body', 'body', '--font-label'));
+      assert.ok(rule('body', '.blog-post > .e-content', 'line-height'));
     });
 
     it('keeps small labels on the sans stack and code on the mono stack', () => {

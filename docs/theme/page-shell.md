@@ -1497,24 +1497,15 @@ The packaged schemes:
 
 | Scheme   | Light paper | Light link | Dark paper | Dark link |
 | -------- | ----------- | ---------- | ---------- | --------- |
-| `paper`  | `#faf7f2`   | `#8c2f1f`  | `#171412`  | `#ee9370` |
+| `paper`  | `#fffff8`   | `#8c2f1f`  | `#171412`  | `#ee9370` |
 | `slate`  | `#f4f7fb`   | `#0f4e94`  | `#12161c`  | `#80b7fe` |
 | `forest` | `#f5f7ed`   | `#035b27`  | `#0f1912`  | `#75c687` |
 | `plum`   | `#fbf3fa`   | `#822973`  | `#1b121d`  | `#f493e0` |
 | `ocean`  | `#eef9fb`   | `#04585c`  | `#08191f`  | `#57c5cb` |
 | `ink`    | `#ffffff`   | `#1b388a`  | `#0d0d0d`  | `#aec8fe` |
-| `tufte`  | `#fffff8`   | `#7f1d14`  | `#151515`  | `#eba79a` |
 
 Ink is monochrome with one blue for links. It holds text to 10:1 and borders
 to 4.5:1.
-
-Tufte is a typeface as well as a palette, after [Tufte
-CSS](https://edwardtufte.github.io/tufte-css/). All its text but code is set in
-ET Book, and an article has the size and line spacing of the Tufte CSS page. The
-theme ships the font in `static/et-book/` under its MIT licence, and only a page
-in this scheme loads it. A font chosen on **Appearance > Look** replaces it.
-Headings are light, and italic inside the text. Links in the text are in the ink
-with an underline, and turn to the link colour on hover.
 
 Under `@media (forced-colors: active)`, the visitor's own palette replaces
 every colour, and the stylesheet gives a border to anything that a background
@@ -1583,7 +1574,7 @@ surface.
 The stylesheet uses three font stacks. Headings and body text use the font
 roles that `theme.json` declares under `fonts` (see
 [Font roles](manifest.md#font-roles)). Small labels use a system stack unless
-`--font-label` is set, and `tufte` sets it to the body font. Code keeps a fixed
+`--font-label` is set, and ET Book as the body font sets it. Code keeps a fixed
 system stack.
 
 | What                                                                                                                              | Font                                      |
@@ -1601,10 +1592,39 @@ for example `:root { --font-heading: "Fraunces", 'Iowan Old Style', Georgia, ser
 and that rule wins. To change a font in a site's own stylesheet, redefine the
 property the same way. There is no need to replace this stylesheet.
 
-### Chosen Google Fonts in the head
+### ET Book
 
-When the site chooses a Google Fonts family for a role on Appearance > Look
-(see [Fonts on the Look page](../settings.md#heading-and-body-fonts)), the
+The theme ships ET Book, the typeface of [Tufte
+CSS](https://edwardtufte.github.io/tufte-css/), in `static/et-book/` under its
+MIT licence. A site chooses it for either role on **Appearance > Look**, under
+any colour scheme. Only a page that uses it loads it.
+
+A page with a chosen font names the family on `<html>`, one attribute per role:
+
+```html
+<html
+  lang="en"
+  data-scheme="paper"
+  data-mode="system"
+  data-font-heading="ET Book"
+  data-font-body="ET Book"
+></html>
+```
+
+The stylesheet matches those attributes to set ET Book the way Tufte CSS does:
+
+- As the heading font, headings are regular instead of bold, and italic inside
+  the text.
+- As the body font, an article has the size and line spacing of the Tufte CSS
+  page. Menus, kickers and section titles are in small capitals, and the other
+  small labels use ET Book instead of the system sans.
+
+Colours, links, quotes and the layout stay as the scheme draws them.
+
+### Chosen fonts in the head
+
+When the site chooses a family for a role on Appearance > Look
+(see [Typeface on the Look page](../settings.md#heading-and-body-fonts)), the
 renderer puts `fonts` on the page context. `base.njk` prints it right after
 the theme stylesheet:
 
@@ -1619,10 +1639,12 @@ the theme stylesheet:
 </style>
 ```
 
-- `fonts.stylesheets` lists the hosted `@font-face` stylesheet of each family
-  in use, once each. Each is a same-origin URL whose `v` parameter is the
+- `fonts.stylesheets` lists the `@font-face` stylesheet of each family in use,
+  once each. A family the theme ships is linked from the theme, for example
+  `/theme/et-book/et-book.css`. A Google family is linked from the copy the
+  site hosts. Each is a same-origin URL whose `v` parameter is the
   hash of the stylesheet's bytes.
-- `fonts.properties` lists one `{ property, value }` per role. The value is
+- `fonts.properties` lists one `{ role, family, property, value }` per role. The value is
   the family in double quotes, then the role's `fallback`.
 
 The `<style>` rule is not in a layer, so it overrides the default that the
@@ -1636,7 +1658,7 @@ A page prints nothing for a role in these cases:
 
 - The site chose no font for the role.
 - The active theme does not declare the role.
-- The family's files are not in `data/fonts/`. The page uses the fallback and
+- The theme does not ship the family, and its files are not in `data/fonts/`. The page uses the fallback and
   queues one `fetch-font` job. The next page drawn after the job finishes
   uses the font. If the files go missing again later, the next page queues
   another job.

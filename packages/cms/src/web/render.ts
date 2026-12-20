@@ -157,7 +157,13 @@ export interface Renderer {
 
 export interface CreateRendererOptions {
   config: ResolvedConfig;
-  fonts?: ((site: SiteData, declared: readonly ThemeFont[]) => readonly PageFont[]) | undefined;
+  fonts?:
+    | ((
+        site: SiteData,
+        declared: readonly ThemeFont[],
+        themeDirs: readonly string[],
+      ) => readonly PageFont[])
+    | undefined;
   themes?: ThemeSource | undefined;
   pages?: (() => readonly Document[]) | undefined;
   conversation?: ((document: Document, site: SiteSettings) => Conversation) | undefined;

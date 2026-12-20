@@ -1,7 +1,7 @@
 const MAX_FAMILY_LENGTH = 64;
 
 /**
- * Whether `name` can be a Google Fonts family name: letters and digits in
+ * Whether `name` can be a font family name a site chooses: letters and digits in
  * words split by single spaces, as every family Google lists is.
  */
 export function isFontFamilyName(name: string): boolean {

@@ -3,9 +3,9 @@
   "kind": "site",
   "description": "The theme that ships with Geekity CMS: Nunjucks and one stylesheet compiled from Tailwind, in the Paper design, and the layer every other theme is laid over.",
   "colorScheme": "light dark",
-  "themeColor": { "light": "#faf7f2", "dark": "#171412" },
+  "themeColor": { "light": "#fffff8", "dark": "#171412" },
   "schemes": [
-    { "name": "paper", "label": "Paper", "themeColor": { "light": "#faf7f2", "dark": "#171412" } },
+    { "name": "paper", "label": "Paper", "themeColor": { "light": "#fffff8", "dark": "#171412" } },
     { "name": "slate", "label": "Slate", "themeColor": { "light": "#f4f7fb", "dark": "#12161c" } },
     {
       "name": "forest",
@@ -14,17 +14,18 @@
     },
     { "name": "plum", "label": "Plum", "themeColor": { "light": "#fbf3fa", "dark": "#1b121d" } },
     { "name": "ocean", "label": "Ocean", "themeColor": { "light": "#eef9fb", "dark": "#08191f" } },
-    { "name": "ink", "label": "Ink", "themeColor": { "light": "#ffffff", "dark": "#0d0d0d" } },
-    { "name": "tufte", "label": "Tufte", "themeColor": { "light": "#fffff8", "dark": "#151515" } }
+    { "name": "ink", "label": "Ink", "themeColor": { "light": "#ffffff", "dark": "#0d0d0d" } }
   ],
   "fonts": {
     "heading": {
       "label": "Headings",
-      "fallback": "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif"
+      "fallback": "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif",
+      "families": { "ET Book": "et-book/et-book.css" }
     },
     "body": {
       "label": "Body text",
-      "fallback": "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif"
+      "fallback": "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif",
+      "families": { "ET Book": "et-book/et-book.css" }
     }
   },
   "areas": [

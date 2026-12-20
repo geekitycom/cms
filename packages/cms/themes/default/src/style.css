@@ -4,8 +4,8 @@
  * The source. `pnpm build` compiles it with Tailwind v4 to `static/style.css`,
  * which is what a page loads and what the package ships; that file is a build
  * product and gitignored. Nothing about Tailwind reaches a reader: no script,
- * no CDN, one stylesheet. A site may choose Google Fonts for headings and
- * body; the site serves their files itself, so nothing third-party loads.
+ * no CDN, one stylesheet. A site may choose a typeface for headings and
+ * body; the site serves its files itself, so nothing third-party loads.
  *
  * One warm column at 42rem, serif throughout, sans reserved for small labels.
  * Only an article has a headline; every other kind of post is its words under
@@ -41,36 +41,6 @@
 
 @custom-variant sidenotes (@media screen and (width >= 1280px));
 
-/* ET Book, for the Tufte scheme (see static/et-book/LICENSE). Its letters are
-   small for their size, so `size-adjust` draws them as large as Tufte CSS
-   does without resizing a font the site chose instead. */
-@font-face {
-  font-family: 'ET Book';
-  src: url('et-book/et-book-roman-line-figures.woff') format('woff');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-  size-adjust: 108%;
-}
-
-@font-face {
-  font-family: 'ET Book';
-  src: url('et-book/et-book-display-italic-old-style-figures.woff') format('woff');
-  font-weight: 400;
-  font-style: italic;
-  font-display: swap;
-  size-adjust: 108%;
-}
-
-@font-face {
-  font-family: 'ET Book';
-  src: url('et-book/et-book-bold-line-figures.woff') format('woff');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-  size-adjust: 108%;
-}
-
 :root {
   color-scheme: light dark;
 }
@@ -91,8 +61,8 @@
      decorative hairline and `edge` is a border somebody relies on to find a
      field or a card. `base` is the sunk surface of a field or a code block;
      `base-2` and `base-3` are the cooler and the raised ones. */
-  --color-body: #faf7f2;
-  --color-text: #1c1917;
+  --color-body: #fffff8;
+  --color-text: #111111;
   --color-muted: #534c46;
   --color-primary: #8c2f1f;
   --color-secondary: #2b5580;
@@ -102,7 +72,7 @@
   --color-base-2: #f5f6f7;
   --color-base-3: #ffffff;
   --color-code-background: #f3eee5;
-  --color-code-text: #1c1917;
+  --color-code-text: #111111;
   --color-error: #9c1f18;
 
   /* Syntax highlighting: the Tomorrow palette, light member (TASK-86). The
@@ -440,62 +410,6 @@
   }
 }
 
-:root[data-scheme='tufte'] {
-  --color-body: #fffff8;
-  --color-text: #111111;
-  --color-muted: #4a4a45;
-  --color-primary: #7f1d14;
-  --color-secondary: #3d4a57;
-  --color-rule: #dfdfd6;
-  --color-edge: #82827c;
-  --color-base: #f7f7ef;
-  --color-base-2: #f9f9f4;
-  --color-base-3: #ffffff;
-  --color-code-background: #f7f7ef;
-  --color-code-text: #111111;
-  --color-error: #840111;
-  --color-code-comment: #3f3f3f;
-  --color-code-tag: #3f3e3f;
-  --color-code-name: #6c2927;
-  --color-code-literal: #61320b;
-  --color-code-class: #4e3d02;
-  --color-code-string: #334408;
-  --color-code-support: #114646;
-  --color-code-function: #264061;
-  --color-code-keyword: #4f345b;
-  --color-code-meta: #513933;
-  --color-code-added-background: #d6f0d6;
-  --color-code-removed-background: #fedbda;
-
-  @variant dark {
-    --color-body: #151515;
-    --color-text: #dddddd;
-    --color-muted: #b4b4b0;
-    --color-primary: #eba79a;
-    --color-secondary: #aebfd0;
-    --color-rule: #2b2b2a;
-    --color-edge: #7a7a77;
-    --color-base: #1d1d1c;
-    --color-base-2: #1f1f1f;
-    --color-base-3: #262625;
-    --color-code-background: #1d1d1c;
-    --color-code-text: #dddddd;
-    --color-error: #ffaaa2;
-    --color-code-comment: #c2c2c2;
-    --color-code-tag: #c1c0c0;
-    --color-code-name: #fcaba4;
-    --color-code-literal: #edb48d;
-    --color-code-class: #d4bf86;
-    --color-code-string: #b1c88c;
-    --color-code-support: #96cac9;
-    --color-code-function: #a4c3eb;
-    --color-code-keyword: #d4b5e3;
-    --color-code-meta: #d8bab2;
-    --color-code-added-background: #213622;
-    --color-code-removed-background: #442727;
-  }
-}
-
 /* Tailwind's utilities, drawn from the tokens above rather than its own
    palette, which is cleared so a utility can only name a colour of this
    design. `inline` puts the `var()` in the utility, so the scheme the custom
@@ -555,14 +469,6 @@
     --font-heading:
       'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
     --font-body: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
-  }
-
-  :root[data-scheme='tufte'] {
-    --font-heading:
-      'ET Book', Palatino, 'Palatino Linotype', 'Palatino LT STD', 'Book Antiqua', Georgia, serif;
-    --font-body:
-      'ET Book', Palatino, 'Palatino Linotype', 'Palatino LT STD', 'Book Antiqua', Georgia, serif;
-    --font-label: var(--font-body);
   }
 
   /* `scrollbar-gutter` keeps the scrollbar's room whether or not the page is
@@ -1864,49 +1770,47 @@
     overflow: hidden;
   }
 
-  /* `antialiased` thins the type on macOS. */
-  [data-scheme='tufte'] body {
-    @apply subpixel-antialiased;
+  /* ET Book, under any scheme: regular and italic headings, small-capital
+     labels, and the weight of the Tufte CSS page. `antialiased` thins the type
+     on macOS. */
+  [data-font-heading='ET Book']
+    :is(h1, h2, h3, h4, h5, h6):not(
+      .section-title,
+      .reaction-title,
+      .backlinks-title,
+      .interact-title
+    ) {
+    @apply font-normal tracking-normal subpixel-antialiased;
   }
 
-  [data-scheme='tufte'] .blog-post > .e-content,
-  [data-scheme='tufte'] .feed-item > .e-content,
-  [data-scheme='tufte'] .page-body {
-    @apply leading-[1.543];
+  [data-font-heading='ET Book'] .header-link-home {
+    @apply font-normal italic subpixel-antialiased;
   }
 
-  [data-scheme='tufte'] :is(h1, h2, h3, h4, h5, h6) {
-    @apply font-normal tracking-normal;
-  }
-
-  [data-scheme='tufte'] .header-link-home {
-    @apply font-normal italic;
-  }
-
-  [data-scheme='tufte'] :is(.e-content, .page-body) :is(h2, h3, h4, h5, h6) {
+  [data-font-heading='ET Book'] :is(.e-content, .page-body) :is(h2, h3, h4, h5, h6) {
     @apply italic;
   }
 
-  [data-scheme='tufte'] .kicker,
-  [data-scheme='tufte'] .section-title,
-  [data-scheme='tufte'] .site-nav ul {
-    @apply text-base tracking-wide normal-case;
+  [data-font-body='ET Book'] body {
+    --font-label: var(--font-body);
+    @apply subpixel-antialiased;
+  }
+
+  [data-font-body='ET Book'] .blog-post > .e-content,
+  [data-font-body='ET Book'] .feed-item > .e-content,
+  [data-font-body='ET Book'] .page-body {
+    @apply leading-[1.543];
+  }
+
+  [data-font-body='ET Book'] .kicker,
+  [data-font-body='ET Book']
+    :is(.section-title, .reaction-title, .backlinks-title, .interact-title),
+  [data-font-body='ET Book'] .site-nav ul {
+    @apply text-base font-normal tracking-wide normal-case;
     font-variant-caps: all-small-caps;
   }
 
-  [data-scheme='tufte'] :is(.e-content, .page-body) :is(p, li, dd, td, figcaption) a {
-    @apply text-inherit decoration-current decoration-1 hover:text-accent hover:decoration-2;
-  }
-
-  [data-scheme='tufte'] :is(.e-content, .page-body) blockquote {
-    @apply border-s-0 ps-8 text-[length:inherit] text-ink;
-  }
-
-  [data-scheme='tufte'] :is(.e-content, .page-body) :is(img, video) {
-    @apply rounded-none;
-  }
-
-  [data-scheme='tufte'] .has-sidenotes .footnote-item {
+  [data-font-body='ET Book'] .has-sidenotes .footnote-item {
     @variant sidenotes {
       @apply text-[0.85rem];
     }

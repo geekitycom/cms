@@ -67,7 +67,7 @@ export type FontFetch =
   | {
       readonly ok: true;
       readonly stylesheet: FontStylesheet;
-      /** Whether files were downloaded: false when the stylesheet linked was already here. */
+      /** Whether Google was asked: false when every file was already here. */
       readonly fetched: boolean;
     }
   | { readonly ok: false; readonly refusal: FontRefusal };
@@ -81,8 +81,8 @@ export interface FontStore {
   /**
    * Make sure the family is here in these styles: nothing to do when its
    * stylesheet and every file it names are on disk, else fetch it. A family
-   * or required style Google lacks is a refusal, and nothing is written. Two
-   * calls for the same family and styles at once share one fetch.
+   * or style Google lacks is a refusal, and nothing is written. Two calls for
+   * the same family and styles at once share one fetch.
    */
   ensure(family: string, styles: readonly FontStyle[], signal?: AbortSignal): Promise<FontFetch>;
   /**
@@ -191,36 +191,6 @@ export function createFontStore(options: CreateFontStoreOptions): FontStore {
     return { ok: true, stylesheet: written, fetched: true };
   }
 
-  function heldIn(
-    slug: string,
-    styles: readonly FontStyle[],
-    fresh: boolean,
-  ): FontStylesheet | undefined {
-    for (const accepted of acceptedStyles(styles)) {
-      const held = present(slug, stylesheetName(accepted), fresh);
-      if (held !== undefined) return held;
-    }
-    return undefined;
-  }
-
-  async function fetchAccepted(
-    family: string,
-    styles: readonly FontStyle[],
-    signal: AbortSignal | undefined,
-  ): Promise<FontFetch> {
-    const fetched = await fetchFamily(family, styles, signal);
-    if (fetched.ok) return fetched;
-
-    if (fetched.refusal.kind === 'missing-styles') {
-      const lacking = new Set(fetched.refusal.styles.map(styleKey));
-      const rest = styles.filter((style) => !(style.optional && lacking.has(styleKey(style))));
-      if (rest.length === 0 || rest.length === styles.length) return fetched;
-      return await fetchAccepted(family, rest, signal);
-    }
-    const held = heldIn(fontFamilySlug(family), styles, true);
-    return held === undefined ? fetched : { ok: true, stylesheet: held, fetched: false };
-  }
-
   return {
     ensure(family, styles, signal) {
       if (!isFontFamilyName(family)) {
@@ -237,17 +207,17 @@ export function createFontStore(options: CreateFontStoreOptions): FontStore {
       if (canonical.length === 0 || !canonical.every(isFontStyle)) {
         throw new Error(`Fetching ${family} needs at least one style of weight 100 to 900.`);
       }
-      const key = `${fontFamilySlug(family)}/${JSON.stringify(canonical)}`;
+      const key = `${fontFamilySlug(family)}/${stylesheetName(canonical)}`;
       const running = inFlight.get(key);
       if (running !== undefined) return running;
-      const started = fetchAccepted(family, canonical, signal).finally(() => inFlight.delete(key));
+      const started = fetchFamily(family, canonical, signal).finally(() => inFlight.delete(key));
       inFlight.set(key, started);
       return started;
     },
 
     stylesheet(family, styles) {
       if (!isFontFamilyName(family)) return undefined;
-      return heldIn(fontFamilySlug(family), canonicalStyles(styles), false);
+      return present(fontFamilySlug(family), stylesheetName(canonicalStyles(styles)), false);
     },
 
     file(slug, name) {
@@ -261,17 +231,6 @@ export function createFontStore(options: CreateFontStoreOptions): FontStore {
       await Promise.allSettled([...inFlight.values()]);
     },
   };
-}
-
-/** Every set of these styles that holds the required ones, the fullest first. */
-function acceptedStyles(styles: readonly FontStyle[]): FontStyle[][] {
-  return styles
-    .reduce<FontStyle[][]>(
-      (sets, style) => [...sets.map((set) => [...set, style]), ...(style.optional ? sets : [])],
-      [[]],
-    )
-    .filter((set) => set.length > 0)
-    .sort((a, b) => b.length - a.length);
 }
 
 function missingStyles(family: string, styles: readonly FontStyle[]): FontRefusal {

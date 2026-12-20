@@ -3,7 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { messageOf } from '../util/errors.ts';
-import { cssFontStack } from './font-family.ts';
+import { isRecord } from '../util/guards.ts';
+import { cssFontStack, isFontFamilyName } from './font-family.ts';
 import type { CssFontStack } from './font-family.ts';
 
 /**
@@ -86,7 +87,7 @@ export type ColorScheme = (typeof COLOR_SCHEMES)[number];
  * has loaded, as its `theme.json` writes them:
  *
  *     "colorScheme": "light dark",
- *     "themeColor": { "light": "#faf7f2", "dark": "#171412" }
+ *     "themeColor": { "light": "#fffff8", "dark": "#171412" }
  *
  * `colorScheme` is the `<meta name="color-scheme">`, which keeps a dark-mode
  * reader from a white flash while the stylesheet is on its way. `themeColor`
@@ -105,7 +106,7 @@ export interface ThemeColors {
  * `schemes`:
  *
  *     "schemes": [
- *       { "name": "paper", "label": "Paper", "themeColor": { "light": "#faf7f2", "dark": "#171412" } },
+ *       { "name": "paper", "label": "Paper", "themeColor": { "light": "#fffff8", "dark": "#171412" } },
  *       { "name": "slate", "label": "Slate" }
  *     ]
  *
@@ -144,6 +145,8 @@ export interface ThemeFont {
   readonly property: `--font-${string}`;
   /** The `font-family` list the role uses when the site sets no font. */
   readonly fallback: CssFontStack;
+  /** The families the theme ships, each with its `@font-face` stylesheet under `static/`. */
+  readonly families: ReadonlyMap<string, string>;
 }
 
 /**
@@ -327,13 +330,26 @@ function themeSchemesOf(value: unknown, fallback: ThemeColors['themeColor']): Th
   return schemes;
 }
 
+const SHIPPED_STYLESHEET = /^(?:[\w-]+\/)*[\w-]+\.css$/;
+
+function shippedFamiliesOf(value: unknown): Map<string, string> {
+  return new Map(
+    Object.entries(isRecord(value) ? value : {}).filter(
+      (entry): entry is [string, string] =>
+        isFontFamilyName(entry[0]) &&
+        typeof entry[1] === 'string' &&
+        SHIPPED_STYLESHEET.test(entry[1]),
+    ),
+  );
+}
+
 function themeFontsOf(value: unknown): ThemeFont[] {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return [];
 
   const fonts: ThemeFont[] = [];
   for (const [role, entry] of Object.entries(value as Record<string, unknown>)) {
     if (!SCHEME_NAME.test(role) || typeof entry !== 'object' || entry === null) continue;
-    const { label, fallback } = entry as Record<string, unknown>;
+    const { label, fallback, families } = entry as Record<string, unknown>;
     if (typeof fallback !== 'string') continue;
     const stack = cssFontStack(fallback);
     if (stack === undefined) continue;
@@ -344,6 +360,7 @@ function themeFontsOf(value: unknown): ThemeFont[] {
       label: words === '' ? role : words,
       property: `--font-${role}`,
       fallback: stack,
+      families: shippedFamiliesOf(families),
     });
   }
 

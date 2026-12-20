@@ -4,7 +4,7 @@ import type { GeekityEnv } from '../web/env.ts';
 import { trimmedField } from '../util/forms.ts';
 import { chooseTheme, COLOR_MODES, findThemeFile, themeScheme } from '../theme/themes.ts';
 import type { ColorMode, ThemeFont, ThemeScheme } from '../theme/themes.ts';
-import { declaredFontRoles } from '../fonts/index.ts';
+import { declaredFontRoles, shippedStylesheet } from '../fonts/index.ts';
 import type { FontRole } from '../fonts/index.ts';
 import { schemeTokens } from '../theme/scheme-tokens.ts';
 import type { CssFontStack } from '../theme/font-family.ts';
@@ -69,7 +69,7 @@ function fontControl(
   sample: FontControl['sample'],
   problem: string | undefined,
 ): FontControl {
-  const curated = CURATED[role.role];
+  const curated = [...new Set([...font.families.keys(), ...CURATED[role.role]])];
   const choice: FontChoice = submitted ?? {
     picked: saved === '' || curated.includes(saved) ? saved : CUSTOM_FAMILY_OPTION,
     custom: saved === '' || curated.includes(saved) ? '' : saved,
@@ -196,7 +196,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
     const changes = new Map<string, string>();
     const fontProblems: Record<string, string> = {};
 
-    for (const { role } of roles) {
+    for (const { font, role } of roles) {
       const choice = {
         picked: trimmedField(body, role.setting),
         custom: trimmedField(body, `${role.setting}_custom`),
@@ -207,6 +207,10 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
         changes.set(role.setting, '');
         continue;
       }
+      if (font.families.has(family)) {
+        changes.set(role.setting, family);
+        continue;
+      }
       const fetched = await c.var.fonts.ensure(family, role.styles, c.req.raw.signal);
       if (fetched.ok) changes.set(role.setting, fetched.stylesheet.family);
       else fontProblems[role.role] = fetched.refusal.message;
@@ -215,7 +219,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
     if (Object.keys(fontProblems).length === 0) {
       const saved = await c.var.settings.set('site', changes, 'admin');
       if (saved.ok) {
-        flash(c, 'notice', 'The fonts are saved.');
+        flash(c, 'notice', 'The typeface is saved.');
         return c.redirect(LOOK_PATH, 303);
       }
       for (const { role } of roles) {
@@ -247,13 +251,17 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
     const chosen = activeTheme(c);
     const fonts = declaredFontRoles(chosen.fonts).map(({ font, role }) => {
       const family = site[role.setting];
-      const hosted = family === '' ? undefined : c.var.fonts.stylesheet(family, role.styles);
+      const sample =
+        family === ''
+          ? undefined
+          : (shippedStylesheet(font, family, chosen.dirs) ??
+            c.var.fonts.stylesheet(family, role.styles));
       return fontControl(
         font,
         role,
         family,
         fontsSubmitted?.submitted.get(role.role),
-        hosted,
+        sample,
         fontsSubmitted?.fontProblems[role.role],
       );
     });

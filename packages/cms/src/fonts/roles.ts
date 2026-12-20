@@ -4,7 +4,8 @@ import type { CssFontStack } from '../theme/font-family.ts';
 import type { ThemeFont } from '../theme/themes.ts';
 import type { Clock } from '../util/clock.ts';
 import type { FontStyle } from './family.ts';
-import type { FontStore } from './store.ts';
+import type { FontStore, FontStylesheet } from './store.ts';
+import { themeAssetUrl } from '../theme/assets.ts';
 
 export const FONT_RETRY_BASE_MS = 60_000;
 export const FONT_RETRY_MAX_MS = 60 * 60 * 1000;
@@ -14,11 +15,7 @@ export const FONT_ROLES = [
     role: 'heading',
     setting: 'heading_font',
     fileKey: 'headingFont',
-    styles: [
-      { weight: 400, italic: false, optional: true },
-      { weight: 400, italic: true, optional: true },
-      { weight: 700, italic: false },
-    ],
+    styles: [{ weight: 700, italic: false }],
   },
   {
     role: 'body',
@@ -42,7 +39,7 @@ export type FontRole = (typeof FONT_ROLES)[number];
 export interface PageFont {
   readonly font: ThemeFont;
   readonly family: string;
-  /** The hosted `@font-face` stylesheet, same-origin and fingerprinted. */
+  /** The family's `@font-face` stylesheet, same-origin and fingerprinted. */
   readonly href: string;
   /** What the role's custom property is set to: the family, then the theme's stack. */
   readonly value: CssFontStack;
@@ -56,6 +53,16 @@ export function declaredFontRoles(
     const font = declared.find((each) => each.role === role.role);
     return font === undefined ? [] : [{ font, role }];
   });
+}
+
+/** The stylesheet of a family the theme ships for this role, or `undefined` for any other. */
+export function shippedStylesheet(
+  font: ThemeFont,
+  family: string,
+  themeDirs: readonly string[],
+): FontStylesheet | undefined {
+  const file = font.families.get(family);
+  return file === undefined ? undefined : { family, href: themeAssetUrl(file, themeDirs) };
 }
 
 function chosenFonts(
@@ -95,7 +102,11 @@ type Fetching =
  */
 export function createPageFonts(
   options: PageFontsOptions,
-): (site: Readonly<Record<string, unknown>>, declared: readonly ThemeFont[]) => PageFont[] {
+): (
+  site: Readonly<Record<string, unknown>>,
+  declared: readonly ThemeFont[],
+  themeDirs: readonly string[],
+) => PageFont[] {
   const { store, refetch, jobStatus, now } = options;
   const fetching = new Map<string, Fetching>();
 
@@ -155,11 +166,12 @@ export function createPageFonts(
     }
   }
 
-  return (site, declared) =>
+  return (site, declared, themeDirs) =>
     chosenFonts(site, declared).flatMap(({ font, role, family }) => {
       if (!isFontFamilyName(family)) return [];
       const key = `${family}\n${role.role}`;
-      const stylesheet = store.stylesheet(family, role.styles);
+      const stylesheet =
+        shippedStylesheet(font, family, themeDirs) ?? store.stylesheet(family, role.styles);
       if (stylesheet === undefined) {
         wanted(key, family, role.styles);
         return [];

@@ -110,12 +110,12 @@ function options(fieldset: string): string[] {
   return [...fieldset.matchAll(/<option value="([^"]*)"/g)].map(([, value]) => value ?? '');
 }
 
-describe('the Fonts section of the Look screen (AC #2)', () => {
+describe('the Typeface section of the Look screen (AC #2)', () => {
   it('offers the curated body list, the theme default and Custom', async () => {
     const { agent } = await site();
     const body = roleFieldset(await (await screen(agent)).text(), 'body');
 
-    assert.deepEqual(options(body), ['', ...BODY_CURATED, 'custom']);
+    assert.deepEqual(options(body), ['', 'ET Book', ...BODY_CURATED, 'custom']);
     assert.match(body, /<legend\b[^>]*>Body text<\/legend>/);
     assert.match(body, /<label\b[^>]*for="font-body"/);
     assert.match(body, /<label\b[^>]*for="font-body-custom"/);
@@ -127,6 +127,7 @@ describe('the Fonts section of the Look screen (AC #2)', () => {
     const heading = roleFieldset(await (await screen(agent)).text(), 'heading');
     assert.deepEqual(options(heading), [
       '',
+      'ET Book',
       ...BODY_CURATED,
       'Fraunces',
       'Playfair Display',
@@ -208,18 +209,29 @@ describe('saving the fonts (AC #3)', () => {
     assert.match(page, /--font-body: "Atkinson Hyperlegible", /);
   });
 
-  it('hosts the regular and italic of a heading family that has them, which Tufte draws', async () => {
-    const { cms, agent } = await site({ settings: { colorScheme: 'tufte' } });
-    google.serveFamily(BODY, 'Fraunces');
+  it('saves on a site whose colour scheme the theme no longer has', async () => {
+    const { agent, siteJson } = await site({ settings: { colorScheme: 'tufte' } });
 
-    const response = await save(agent, { body_font: '', heading_font: 'Fraunces' });
+    const response = await save(agent, { body_font: 'ET Book' });
 
     assert.equal(response.status, 303);
-    const page = await (await cms.app.request('/2026/09/hello/')).text();
-    const href = /href="(\/_geekity\/fonts\/fraunces\/[^"]+)"/.exec(page)?.[1] ?? '';
-    const css = await (await cms.app.request(href)).text();
-    assert.match(css, /font-style: normal;\s+font-weight: 400;/);
-    assert.match(css, /font-style: italic;\s+font-weight: 400;/);
+    assert.equal((await written(siteJson))['bodyFont'], 'ET Book');
+  });
+
+  it('saves a typeface the theme ships without asking Google, and samples it from the theme', async () => {
+    const { agent, siteJson } = await site();
+
+    const response = await save(agent, { body_font: 'ET Book', heading_font: 'ET Book' });
+
+    assert.equal(response.status, 303);
+    const file = await written(siteJson);
+    assert.equal(file['bodyFont'], 'ET Book');
+    assert.equal(file['headingFont'], 'ET Book');
+    assert.equal(google.requested.length, 0);
+    const html = await (await screen(agent)).text();
+    assert.match(roleFieldset(html, 'body'), /<option value="ET Book" selected>/);
+    assert.match(html, /<link rel="stylesheet" href="\/theme\/et-book\/et-book\.css\?v=/);
+    assert.match(html, /\[data-font-sample="body"\] \{ font-family: "ET Book", /);
   });
 
   it('saves a custom family typed in when Custom is chosen', async () => {

@@ -108,8 +108,34 @@ describe('the head of a page with no font chosen', () => {
     const cms = await site({});
     const html = await head(cms);
     assert.equal([...html.matchAll(HOSTED)].length, 0);
-    assert.doesNotMatch(html, /--font-/);
+    assert.doesNotMatch(html, /--font-|et-book/);
     assert.equal(await fontJobs(cms), 0);
+  });
+});
+
+describe('a typeface the theme ships', () => {
+  it('is linked from the theme and named on <html>, with nothing fetched', async () => {
+    const cms = await site({ headingFont: 'ET Book', bodyFont: 'ET Book', colorScheme: 'ocean' });
+    const html = await (await cms.app.request('/2026/09/hello/')).text();
+
+    assert.match(
+      html,
+      /<html [^>]*data-scheme="ocean"[^>]* data-font-heading="ET Book" data-font-body="ET Book">/,
+    );
+    assert.ok(html.includes(`--font-body: "ET Book", ${fallbackOf('body')};`));
+    const links = [...html.matchAll(/href="(\/theme\/et-book\/et-book\.css\?v=[0-9a-f]{12})"/g)];
+    assert.equal(links.length, 1);
+
+    const css = await (await cms.app.request(links[0]?.[1] ?? '')).text();
+    const files = [...css.matchAll(/url\('([^']+)'\)/g)].map(([, file]) => file ?? '');
+    assert.equal(files.length, 3);
+    for (const file of files) {
+      const font = await cms.app.request(`/theme/et-book/${file}`);
+      assert.equal(font.status, 200);
+      assert.equal(font.headers.get('content-type'), 'font/woff');
+    }
+    assert.equal(await fontJobs(cms), 0);
+    assert.equal(google.requested.length, 0);
   });
 });
 
@@ -150,7 +176,7 @@ describe('the head of a page with fonts chosen (AC #4)', () => {
   it('prints nothing for a value that is not a family name', async () => {
     const cms = await site({ bodyFont: 'Lora"; } body { color: red' });
     const html = await head(cms);
-    assert.doesNotMatch(html, /--font-/);
+    assert.doesNotMatch(html, /--font-|et-book/);
     assert.doesNotMatch(html, /color: red/);
   });
 });

@@ -481,10 +481,8 @@ saves `colorMode` alone.
 
 `colorScheme` names one of the colour schemes that the active theme declares in
 its `theme.json` (see [Colour schemes](theme/manifest.md#colour-schemes)). The
-packaged theme declares `paper`, `slate`, `forest`, `plum`, `ocean`, `ink` and
-`tufte`. Paper is its first. Tufte also changes the typeface (see
-[Colour schemes and modes](theme/page-shell.md#colour-schemes-and-modes)). `site.json` has no
-`colorScheme` while the value is empty.
+packaged theme declares `paper`, `slate`, `forest`, `plum`, `ocean` and `ink`.
+Paper is its first. `site.json` has no `colorScheme` while the value is empty.
 
 `colorMode` sets which of the scheme's two sets of colours a page uses:
 
@@ -550,21 +548,23 @@ pages use the theme's system fonts, and a `fetch-font`
 
 ## Heading and body fonts
 
-Two settings choose a Google Fonts family for the headings and the body text
-of the site's pages (decision-61):
+Two settings choose the typeface for the headings and the body text of the
+site's pages (decision-61). Each names a family the theme ships, such as
+ET Book, or a Google Fonts family:
 
-| Setting             | `site.json` key | Value                                | Default                   |
-| ------------------- | --------------- | ------------------------------------ | ------------------------- |
-| `site.heading_font` | `headingFont`   | A Google Fonts family name, or empty | Empty: the theme's stack. |
-| `site.body_font`    | `bodyFont`      | A Google Fonts family name, or empty | Empty: the theme's stack. |
+| Setting             | `site.json` key | Value                   | Default                   |
+| ------------------- | --------------- | ----------------------- | ------------------------- |
+| `site.heading_font` | `headingFont`   | A family name, or empty | Empty: the theme's stack. |
+| `site.body_font`    | `bodyFont`      | A family name, or empty | Empty: the theme's stack. |
 
-Set both on **Appearance > Look** in the admin. Its Fonts section has one
+Set both on **Appearance > Look** in the admin. Its Typeface section has one
 group of controls for each font role that the active theme declares (see
 [Font roles](theme/manifest.md#font-roles)). The packaged theme declares
 `heading` (Headings) and `body` (Body text). Each group has:
 
-- A list with the theme's own stack first, then the curated families, then
-  **Custom…**. The body list offers Atkinson Hyperlegible, Source Serif 4,
+- A list with the theme's own stack first, then the families the theme ships,
+  then the curated Google families, then **Custom…**. The packaged theme ships
+  ET Book. The body list offers Atkinson Hyperlegible, Source Serif 4,
   Literata, Merriweather, Lora, Source Sans 3, IBM Plex Serif and IBM Plex
   Sans. The heading list offers the same families plus Fraunces and Playfair
   Display.
@@ -574,9 +574,16 @@ group of controls for each font role that the active theme declares (see
   files the site hosts, so the admin's Content-Security-Policy needs no
   Google host.
 
-The Fonts section works without JavaScript.
+The Typeface section works without JavaScript.
 
-A role needs these styles from its family:
+ET Book is the typeface of the Tufte CSS project. It works with every colour
+scheme. Choose it for both roles to get the whole style: regular and italic
+headings, and menus and labels in small capitals. Its files come with the
+theme, so saving it downloads nothing. ET Book has no bold italic and lacks
+some letters outside Western European languages, such as ł and š. The browser
+draws those letters in the theme's own stack.
+
+A role needs these styles from a Google Fonts family:
 
 | Role    | Styles                  |
 | ------- | ----------------------- |
@@ -584,13 +591,9 @@ A role needs these styles from its family:
 | Heading | 700                     |
 
 Body text uses regular, italic and bold, and a browser that has to synthesise
-an italic or a bold draws it badly. Headings are bold, except under the Tufte
-scheme, which draws them in regular and italic. The server therefore also
-downloads 400 and 400 italic for the headings, each when the family has it. A
-family with neither is accepted in bold alone. To add the two styles to a
-heading font chosen in version 0.73.0 or earlier, save the fonts again.
+an italic or a bold draws it badly. Headings are bold.
 
-When you save, the server downloads each chosen family in its role's styles
+When you save, the server downloads each chosen Google family in its role's styles
 before it writes anything (see [Hosted Google Fonts](#hosted-google-fonts)).
 It refuses the save, returns the page with status 400 and writes neither
 setting in these cases:
@@ -609,7 +612,7 @@ from `site.json`.
 Each page of the site then links the family's hosted `@font-face` stylesheet
 and sets the role's `--font-<role>` property to the family, followed by the
 theme's fallback stack. A page that uses no chosen font loads nothing extra.
-[The page shell](theme/page-shell.md#chosen-google-fonts-in-the-head)
+[The page shell](theme/page-shell.md#chosen-fonts-in-the-head)
 describes the markup.
 
 A page never fails because of these values:
@@ -622,7 +625,8 @@ A page never fails because of these values:
   theme's stack and the server queues one `fetch-font` job to download them
   again. If that job fails, a later page render queues another once a minute
   has passed, then two, then four, up to an hour between tries. The setting
-  stays.
+  stays. This also happens when the site changes to a theme that does not ship
+  the chosen family and Google Fonts does not have it.
 
 The variables `GEEKITY_SITE__HEADING_FONT` and `GEEKITY_SITE__BODY_FONT`
 override the settings in the admin and on the command line. As with the
