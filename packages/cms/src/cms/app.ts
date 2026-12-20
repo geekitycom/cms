@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { createAccessLog } from '../access-log.ts';
 import { publicAdminBar } from '../admin/admin-bar.ts';
 import { baselineSecurityHeaders, mountAdmin } from '../admin/index.ts';
+import { crossOriginReads } from '../web/cors.ts';
 import { createWriteGate } from '../drain.ts';
 import type { WriteGate } from '../drain.ts';
 import type { GeekityEnv } from '../web/env.ts';
@@ -130,6 +131,10 @@ export function createApp(
 
   // And one on every redirect, whichever part of the CMS sent it.
   app.use('*', redirectBy);
+
+  // Before the maintenance gate, so a browser's preflight is answered even
+  // while the site turns readers away.
+  app.use('*', crossOriginReads);
 
   // Maintenance mode turns away everything after it but the health
   // checks, the admin and the theme's files, so it goes in front of all of

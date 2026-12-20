@@ -23,6 +23,14 @@ export const ABOUT_MD_PATH = '/.well-known/about.md';
 /** ContactSpec's vCard, the other. */
 export const CONTACT_VCF_PATH = '/.well-known/contact.vcf';
 
+/**
+ * Where HyperTexting 0.28.0, the App Store build since October 2026, looks for
+ * the same two files: it predates the standard paths.
+ */
+export const HYPERTEXTING_ABOUT_MD_PATH = '/.well-known/hypertexting/about.md';
+
+export const HYPERTEXTING_CONTACT_VCF_PATH = '/.well-known/hypertexting/contact.vcf';
+
 export interface SiteProfile {
   readonly kind: 'individual' | 'org';
   readonly name: string;

@@ -32,6 +32,7 @@ Booting mounts the public site on the app. The routes are:
 | `/.well-known/change-password`          | A redirect to the signed-in user's change-password form, or to the login form.                                                           |
 | `/.well-known/about.md`                 | The site author's profile as Markdown. See [SocialSpec profile](#socialspec-profile).                                                    |
 | `/.well-known/contact.vcf`              | The same profile as a vCard 3.0, with no email address in it.                                                                            |
+| `/.well-known/hypertexting/about.md`    | The same as `/.well-known/about.md`, for HyperTexting 0.28.0. The same goes for `contact.vcf`.                                           |
 | `/.well-known/following.opml`           | The feeds the site follows, as flat OPML. See [FollowSpec following list](#followspec-following-list).                                   |
 | `/.well-known/toc.opml`                 | Every page and post the site lists, as an outline. See [Table of contents](#table-of-contents).                                          |
 | `/feed.xml`, `/feed.json`               | A 301 to `/feed/` and to `/feed/json/`, the feed addresses SocialSpec suggests.                                                          |
@@ -946,6 +947,20 @@ an `Organization`.
 Both files send `Access-Control-Allow-Origin: *`, so a reader in a browser
 can fetch them. Each has an ETag over its body, and a request with a matching
 `If-None-Match` gets `304 Not Modified`.
+
+A browser sends a preflight `OPTIONS` request before a cross-origin request
+that sets `If-None-Match`. The site answers a preflight for `GET` or `HEAD` on
+any path with `204`, allowing the `Accept`, `Accept-Language`,
+`If-Modified-Since` and `If-None-Match` headers. The preflight only lets the
+request go out. The script can read the answer only when that answer sends
+`Access-Control-Allow-Origin: *`, as these files and the feeds do. Each such
+answer also sends `Access-Control-Expose-Headers: ETag, Last-Modified, Link`,
+so the script can read the validators and the feed's hub.
+
+The same two files are also served at `/.well-known/hypertexting/about.md` and
+`/.well-known/hypertexting/contact.vcf`. HyperTexting 0.28.0, the App Store
+build of the reader since October 2026, looks only there. Its later builds use
+the standard paths.
 
 SocialSpec also suggests a feed at `/feed.xml` or `/feed.json`. Both redirect
 with `301` to the feeds the site already serves, `/feed/` (RSS 2.0) and
