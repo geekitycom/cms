@@ -482,8 +482,8 @@ saves `colorMode` alone.
 `colorScheme` names one of the colour schemes that the active theme declares in
 its `theme.json` (see [Colour schemes](theme/manifest.md#colour-schemes)). The
 packaged theme declares `paper`, `slate`, `forest`, `plum`, `ocean`, `ink` and
-`tufte`. Paper is its first. Tufte also changes the layout (see [Colour schemes
-and modes](theme/page-shell.md#colour-schemes-and-modes)). `site.json` has no
+`tufte`. Paper is its first. Tufte also changes the typeface (see
+[Colour schemes and modes](theme/page-shell.md#colour-schemes-and-modes)). `site.json` has no
 `colorScheme` while the value is empty.
 
 `colorMode` sets which of the scheme's two sets of colours a page uses:
@@ -584,7 +584,11 @@ A role needs these styles from its family:
 | Heading | 700                     |
 
 Body text uses regular, italic and bold, and a browser that has to synthesise
-an italic or a bold draws it badly. Headings are bold.
+an italic or a bold draws it badly. Headings are bold, except under the Tufte
+scheme, which draws them in regular and italic. The server therefore also
+downloads 400 and 400 italic for the headings, each when the family has it. A
+family with neither is accepted in bold alone. To add the two styles to a
+heading font chosen in version 0.73.0 or earlier, save the fonts again.
 
 When you save, the server downloads each chosen family in its role's styles
 before it writes anything (see [Hosted Google Fonts](#hosted-google-fonts)).

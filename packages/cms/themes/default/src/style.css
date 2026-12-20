@@ -39,18 +39,36 @@
   }
 }
 
-/* A window with room beside the text for a footnote. The Tufte scheme moves
-   its column over to make that room, so it has it sooner. */
-@custom-variant sidenotes {
-  @media screen and (width >= 1280px) {
-    @slot;
-  }
+@custom-variant sidenotes (@media screen and (width >= 1280px));
 
-  @media screen and (width >= 1080px) {
-    [data-scheme='tufte'] & {
-      @slot;
-    }
-  }
+/* ET Book, for the Tufte scheme (see static/et-book/LICENSE). Its letters are
+   small for their size, so `size-adjust` draws them as large as Tufte CSS
+   does without resizing a font the site chose instead. */
+@font-face {
+  font-family: 'ET Book';
+  src: url('et-book/et-book-roman-line-figures.woff') format('woff');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 108%;
+}
+
+@font-face {
+  font-family: 'ET Book';
+  src: url('et-book/et-book-display-italic-old-style-figures.woff') format('woff');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+  size-adjust: 108%;
+}
+
+@font-face {
+  font-family: 'ET Book';
+  src: url('et-book/et-book-bold-line-figures.woff') format('woff');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 108%;
 }
 
 :root {
@@ -496,7 +514,7 @@
   --color-error: var(--color-error);
   --font-heading: var(--font-heading);
   --font-body: var(--font-body);
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: var(--font-label, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
 }
 
@@ -537,6 +555,14 @@
     --font-heading:
       'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
     --font-body: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  }
+
+  :root[data-scheme='tufte'] {
+    --font-heading:
+      'ET Book', Palatino, 'Palatino Linotype', 'Palatino LT STD', 'Book Antiqua', Georgia, serif;
+    --font-body:
+      'ET Book', Palatino, 'Palatino Linotype', 'Palatino LT STD', 'Book Antiqua', Georgia, serif;
+    --font-label: var(--font-body);
   }
 
   /* `scrollbar-gutter` keeps the scrollbar's room whether or not the page is
@@ -1838,6 +1864,17 @@
     overflow: hidden;
   }
 
+  /* `antialiased` thins the type on macOS. */
+  [data-scheme='tufte'] body {
+    @apply subpixel-antialiased;
+  }
+
+  [data-scheme='tufte'] .blog-post > .e-content,
+  [data-scheme='tufte'] .feed-item > .e-content,
+  [data-scheme='tufte'] .page-body {
+    @apply leading-[1.543];
+  }
+
   [data-scheme='tufte'] :is(h1, h2, h3, h4, h5, h6) {
     @apply font-normal tracking-normal;
   }
@@ -1853,12 +1890,12 @@
   [data-scheme='tufte'] .kicker,
   [data-scheme='tufte'] .section-title,
   [data-scheme='tufte'] .site-nav ul {
-    @apply font-body text-base tracking-wide normal-case;
+    @apply text-base tracking-wide normal-case;
     font-variant-caps: all-small-caps;
   }
 
   [data-scheme='tufte'] :is(.e-content, .page-body) :is(p, li, dd, td, figcaption) a {
-    @apply text-inherit decoration-current/60 decoration-1 hover:text-accent hover:decoration-2;
+    @apply text-inherit decoration-current decoration-1 hover:text-accent hover:decoration-2;
   }
 
   [data-scheme='tufte'] :is(.e-content, .page-body) blockquote {
@@ -1869,19 +1906,9 @@
     @apply rounded-none;
   }
 
-  [data-scheme='tufte'] .footnotes {
-    @apply font-body;
-  }
-
-  [data-scheme='tufte'] .global-wrapper {
-    --sidenote-width: 15rem;
-    --sidenote-gap: 3rem;
-  }
-
-  @media screen and (width >= 1080px) {
-    [data-scheme='tufte'] .global-wrapper {
-      max-inline-size: 58rem;
-      padding-inline-end: calc(1.5rem + var(--sidenote-gap) + var(--sidenote-width));
+  [data-scheme='tufte'] .has-sidenotes .footnote-item {
+    @variant sidenotes {
+      @apply text-[0.85rem];
     }
   }
 }

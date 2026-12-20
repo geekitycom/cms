@@ -13,6 +13,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { before, describe, it } from 'node:test';
 
@@ -219,6 +220,29 @@ describe('the default theme stylesheet', () => {
       }
     });
 
+    it('sets the Tufte scheme, and no other, in the ET Book files it ships', async () => {
+      const naming = rules.filter(
+        ({ selectors, declarations }) =>
+          selectors.every((selector) => selector !== '@font-face') &&
+          [...declarations.values()].some((value) => value.includes('ET Book')),
+      );
+      assert.deepEqual(
+        naming.flatMap(({ selectors }) => selectors),
+        [':root[data-scheme="tufte"]'],
+      );
+      for (const role of ['heading', 'body']) {
+        assert.match(naming[0]?.declarations.get(`--font-${role}`) ?? '', /^"ET Book",/);
+      }
+
+      const faces = rules.filter(({ selectors }) => selectors.includes('@font-face'));
+      assert.equal(faces.length, 3);
+      for (const { declarations } of faces) {
+        const file = /^url\("([^"]+)"\)/.exec(declarations.get('src') ?? '')?.[1] ?? '';
+        const bytes = await readFile(path.join(PACKAGED_THEME_DIR, 'static', file));
+        assert.equal(bytes.subarray(0, 4).toString('latin1'), 'wOFF', file);
+      }
+    });
+
     it('sets body text from --font-body and every heading and the site title from --font-heading', () => {
       assert.equal(declared('body').get('font-family'), 'var(--font-body)');
       for (const heading of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', '.header-link-home']) {
@@ -227,7 +251,7 @@ describe('the default theme stylesheet', () => {
     });
 
     it('keeps small labels on the sans stack and code on the mono stack', () => {
-      const sans = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+      const sans = 'var(--font-label, system-ui, -apple-system, Segoe UI, Roboto, sans-serif)';
       const mono = 'ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace';
       for (const label of ['.kicker', '.section-title', '.reaction-title', '.backlinks-title']) {
         assert.equal(stack(declared(label).get('font-family')), sans, label);

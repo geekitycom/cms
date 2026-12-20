@@ -2,6 +2,7 @@ export type FontStyle = {
   /** 100 to 900, in hundreds. */
   readonly weight: number;
   readonly italic: boolean;
+  readonly optional?: true;
 };
 
 export const CSS2_ORIGIN = 'https://fonts.googleapis.com';
@@ -26,7 +27,7 @@ export function isFontStyle(style: FontStyle): boolean {
 export function canonicalStyles(styles: readonly FontStyle[]): FontStyle[] {
   const unique = new Map(styles.map((style) => [styleKey(style), style]));
   return [...unique.values()]
-    .map(({ weight, italic }) => ({ weight, italic }))
+    .map(({ weight, italic, optional }) => ({ weight, italic, ...(optional && { optional }) }))
     .sort((a, b) => Number(a.italic) - Number(b.italic) || a.weight - b.weight);
 }
 

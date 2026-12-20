@@ -1508,12 +1508,13 @@ The packaged schemes:
 Ink is monochrome with one blue for links. It holds text to 10:1 and borders
 to 4.5:1.
 
-Tufte is a layout as well as a palette, after
-[Tufte CSS](https://edwardtufte.github.io/tufte-css/). Headings are light, and
-italic inside the text. Links in the text are in the ink with an underline,
-and turn to the link colour on hover. In a window at least 1080px wide, the
-text column sits to one side with a margin beside it for
-[sidenotes](#sidenotes).
+Tufte is a typeface as well as a palette, after [Tufte
+CSS](https://edwardtufte.github.io/tufte-css/). All its text but code is set in
+ET Book, and an article has the size and line spacing of the Tufte CSS page. The
+theme ships the font in `static/et-book/` under its MIT licence, and only a page
+in this scheme loads it. A font chosen on **Appearance > Look** replaces it.
+Headings are light, and italic inside the text. Links in the text are in the ink
+with an underline, and turn to the link colour on hover.
 
 Under `@media (forced-colors: active)`, the visitor's own palette replaces
 every colour, and the stylesheet gives a border to anything that a background
@@ -1581,15 +1582,16 @@ surface.
 
 The stylesheet uses three font stacks. Headings and body text use the font
 roles that `theme.json` declares under `fonts` (see
-[Font roles](manifest.md#font-roles)). Small labels and code keep fixed system
-stacks.
+[Font roles](manifest.md#font-roles)). Small labels use a system stack unless
+`--font-label` is set, and `tufte` sets it to the body font. Code keeps a fixed
+system stack.
 
-| What                                                                                                                              | Font                                 |
-| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| Body text, and the text in comment and contact fields                                                                             | `var(--font-body)`                   |
-| `h1` to `h6`: the site title, entry and page titles, prose headings, the reply and comment headings, and the inner-page home link | `var(--font-heading)`                |
-| Kickers, menus, meta lines, section and reaction labels, backlinks, buttons                                                       | `system-ui`, then the system sans    |
-| `code`, `kbd`, `samp`, `pre`                                                                                                      | `ui-monospace`, then the system mono |
+| What                                                                                                                              | Font                                      |
+| --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Body text, and the text in comment and contact fields                                                                             | `var(--font-body)`                        |
+| `h1` to `h6`: the site title, entry and page titles, prose headings, the reply and comment headings, and the inner-page home link | `var(--font-heading)`                     |
+| Kickers, menus, meta lines, section and reaction labels, backlinks, buttons                                                       | `var(--font-label)`, else the system sans |
+| `code`, `kbd`, `samp`, `pre`                                                                                                      | `ui-monospace`, then the system mono      |
 
 Both role properties are set on `:root` inside `@layer base`, each to the
 fallback the manifest names for it. With no font chosen, both are the serif
@@ -1665,10 +1667,9 @@ to it.
 ## Sidenotes
 
 A [footnote](../content.md#footnotes-and-sidenotes) is drawn in the margin,
-level with its reference, when the window has room beside the text. That is
-1280px under most colour schemes and 1080px under `tufte`, which moves its text
-column over. In a narrower window, in print, and without JavaScript, footnotes
-stay at the end of the text.
+level with its reference, when the window is at least 1280px wide, which leaves
+room beside the text. In a narrower window, in print, and without JavaScript,
+footnotes stay at the end of the text.
 
 The markup is the same `section.footnotes` in every case, so feeds and parsers
 see ordinary footnotes. A note that would overlap the one above it moves down.

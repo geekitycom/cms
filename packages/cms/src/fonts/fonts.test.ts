@@ -24,7 +24,9 @@ import {
   fontFamilySlug,
   isFontFamilyName,
 } from './index.ts';
+import type { FontStyle } from './family.ts';
 import type { FontStore } from './index.ts';
+import { fontFetchJob } from './job.ts';
 
 function hashOf(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex').slice(0, 12);
@@ -193,6 +195,64 @@ describe('a family or style Google does not have', () => {
     assert.deepEqual(fetched.refusal.styles, [ITALIC]);
     assert.match(fetched.refusal.message, /Atkinson Hyperlegible has no 400 italic/);
     assert.deepEqual(await storedFiles(), []);
+  });
+
+  describe('with optional styles', () => {
+    const OPTIONAL: FontStyle[] = [
+      { ...REGULAR, optional: true },
+      { ...ITALIC, optional: true },
+      BOLD,
+    ];
+
+    it('fetches them when the family has them', async () => {
+      google.serveFamily(BODY);
+      const fetched = await fonts.ensure(FAMILY, OPTIONAL);
+      assert.ok(fetched.ok);
+      assert.match(fetched.stylesheet.href, /\/400-700-400i\.css/);
+      assert.deepEqual(fonts.stylesheet(FAMILY, OPTIONAL), fetched.stylesheet);
+    });
+
+    it('leaves out only the ones the family lacks', async () => {
+      google.serveFamily([REGULAR, BOLD]);
+      const fetched = await fonts.ensure(FAMILY, OPTIONAL);
+      assert.ok(fetched.ok);
+      assert.match(fetched.stylesheet.href, /\/400-700\.css/);
+      assert.deepEqual(fonts.stylesheet(FAMILY, OPTIONAL), fetched.stylesheet);
+    });
+
+    it('keeps a family fetched in the required styles when Google is down', async () => {
+      google.serveFamily([BOLD]);
+      const held = await fonts.ensure(FAMILY, [BOLD]);
+      assert.ok(held.ok);
+      google.web[css2Url(FAMILY, BODY)] = () => new Response('down', { status: 503 });
+
+      const fetched = await fonts.ensure(FAMILY, OPTIONAL);
+      assert.ok(fetched.ok);
+      assert.deepEqual(fetched.stylesheet, held.stylesheet);
+    });
+
+    it('are required of a call for the same styles made at the same time', async () => {
+      google.serveFamily([REGULAR, BOLD]);
+      const [heading, body] = await Promise.all([
+        fonts.ensure(FAMILY, OPTIONAL),
+        fonts.ensure(FAMILY, BODY),
+      ]);
+      assert.equal(heading.ok, true);
+      assert.equal(body.ok, false);
+    });
+
+    it('are still optional in a queued fetch', () => {
+      const payload = { family: FAMILY, styles: OPTIONAL };
+      assert.deepEqual(fontFetchJob(fonts).parse(payload), payload);
+    });
+
+    it('still refuses a family without a required style', async () => {
+      google.serveFamily([REGULAR, ITALIC]);
+      const fetched = await fonts.ensure(FAMILY, OPTIONAL);
+      assert.ok(!fetched.ok);
+      assert.ok(fetched.refusal.kind === 'missing-styles');
+      assert.deepEqual(fetched.refusal.styles, [BOLD]);
+    });
   });
 
   it('refuses a name that is not a family name without asking Google', async () => {

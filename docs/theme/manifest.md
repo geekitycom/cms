@@ -104,3 +104,4 @@ offers none.
 The packaged theme declares `heading` (Headings) and `body` (Body text). Both
 fall back to the serif stack
 `'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif`.
+Under the `tufte` scheme the stylesheet sets both to ET Book instead.

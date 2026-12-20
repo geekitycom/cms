@@ -208,6 +208,20 @@ describe('saving the fonts (AC #3)', () => {
     assert.match(page, /--font-body: "Atkinson Hyperlegible", /);
   });
 
+  it('hosts the regular and italic of a heading family that has them, which Tufte draws', async () => {
+    const { cms, agent } = await site({ settings: { colorScheme: 'tufte' } });
+    google.serveFamily(BODY, 'Fraunces');
+
+    const response = await save(agent, { body_font: '', heading_font: 'Fraunces' });
+
+    assert.equal(response.status, 303);
+    const page = await (await cms.app.request('/2026/09/hello/')).text();
+    const href = /href="(\/_geekity\/fonts\/fraunces\/[^"]+)"/.exec(page)?.[1] ?? '';
+    const css = await (await cms.app.request(href)).text();
+    assert.match(css, /font-style: normal;\s+font-weight: 400;/);
+    assert.match(css, /font-style: italic;\s+font-weight: 400;/);
+  });
+
   it('saves a custom family typed in when Custom is chosen', async () => {
     const { agent, siteJson } = await site();
     google.serveFamily(BODY, 'Lexend Deca');

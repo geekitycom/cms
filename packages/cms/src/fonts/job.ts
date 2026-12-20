@@ -35,7 +35,8 @@ export function fontFetchJob(fonts: FontStore): JobDefinition<FontFetchPayload, 
           if (typeof weight !== 'number' || typeof italic !== 'boolean') {
             throw new Error('A font style is a weight and whether it is italic.');
           }
-          return { weight, italic };
+          const optional = isRecord(style) && style['optional'] === true;
+          return { weight, italic, ...(optional && { optional }) };
         }),
       };
     },

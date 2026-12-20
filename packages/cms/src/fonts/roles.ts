@@ -14,7 +14,11 @@ export const FONT_ROLES = [
     role: 'heading',
     setting: 'heading_font',
     fileKey: 'headingFont',
-    styles: [{ weight: 700, italic: false }],
+    styles: [
+      { weight: 400, italic: false, optional: true },
+      { weight: 400, italic: true, optional: true },
+      { weight: 700, italic: false },
+    ],
   },
   {
     role: 'body',
