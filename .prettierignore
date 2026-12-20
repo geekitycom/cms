@@ -26,8 +26,11 @@ packages/cms/test/fixtures/
 apps/demo/content/
 packages/cms/templates/site/content/
 
-# Claude Code writes this on the machine it runs on; it is not in the repo.
+# Claude Code and Impeccable write these on the machine they run on; they are
+# not in the repo. Each worktree is a whole checkout of another branch.
 .claude/settings.local.json
+.claude/worktrees/
+.impeccable/
 
 # A maintainer's local scratch folder. Git ignores it through a global
 # excludes file, which prettier and eslint do not read.
