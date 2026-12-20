@@ -1571,22 +1571,23 @@ surface.
 
 ## Fonts
 
-The stylesheet uses three font stacks. Headings and body text use the font
-roles that `theme.json` declares under `fonts` (see
-[Font roles](manifest.md#font-roles)). Small labels use a system stack unless
-`--font-label` is set, and ET Book as the body font sets it. Code keeps a fixed
-system stack.
+Headings, body text, and menus and labels use the font roles that `theme.json`
+declares under `fonts` (see [Font roles](manifest.md#font-roles)). Code keeps a
+fixed system stack.
 
-| What                                                                                                                              | Font                                      |
-| --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Body text, and the text in comment and contact fields                                                                             | `var(--font-body)`                        |
-| `h1` to `h6`: the site title, entry and page titles, prose headings, the reply and comment headings, and the inner-page home link | `var(--font-heading)`                     |
-| Kickers, menus, meta lines, section and reaction labels, backlinks, buttons                                                       | `var(--font-label)`, else the system sans |
-| `code`, `kbd`, `samp`, `pre`                                                                                                      | `ui-monospace`, then the system mono      |
+| What                                                                                                                              | Font                                 |
+| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Body text, and the text in comment and contact fields                                                                             | `var(--font-body)`                   |
+| `h1` to `h6`: the site title, entry and page titles, prose headings, the reply and comment headings, and the inner-page home link | `var(--font-heading)`                |
+| Kickers, menus, meta lines, section and reaction labels, backlinks, buttons                                                       | `var(--font-label)`                  |
+| `code`, `kbd`, `samp`, `pre`                                                                                                      | `ui-monospace`, then the system mono |
 
-Both role properties are set on `:root` inside `@layer base`, each to the
-fallback the manifest names for it. With no font chosen, both are the serif
-stack `'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif`.
+The role properties are set on `:root` inside `@layer base`, each to the
+fallback the manifest names for it. With no font chosen, headings and
+body text are the serif stack
+`'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif`,
+and labels are the sans stack
+`system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`.
 A page that sets a font for a role sets the property again outside any layer,
 for example `:root { --font-heading: "Fraunces", 'Iowan Old Style', Georgia, serif; }`,
 and that rule wins. To change a font in a site's own stylesheet, redefine the
@@ -1596,7 +1597,7 @@ property the same way. There is no need to replace this stylesheet.
 
 The theme ships ET Book, the typeface of [Tufte
 CSS](https://edwardtufte.github.io/tufte-css/), in `static/et-book/` under its
-MIT licence. A site chooses it for either role on **Appearance > Look**, under
+MIT licence. A site chooses it for any role on **Appearance > Look**, under
 any colour scheme. Only a page that uses it loads it.
 
 A page with a chosen font names the family on `<html>`, one attribute per role:
@@ -1608,23 +1609,42 @@ A page with a chosen font names the family on `<html>`, one attribute per role:
   data-mode="system"
   data-font-heading="ET Book"
   data-font-body="ET Book"
+  data-font-label="ET Book"
+  data-style-heading="mixed"
 ></html>
 ```
 
 The stylesheet matches those attributes to set ET Book the way Tufte CSS does:
 
-- As the heading font, headings are regular instead of bold, and italic inside
-  the text.
+- As the heading font, letters are spaced normally. The theme names `mixed` as
+  the default style of ET Book headings, so the page also prints
+  `data-style-heading="mixed"`.
 - As the body font, an article has the size and line spacing of the Tufte CSS
-  page. Menus, kickers and section titles are in small capitals, and the other
-  small labels use ET Book instead of the system sans.
+  page.
+- As the label font, menus, kickers and section titles are in small capitals.
 
 Colours, links, quotes and the layout stay as the scheme draws them.
+
+### Styles and text strength
+
+`roleStyles` on the page context lists one `{ role, style }` per role drawn in
+another style than the one `theme.json` gives it, and `base.njk` prints each as
+`data-style-<role>` on `<html>`. The style is the one the site chose, else the
+default for the chosen family. For headings, the stylesheet draws `regular`,
+`italic` and `mixed` (regular, with the inner-page home link and the headings
+inside the text in italic). For menus, kickers and small headings it draws
+`italic` and `bold`.
+
+When the text strength differs from the theme's, `fontSmoothing` is
+`antialiased` (lighter) or `auto` (stronger). `base.njk` prints it as a
+`-webkit-font-smoothing` rule on every element, outside any layer, so it wins
+over any stylesheet rule that is not `!important`. Only macOS uses that
+property.
 
 ### Chosen fonts in the head
 
 When the site chooses a family for a role on Appearance > Look
-(see [Typeface on the Look page](../settings.md#heading-and-body-fonts)), the
+(see [Typeface on the Look page](../settings.md#typeface)), the
 renderer puts `fonts` on the page context. `base.njk` prints it right after
 the theme stylesheet:
 
@@ -1669,8 +1689,8 @@ beyond its own HTML.
 
 ### The font utilities
 
-In `src/style.css`, `@theme inline` maps the `font-heading` and `font-body`
-utilities onto the two properties, so `@apply font-heading` writes
+In `src/style.css`, `@theme inline` maps the `font-heading`, `font-body` and `font-sans`
+utilities onto the three properties, so `@apply font-heading` writes
 `font-family: var(--font-heading)`.
 
 ### A site theme's own stylesheet

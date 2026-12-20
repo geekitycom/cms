@@ -106,8 +106,13 @@ function roleFieldset(html: string, role: string): string {
   return found;
 }
 
+function openRole(html: string): string | undefined {
+  return /data-font-tab="([^"]*)" checked/.exec(html)?.[1];
+}
+
 function options(fieldset: string): string[] {
-  return [...fieldset.matchAll(/<option value="([^"]*)"/g)].map(([, value]) => value ?? '');
+  const fonts = fieldset.split('</select>')[0] ?? '';
+  return [...fonts.matchAll(/<option value="([^"]*)"/g)].map(([, value]) => value ?? '');
 }
 
 describe('the Typeface section of the Look screen (AC #2)', () => {
@@ -135,12 +140,30 @@ describe('the Typeface section of the Look screen (AC #2)', () => {
     ]);
   });
 
+  it('lists every role with its choice, and opens on the first', async () => {
+    const { agent } = await site({ settings: { headingFont: 'Bitter', labelFont: 'Lora' } });
+    const html = await (await screen(agent)).text();
+
+    assert.deepEqual(
+      [...html.matchAll(/data-font-current="([^"]*)"[^>]*>([^<]*)</g)].map(([, role, family]) => [
+        role,
+        family,
+      ]),
+      [
+        ['heading', 'Bitter, bold'],
+        ['body', 'Iowan Old Style'],
+        ['label', 'Lora, regular'],
+      ],
+    );
+    assert.equal(openRole(html), 'heading');
+  });
+
   it('selects the saved curated family, or Custom with the family typed in', async () => {
     const { agent } = await site({ settings: { bodyFont: 'Lora', headingFont: 'Bitter' } });
     const html = await (await screen(agent)).text();
-    assert.match(roleFieldset(html, 'body'), /<option value="Lora" selected>/);
+    assert.match(roleFieldset(html, 'body'), /<option value="Lora"[^>]* selected>/);
     const heading = roleFieldset(html, 'heading');
-    assert.match(heading, /<option value="custom" selected>/);
+    assert.match(heading, /<option value="custom"[^>]* selected>/);
     assert.match(heading, /name="heading_font_custom"[^>]*value="Bitter"/);
   });
 
@@ -229,7 +252,7 @@ describe('saving the fonts (AC #3)', () => {
     assert.equal(file['headingFont'], 'ET Book');
     assert.equal(google.requested.length, 0);
     const html = await (await screen(agent)).text();
-    assert.match(roleFieldset(html, 'body'), /<option value="ET Book" selected>/);
+    assert.match(roleFieldset(html, 'body'), /<option value="ET Book"[^>]* selected>/);
     assert.match(html, /<link rel="stylesheet" href="\/theme\/et-book\/et-book\.css\?v=/);
     assert.match(html, /\[data-font-sample="body"\] \{ font-family: "ET Book", /);
   });
@@ -246,6 +269,138 @@ describe('saving the fonts (AC #3)', () => {
 
     assert.equal(response.status, 303);
     assert.equal((await written(siteJson))['bodyFont'], 'Lexend Deca');
+  });
+
+  it('saves the menu and label font, and comes back to the row that was open', async () => {
+    const { agent, siteJson } = await site();
+
+    const response = await save(agent, { label_font: 'ET Book', typeface_role: 'label' });
+
+    assert.equal(response.status, 303);
+    assert.equal((await written(siteJson))['labelFont'], 'ET Book');
+    const back = await agent.get(response.headers.get('location') ?? '');
+    assert.equal(openRole(await back.text()), 'label');
+  });
+
+  it('ticks the theme’s default and shows the theme’s own font, style and strength', async () => {
+    const { agent } = await site();
+    const html = await (await screen(agent)).text();
+
+    for (const id of ['font-heading', 'font-body', 'font-label', 'text-strength']) {
+      assert.match(html, new RegExp(`<input id="${id}-default"[^>]* checked`), id);
+    }
+    const heading = roleFieldset(html, 'heading');
+    assert.match(heading, /<option value=""[^>]* selected>Iowan Old Style</);
+    assert.match(heading, /<option value="bold" selected>/);
+    const label = roleFieldset(html, 'label');
+    assert.match(label, /<option value=""[^>]* selected>System font</);
+    assert.match(label, /<option value="regular" selected>/);
+    assert.match(html, /<option value="lighter" selected>/);
+  });
+
+  it('shows the style and strength a shipped typeface is drawn in by default', async () => {
+    const { agent } = await site({ settings: { headingFont: 'ET Book', bodyFont: 'ET Book' } });
+    const html = await (await screen(agent)).text();
+
+    assert.doesNotMatch(html, /<input id="font-heading-default"[^>]* checked/);
+    assert.match(roleFieldset(html, 'heading'), /<option value="mixed" selected>/);
+    assert.match(html, /<option value="stronger" selected>/);
+  });
+
+  it('drops the choices under a ticked default', async () => {
+    const { agent, siteJson } = await site({
+      settings: { headingFont: 'ET Book', headingStyle: 'italic', textStrength: 'stronger' },
+    });
+
+    const response = await save(agent, {
+      heading_font_default: '1',
+      heading_font: 'Fraunces',
+      heading_style: 'regular',
+      text_strength_default: '1',
+      text_strength: 'stronger',
+    });
+
+    assert.equal(response.status, 303);
+    const file = await written(siteJson);
+    assert.equal(file['headingFont'], undefined);
+    assert.equal(file['headingStyle'], 'default');
+    assert.equal(file['textStrength'], 'default');
+    assert.equal(google.requested.length, 0);
+  });
+
+  it('refuses Custom with no family typed in', async () => {
+    const { agent } = await site();
+    const response = await save(agent, { body_font: 'custom', body_font_custom: ' ' });
+    assert.equal(response.status, 400);
+    assert.match(roleFieldset(await response.text(), 'body'), /Type the name of a Google Fonts/);
+  });
+
+  it('hides the other roles and an unused custom field with no script', async () => {
+    const { agent } = await site();
+    const html = await (await screen(agent)).text();
+    const hidden = [...html.matchAll(/([^{}]+) \{ display: none; \}/g)].map(
+      ([, selector]) => selector,
+    );
+    assert.equal(hidden.length, 4);
+    for (const role of ['heading', 'body', 'label']) {
+      assert.ok(hidden.some((each) => each?.includes(`[data-font-tab="${role}"]:checked`)));
+      assert.match(roleFieldset(html, role), /<div data-font-custom>/);
+    }
+    assert.ok(hidden.some((each) => each?.endsWith('[data-font-custom]')));
+  });
+
+  it('saves a style for headings and for labels, and the text strength', async () => {
+    const { agent, siteJson } = await site();
+    assert.doesNotMatch(
+      roleFieldset(await (await screen(agent)).text(), 'body'),
+      /font-body-style/,
+    );
+
+    const response = await save(agent, {
+      heading_style: 'italic',
+      label_style: 'regular',
+      text_strength: 'stronger',
+    });
+
+    assert.equal(response.status, 303);
+    const file = await written(siteJson);
+    assert.equal(file['headingStyle'], 'italic');
+    assert.equal(file['labelStyle'], 'regular');
+    assert.equal(file['textStrength'], 'stronger');
+    const html = await (await screen(agent)).text();
+    assert.match(roleFieldset(html, 'heading'), /<option value="italic"[^>]* selected>/);
+    assert.match(roleFieldset(html, 'label'), /<option value="regular"[^>]* selected>/);
+    assert.match(html, /<option value="stronger"[^>]* selected>/);
+  });
+
+  it('asks Google for the style the headings are drawn in', async () => {
+    const { agent, siteJson } = await site();
+    google.serveFamily([{ weight: 400, italic: false }], 'Upright Only');
+    const upright = { heading_font: 'custom', heading_font_custom: 'Upright Only' };
+
+    const refused = await save(agent, { ...upright, heading_style: 'italic' });
+    assert.equal(refused.status, 400);
+    const html = await refused.text();
+    assert.match(roleFieldset(html, 'heading'), /Upright Only has no 400 italic/);
+    assert.match(roleFieldset(html, 'heading'), /<option value="italic"[^>]* selected>/);
+
+    const saved = await save(agent, { ...upright, heading_style: 'regular' });
+    assert.equal(saved.status, 303);
+    assert.equal((await written(siteJson))['headingFont'], 'Upright Only');
+  });
+
+  it('offers no style under a theme that draws none', async () => {
+    const { agent } = await site({
+      themes: {
+        'theme.json': JSON.stringify({
+          name: 'Mine',
+          kind: 'site',
+          fonts: { heading: { label: 'Titles', fallback: 'Georgia, serif' } },
+        }),
+      },
+    });
+    const heading = roleFieldset(await (await screen(agent)).text(), 'heading');
+    assert.doesNotMatch(heading, /font-heading-style/);
   });
 
   it('saves the theme default as no font', async () => {
@@ -265,11 +420,14 @@ describe('saving the fonts (AC #3)', () => {
       body_font: 'custom',
       body_font_custom: 'Nosuch Family',
       heading_font: 'Fraunces',
+      typeface_role: 'heading',
     });
 
     assert.equal(response.status, 400);
     const html = await response.text();
     assert.match(roleFieldset(html, 'body'), /Google Fonts has no family called Nosuch Family/);
+    assert.equal(openRole(html), 'body', 'the row with the problem is open');
+    assert.match(html, /data-font-role="body" data-font-problem/);
     assert.doesNotMatch(roleFieldset(html, 'heading'), /Google Fonts has no family/);
     assert.match(roleFieldset(html, 'body'), /name="body_font_custom"[^>]*value="Nosuch Family"/);
     assert.equal(await readFile(siteJson, 'utf8'), before);

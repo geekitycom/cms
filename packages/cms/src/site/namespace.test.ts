@@ -78,6 +78,10 @@ const STABLE_SITE_JSON_KEYS = [
   'colorMode',
   'headingFont',
   'bodyFont',
+  'labelFont',
+  'headingStyle',
+  'labelStyle',
+  'textStrength',
 ];
 
 const dirs: string[] = [];
@@ -380,7 +384,7 @@ describe('the heading and body font settings (TASK-492)', () => {
     const { settings } = await siteWith({});
     assert.equal(await settings.get(SITE.heading_font), '');
     assert.equal(await settings.get(SITE.body_font), '');
-    for (const key of ['heading_font', 'body_font']) {
+    for (const key of ['heading_font', 'body_font', 'label_font']) {
       const declared = SITE.declaration.settings.find((setting) => setting.key === key);
       assert.match(declared?.description ?? '', /Google Fonts/);
     }

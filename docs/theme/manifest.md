@@ -78,11 +78,13 @@ The packaged theme declares `paper`, `slate`, `forest`, `plum`, `ocean` and
 `fonts` names the places a site can set a font without writing a theme
 (decision-61). It is an object keyed by role. Each value has these fields:
 
-| Field      | Value                                                                                                                                         |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `label`    | Optional. The name a person sees. Defaults to the role.                                                                                       |
-| `fallback` | The `font-family` list the role uses when the site sets no font, such as `'Iowan Old Style', Georgia, serif`. Each family is plain or quoted. |
-| `families` | Optional. The families the theme ships for the role. See [Families a theme ships](#families-a-theme-ships).                                   |
+| Field      | Value                                                                                                                                           |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`    | Optional. The name a person sees. Defaults to the role.                                                                                         |
+| `fallback` | The `font-family` list the role uses when the site sets no font, such as `'Iowan Old Style', Georgia, serif`. Each family is plain or quoted.   |
+| `style`    | Optional. The style the stylesheet draws the role in. See [Styles and strength](#styles-and-strength).                                          |
+| `strength` | Optional, for `body`. How heavily the stylesheet has macOS draw text: `lighter` or `stronger`. See [Styles and strength](#styles-and-strength). |
+| `families` | Optional. The families the theme ships for the role. See [Families a theme ships](#families-a-theme-ships).                                     |
 
 The role is lower-case letters, digits and hyphens, starting with a letter.
 The stylesheet reads each role from the custom property `--font-<role>`. A
@@ -102,17 +104,36 @@ schemes: a site theme with no `fonts` that ships no `static/style.css` of its
 own offers the packaged theme's roles, and one that ships its own stylesheet
 offers none.
 
+### Styles and strength
+
+`style` is `bold`, `regular`, `italic` or `mixed` (regular, with italic headings
+inside the text). It says two things: the style the stylesheet draws the role in
+by default, and that the stylesheet can draw the others. **Appearance > Look**
+then offers a style for the role. The CMS has that setting for `heading` and
+`label`, and a label has no `mixed`. A page drawn in another style than the
+role's `style` prints it on `<html>` as `data-style-<role>`, for example
+`data-style-heading="italic"`. A role with no `style` offers none.
+
+`strength` on `body` is the theme's default text strength, and makes the same
+screen offer one. The page draws the other strength itself, so the stylesheet
+needs no rule for it.
+
 ### Families a theme ships
 
-`families` maps a family name to the path of its `@font-face` stylesheet under
-the theme's `static/` directory:
+`families` maps a family name to an object. `stylesheet` is the path of its
+`@font-face` stylesheet under the theme's `static/` directory. `style` and
+`strength` are optional, and are the defaults for this family where they differ
+from the role's own:
 
 ```json
 "fonts": {
   "body": {
     "label": "Body text",
     "fallback": "Georgia, serif",
-    "families": { "ET Book": "et-book/et-book.css" }
+    "strength": "lighter",
+    "families": {
+      "ET Book": { "stylesheet": "et-book/et-book.css", "strength": "stronger" }
+    }
   }
 }
 ```
@@ -123,6 +144,11 @@ Fonts for it. The name is letters and digits in words separated by single
 spaces, and the path ends in `.css`, with letters, digits, hyphens, underscores
 and slashes before that. The CMS drops an entry that breaks either rule.
 
-The packaged theme declares `heading` (Headings) and `body` (Body text). Both
-ship ET Book and fall back to the serif stack
-`'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif`.
+The packaged theme declares `heading` (Headings), `body` (Body text) and
+`label` (Menus and labels). All three ship ET Book. Headings and body text fall
+back to the serif stack
+`'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif`,
+and labels to the sans stack
+`system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`.
+
+The CMS has settings for these three roles. It ignores any other role.

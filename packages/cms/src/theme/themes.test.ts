@@ -422,16 +422,16 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
         name: 'Lettered',
         kind: 'site',
         fonts: {
-          heading: { label: 'Headings', fallback: 'Georgia, serif' },
+          heading: { label: 'Headings', fallback: 'Georgia, serif', style: 'italic' },
           body: {
             label: 'Body text',
             fallback: SERIF,
             families: {
-              'Own Face': 'faces/own-face.css',
-              'Bad"Name': 'faces/bad.css',
-              'Up And Out': '../secret.css',
-              Elsewhere: 'https://example.com/font.css',
-              'Not A Path': 7,
+              'Own Face': { stylesheet: 'faces/own-face.css', style: 'loud', strength: 'stronger' },
+              'Bad"Name': { stylesheet: 'faces/bad.css' },
+              'Up And Out': { stylesheet: '../secret.css' },
+              Elsewhere: { stylesheet: 'https://example.com/font.css' },
+              'Not A Path': 'faces/plain.css',
             },
           },
           caption: { fallback: '"Gill Sans", sans-serif' },
@@ -448,6 +448,7 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
         label: 'Headings',
         property: '--font-heading',
         fallback: 'Georgia, serif',
+        style: 'italic',
         families: new Map(),
       },
       {
@@ -455,7 +456,9 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
         label: 'Body text',
         property: '--font-body',
         fallback: SERIF,
-        families: new Map([['Own Face', 'faces/own-face.css']]),
+        families: new Map([
+          ['Own Face', { stylesheet: 'faces/own-face.css', strength: 'stronger' }],
+        ]),
       },
       {
         role: 'caption',
@@ -512,14 +515,36 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
     }
   });
 
-  it('is what the packaged theme declares: heading and body, both on the serif stack and shipping ET Book', () => {
+  it('is what the packaged theme declares: heading and body on the serif stack, labels on the sans one, all shipping ET Book', () => {
     const read = readTheme(PACKAGED_THEME_DIR);
-    const families = new Map([['ET Book', 'et-book/et-book.css']]);
+    const stylesheet = 'et-book/et-book.css';
 
     assert.ok(read.ok, read.ok ? '' : read.reason);
     assert.deepEqual(read.theme.fonts, [
-      { role: 'heading', label: 'Headings', property: '--font-heading', fallback: SERIF, families },
-      { role: 'body', label: 'Body text', property: '--font-body', fallback: SERIF, families },
+      {
+        role: 'heading',
+        label: 'Headings',
+        property: '--font-heading',
+        fallback: SERIF,
+        style: 'bold',
+        families: new Map([['ET Book', { stylesheet, style: 'mixed' }]]),
+      },
+      {
+        role: 'body',
+        label: 'Body text',
+        property: '--font-body',
+        fallback: SERIF,
+        strength: 'lighter',
+        families: new Map([['ET Book', { stylesheet, strength: 'stronger' }]]),
+      },
+      {
+        role: 'label',
+        label: 'Menus and labels',
+        property: '--font-label',
+        fallback: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+        style: 'regular',
+        families: new Map([['ET Book', { stylesheet }]]),
+      },
     ]);
   });
 

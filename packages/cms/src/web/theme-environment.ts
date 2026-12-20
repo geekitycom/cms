@@ -3,6 +3,7 @@ import type { Environment } from 'nunjucks';
 import type { ResolvedConfig } from '../config.ts';
 import { resolveLicense } from '../content/license.ts';
 import type { ContentLicense } from '../content/license.ts';
+import { pageStyles } from '../fonts/index.ts';
 import type { PageFont } from '../fonts/index.ts';
 import { iconSetting, siteIcons } from '../images/icons.ts';
 import type { SiteIcon } from '../images/icons.ts';
@@ -15,7 +16,7 @@ import { siteColors } from '../theme/site-data.ts';
 import type { SiteColors, SiteData } from '../theme/site-data.ts';
 import { createTemplateEnvironment, useThemeDirs } from '../theme/templates.ts';
 import { findThemeFile } from '../theme/themes.ts';
-import type { ChosenTheme } from '../theme/themes.ts';
+import type { ChosenTheme, TextStrength } from '../theme/themes.ts';
 import type { PhotoContext } from './context.ts';
 import { BLOGROLL, FOLLOWING, servedFollowing } from '../following/list.ts';
 import type { SubscriptionList } from '../following/list.ts';
@@ -82,6 +83,7 @@ function headContext(
   return {
     icons,
     ...(fonts.length === 0 ? {} : { fonts: pageFontsContext(fonts) }),
+    ...typeStyleContext(site, chosen),
     theme: { ...chosen.colors, ...siteColors(site, chosen.schemes) },
     ...(site['llmsTxt'] === false ? {} : { llmsTxt: LLMS_TXT_PATH }),
   };
@@ -164,6 +166,16 @@ function pageFontsContext(fonts: readonly PageFont[]): {
       value,
     })),
   };
+}
+
+const SMOOTHING: Readonly<Record<TextStrength, string>> = {
+  lighter: 'antialiased',
+  stronger: 'auto',
+};
+
+function typeStyleContext(site: SiteData, chosen: ChosenTheme): Record<string, unknown> {
+  const { roleStyles, strength } = pageStyles(site, chosen.fonts);
+  return { roleStyles, ...(strength === undefined ? {} : { fontSmoothing: SMOOTHING[strength] }) };
 }
 
 function svgElseTouchIconHref(icons: readonly SiteIcon[]): string | undefined {

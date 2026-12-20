@@ -20,6 +20,11 @@ export function cssFontStack(list: string): CssFontStack | undefined {
     : undefined;
 }
 
+/** The first family of `stack`, without its quotes. */
+export function firstFamily(stack: CssFontStack): string {
+  return (stack.split(',')[0] ?? '').trim().replaceAll(/['"]/g, '');
+}
+
 /** `stack` with `family` quoted in front of it, when `family` is a font family name. */
 export function cssFontStackWith(family: string, stack: CssFontStack): CssFontStack | undefined {
   return isFontFamilyName(family) ? (`"${family}", ${stack}` as CssFontStack) : undefined;

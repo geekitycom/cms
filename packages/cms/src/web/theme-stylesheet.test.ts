@@ -211,7 +211,7 @@ describe('the default theme stylesheet', () => {
       assert.ok(read.ok);
       assert.deepEqual(
         read.theme.fonts.map((font) => font.role),
-        ['heading', 'body'],
+        ['heading', 'body', 'label'],
       );
       const root = declared(':root');
       for (const font of read.theme.fonts) {
@@ -226,35 +226,47 @@ describe('the default theme stylesheet', () => {
       }
     });
 
-    it('sets ET Book headings regular, and menus and labels in it as small capitals', () => {
-      const rule = (role: string, target: string, property: string) =>
-        rules.some(
-          ({ selectors, declarations }) =>
-            declarations.has(property) &&
-            selectors.join(',').includes(`[data-font-${role}="ET Book"]`) &&
-            selectors.join(',').includes(target),
-        );
-      const headings = rules.find(
-        ({ selectors, declarations }) =>
-          declarations.has('font-weight') &&
-          selectors.join(',').startsWith('[data-font-heading="ET Book"] :is(h1,'),
-      );
+    const drawing = (attribute: string, target: string) =>
+      rules.filter(({ selectors }) => {
+        const selector = selectors.join(',');
+        return selector.includes(`[data-${attribute}]`) && selector.includes(target);
+      });
 
-      assert.match(headings?.declarations.get('font-weight') ?? '', /normal/);
-      for (const label of ['section', 'reaction', 'backlinks', 'interact']) {
-        assert.match(headings?.selectors.join(',') ?? '', new RegExp(`:not\\(.*\\.${label}-title`));
-        assert.ok(rule('body', `.${label}-title`, 'font-variant-caps'), label);
+    it('sets ET Book menus and labels as small capitals, and its articles closer', () => {
+      for (const target of ['.kicker', '.section-title', '.interact-title', '.site-nav ul']) {
+        assert.ok(
+          drawing('font-label="ET Book"', target).some(({ declarations }) =>
+            declarations.has('font-variant-caps'),
+          ),
+          target,
+        );
       }
-      assert.ok(rule('body', '.site-nav ul', 'font-variant-caps'));
-      assert.ok(rule('body', 'body', '--font-label'));
-      assert.ok(rule('body', '.blog-post > .e-content', 'line-height'));
+      const article = drawing('font-body="ET Book"', '.blog-post > .e-content');
+      assert.ok(article.some(({ declarations }) => declarations.has('line-height')));
     });
 
-    it('keeps small labels on the sans stack and code on the mono stack', () => {
-      const sans = 'var(--font-label, system-ui, -apple-system, Segoe UI, Roboto, sans-serif)';
+    it('draws each style of headings and labels, and keeps label headings out of the first', () => {
+      const declaredBy = (attribute: string, target: string, property: string) =>
+        drawing(attribute, target)
+          .map(({ declarations }) => declarations.get(property))
+          .find((value) => value !== undefined) ?? '';
+
+      for (const style of ['regular', 'italic', 'mixed']) {
+        assert.match(declaredBy(`style-heading="${style}"`, 'h1', 'font-weight'), /normal/, style);
+        for (const { selectors } of drawing(`style-heading="${style}"`, 'h1')) {
+          assert.match(selectors.join(','), /:not\(.*\.interact-title/);
+        }
+      }
+      assert.equal(declaredBy('style-heading="italic"', 'h1', 'font-style'), 'italic');
+      assert.equal(declaredBy('style-heading="mixed"', '.e-content', 'font-style'), 'italic');
+      assert.equal(declaredBy('style-label="italic"', '.site-nav ul', 'font-style'), 'italic');
+      assert.match(declaredBy('style-label="bold"', '.site-nav ul', 'font-weight'), /bold/);
+    });
+
+    it('sets small labels from --font-label and code on the mono stack', () => {
       const mono = 'ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace';
       for (const label of ['.kicker', '.section-title', '.reaction-title', '.backlinks-title']) {
-        assert.equal(stack(declared(label).get('font-family')), sans, label);
+        assert.equal(declared(label).get('font-family'), 'var(--font-label)', label);
       }
       assert.equal(stack(declared('code').get('font-family')), mono);
     });

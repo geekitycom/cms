@@ -115,14 +115,20 @@ describe('the head of a page with no font chosen', () => {
 
 describe('a typeface the theme ships', () => {
   it('is linked from the theme and named on <html>, with nothing fetched', async () => {
-    const cms = await site({ headingFont: 'ET Book', bodyFont: 'ET Book', colorScheme: 'ocean' });
+    const cms = await site({
+      headingFont: 'ET Book',
+      bodyFont: 'ET Book',
+      labelFont: 'ET Book',
+      colorScheme: 'ocean',
+    });
     const html = await (await cms.app.request('/2026/09/hello/')).text();
 
     assert.match(
       html,
-      /<html [^>]*data-scheme="ocean"[^>]* data-font-heading="ET Book" data-font-body="ET Book">/,
+      /<html [^>]*data-scheme="ocean"[^>]* data-font-heading="ET Book" data-font-body="ET Book" data-font-label="ET Book" data-style-heading="mixed">/,
     );
     assert.ok(html.includes(`--font-body: "ET Book", ${fallbackOf('body')};`));
+    assert.match(html, /-webkit-font-smoothing: auto;/);
     const links = [...html.matchAll(/href="(\/theme\/et-book\/et-book\.css\?v=[0-9a-f]{12})"/g)];
     assert.equal(links.length, 1);
 
@@ -136,6 +142,47 @@ describe('a typeface the theme ships', () => {
     }
     assert.equal(await fontJobs(cms), 0);
     assert.equal(google.requested.length, 0);
+  });
+});
+
+describe('the font of menus and labels', () => {
+  it('is its own choice, which a body font leaves alone', async () => {
+    const body = await (await (await site({ bodyFont: 'ET Book' })).app.request('/')).text();
+    assert.match(body, /data-font-body="ET Book"/);
+    assert.doesNotMatch(body, /font-label/);
+
+    const label = await (await (await site({ labelFont: 'ET Book' })).app.request('/')).text();
+    assert.match(label, /data-font-label="ET Book"/);
+    assert.ok(label.includes(`--font-label: "ET Book", ${fallbackOf('label')};`));
+    assert.doesNotMatch(label, /font-body/);
+  });
+});
+
+describe('the style and strength of the text', () => {
+  it('are named on <html> and in the head only when they differ from the theme’s', async () => {
+    const chosen = await site({
+      headingStyle: 'italic',
+      labelStyle: 'bold',
+      textStrength: 'stronger',
+    });
+    const html = await (await chosen.app.request('/')).text();
+    assert.match(html, /<html [^>]* data-style-heading="italic" data-style-label="bold">/);
+    assert.match(html, /\* \{ -webkit-font-smoothing: auto; \}/);
+
+    for (const asTheme of [{}, { headingStyle: 'bold', textStrength: 'lighter' }]) {
+      const html = await (await (await site(asTheme)).app.request('/')).text();
+      assert.doesNotMatch(html, /data-style-|-webkit-font-smoothing/);
+    }
+  });
+
+  it('brings the heading font in the style the headings are drawn in', async () => {
+    const regular = { weight: 400, italic: false } as const;
+    const cms = await site({ headingFont: 'Fraunces', headingStyle: 'regular' });
+    google.serveFamily([regular], 'Fraunces');
+    const fetched = await cms.fonts.ensure('Fraunces', [regular]);
+    assert.ok(fetched.ok);
+    const html = await (await cms.app.request('/')).text();
+    assert.ok(html.includes(fetched.stylesheet.href));
   });
 });
 
@@ -210,6 +257,17 @@ describe('a chosen font whose files are missing (AC #5)', () => {
     assert.doesNotMatch(goneAgain, /--font-body/);
     await queuedAgain;
     assert.equal(await fontJobs(cms), 1, 'a second loss queues a second fetch');
+  });
+});
+
+describe('body text and labels in one missing family', () => {
+  it('queue one fetch between them', async () => {
+    const cms = await site({ bodyFont: FAMILY, labelFont: FAMILY });
+    const queued = nextJobSent();
+    await head(cms);
+    await queued;
+    await head(cms);
+    assert.equal(await fontJobs(cms), 1);
   });
 });
 

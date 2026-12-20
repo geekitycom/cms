@@ -20,12 +20,20 @@
     "heading": {
       "label": "Headings",
       "fallback": "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif",
-      "families": { "ET Book": "et-book/et-book.css" }
+      "style": "bold",
+      "families": { "ET Book": { "stylesheet": "et-book/et-book.css", "style": "mixed" } }
     },
     "body": {
       "label": "Body text",
       "fallback": "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif",
-      "families": { "ET Book": "et-book/et-book.css" }
+      "strength": "lighter",
+      "families": { "ET Book": { "stylesheet": "et-book/et-book.css", "strength": "stronger" } }
+    },
+    "label": {
+      "label": "Menus and labels",
+      "fallback": "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+      "style": "regular",
+      "families": { "ET Book": { "stylesheet": "et-book/et-book.css" } }
     }
   },
   "areas": [

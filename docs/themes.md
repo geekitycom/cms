@@ -116,7 +116,7 @@ Templates are Nunjucks (decision-4). The default theme lives in
 the package. A visitor's browser loads one plain CSS file, with no script or
 CDN. A site that chooses a typeface on Appearance > Look also loads
 that family's files from the site itself (see
-[Heading and body fonts](settings.md#heading-and-body-fonts)). `pnpm --filter @geekity/cms build:theme` recompiles the stylesheet
+[Typeface](settings.md#typeface)). `pnpm --filter @geekity/cms build:theme` recompiles the stylesheet
 alone. The package's `pretest` runs it before the test suites read the file.
 
 The packaged theme is the Paper design (doc-9) on the andrewshell.org shell
@@ -153,14 +153,14 @@ Microdata. To emit a different graph, a site replaces that one file.
 The stylesheet sets:
 
 - serif body text and headings at an 18px root, read through the `heading` and
-  `body` font roles, with sans for small labels
+  `body` font roles, with sans for menus and labels through the `label` role
 - one column at 42rem
 - ivory paper with near-black text, a rust primary and a blue
   secondary
 - six colour schemes (Paper, Slate, Forest, Plum, Ocean and Ink), each with a
   light and a dark set of the same `--color-*` tokens
-- ET Book, when the site chooses it as its typeface, with small-capital labels
-  and regular or italic headings
+- ET Book, when the site chooses it as its typeface, with small-capital
+  menus and regular or italic headings
 
 Choose the scheme and the mode on **Appearance > Look** in the admin. The screen
 shows each scheme of the theme in use as a card with its page, text, accent and

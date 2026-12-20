@@ -1,7 +1,8 @@
 import type { JobStatus } from '../jobs/types.ts';
 import { cssFontStackWith, isFontFamilyName } from '../theme/font-family.ts';
 import type { CssFontStack } from '../theme/font-family.ts';
-import type { ThemeFont } from '../theme/themes.ts';
+import { TEXT_STRENGTHS } from '../theme/themes.ts';
+import type { RoleStyle, TextStrength, ThemeFont } from '../theme/themes.ts';
 import type { Clock } from '../util/clock.ts';
 import type { FontStyle } from './family.ts';
 import type { FontStore, FontStylesheet } from './store.ts';
@@ -10,28 +11,43 @@ import { themeAssetUrl } from '../theme/assets.ts';
 export const FONT_RETRY_BASE_MS = 60_000;
 export const FONT_RETRY_MAX_MS = 60 * 60 * 1000;
 
+const REGULAR = { weight: 400, italic: false } as const;
+const ITALIC = { weight: 400, italic: true } as const;
+const BOLD = { weight: 700, italic: false } as const;
+const TEXT_STYLES = [REGULAR, ITALIC, BOLD] as const;
+
 export const FONT_ROLES = [
   {
     role: 'heading',
     setting: 'heading_font',
     fileKey: 'headingFont',
-    styles: [{ weight: 700, italic: false }],
+    style: {
+      setting: 'heading_style',
+      fileKey: 'headingStyle',
+      choices: ['bold', 'regular', 'italic', 'mixed'],
+    },
   },
   {
     role: 'body',
     setting: 'body_font',
     fileKey: 'bodyFont',
-    styles: [
-      { weight: 400, italic: false },
-      { weight: 400, italic: true },
-      { weight: 700, italic: false },
-    ],
+    style: undefined,
+  },
+  {
+    role: 'label',
+    setting: 'label_font',
+    fileKey: 'labelFont',
+    style: {
+      setting: 'label_style',
+      fileKey: 'labelStyle',
+      choices: ['regular', 'italic', 'bold'],
+    },
   },
 ] as const satisfies readonly {
   role: string;
   setting: string;
   fileKey: string;
-  styles: readonly FontStyle[];
+  style: { setting: string; fileKey: string; choices: readonly RoleStyle[] } | undefined;
 }[];
 
 export type FontRole = (typeof FONT_ROLES)[number];
@@ -55,14 +71,78 @@ export function declaredFontRoles(
   });
 }
 
+const HEADING_STYLES: Readonly<Record<RoleStyle, readonly FontStyle[]>> = {
+  regular: [REGULAR],
+  italic: [ITALIC],
+  mixed: [REGULAR, ITALIC],
+  bold: [BOLD],
+};
+
+/** The styles of a family the role needs from Google when it is drawn in `style`. */
+export function neededStyles(role: FontRole, style: RoleStyle | undefined): readonly FontStyle[] {
+  return role.role === 'heading' ? HEADING_STYLES[style ?? 'bold'] : TEXT_STYLES;
+}
+
+/**
+ * The style the role is drawn in: the one the site named, else the theme's
+ * default for the family. `undefined` where the theme draws only one.
+ */
+export function drawnStyle(
+  font: ThemeFont,
+  role: FontRole,
+  family: string,
+  named: unknown,
+): RoleStyle | undefined {
+  if (font.style === undefined || role.style === undefined) return undefined;
+  const choices: readonly RoleStyle[] = role.style.choices;
+  return choices.find((each) => each === named) ?? font.families.get(family)?.style ?? font.style;
+}
+
+/** The strength text is drawn in: the one the site named, else the theme's default for the body font. */
+export function drawnStrength(
+  body: ThemeFont | undefined,
+  family: string,
+  named: unknown,
+): TextStrength | undefined {
+  if (body?.strength === undefined) return undefined;
+  return (
+    TEXT_STRENGTHS.find((each) => each === named) ??
+    body.families.get(family)?.strength ??
+    body.strength
+  );
+}
+
+function styleSetting(site: Readonly<Record<string, unknown>>, role: FontRole): unknown {
+  return role.style === undefined ? undefined : site[role.style.fileKey];
+}
+
+/** What a page must say to be drawn in other than the theme's default style and strength. */
+export function pageStyles(
+  site: Readonly<Record<string, unknown>>,
+  declared: readonly ThemeFont[],
+): { readonly roleStyles: { role: string; style: RoleStyle }[]; readonly strength?: TextStrength } {
+  const fonts = chosenFonts(site, declared);
+  const body = fonts.find(({ role }) => role.role === 'body');
+  const strength = drawnStrength(body?.font, body?.family ?? '', site['textStrength']);
+  return {
+    roleStyles: fonts.flatMap(({ font, role, family }) => {
+      const style = drawnStyle(font, role, family, styleSetting(site, role));
+      return style === undefined || style === font.style ? [] : [{ role: role.role, style }];
+    }),
+    ...(strength === undefined || strength === body?.font.strength ? {} : { strength }),
+  };
+}
+
 /** The stylesheet of a family the theme ships for this role, or `undefined` for any other. */
 export function shippedStylesheet(
   font: ThemeFont,
   family: string,
   themeDirs: readonly string[],
 ): FontStylesheet | undefined {
-  const file = font.families.get(family);
-  return file === undefined ? undefined : { family, href: themeAssetUrl(file, themeDirs) };
+  const shipped = font.families.get(family);
+  return shipped === undefined
+    ? undefined
+    : { family, href: themeAssetUrl(shipped.stylesheet, themeDirs) };
 }
 
 function chosenFonts(
@@ -169,11 +249,12 @@ export function createPageFonts(
   return (site, declared, themeDirs) =>
     chosenFonts(site, declared).flatMap(({ font, role, family }) => {
       if (!isFontFamilyName(family)) return [];
-      const key = `${family}\n${role.role}`;
+      const styles = neededStyles(role, drawnStyle(font, role, family, styleSetting(site, role)));
+      const key = `${family}\n${JSON.stringify(styles)}`;
       const stylesheet =
-        shippedStylesheet(font, family, themeDirs) ?? store.stylesheet(family, role.styles);
+        shippedStylesheet(font, family, themeDirs) ?? store.stylesheet(family, styles);
       if (stylesheet === undefined) {
-        wanted(key, family, role.styles);
+        wanted(key, family, styles);
         return [];
       }
       fetching.delete(key);

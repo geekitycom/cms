@@ -36,6 +36,9 @@ import type {
 import {
   chooseTheme,
   COLOR_MODES,
+  ROLE_STYLES,
+  TEXT_STRENGTHS,
+  THEME_DEFAULT,
   colorSchemeProblem,
   PACKAGED_THEME,
   themeNameProblem,
@@ -651,6 +654,32 @@ export const SITE = declareNamespace({
       type: optionalText,
       default: '',
       description: 'The theme or Google Fonts family for body text. Empty means the theme stack.',
+      check: fontFamily,
+    },
+    heading_style: {
+      fileKey: 'headingStyle',
+      type: oneOf([THEME_DEFAULT, ...ROLE_STYLES]),
+      default: THEME_DEFAULT,
+      description: 'The style of headings. default leaves it to the theme and the font.',
+    },
+    label_style: {
+      fileKey: 'labelStyle',
+      type: oneOf([THEME_DEFAULT, 'regular', 'italic', 'bold']),
+      default: THEME_DEFAULT,
+      description: 'The style of menus and labels. default leaves it to the theme and the font.',
+    },
+    text_strength: {
+      fileKey: 'textStrength',
+      type: oneOf([THEME_DEFAULT, ...TEXT_STRENGTHS]),
+      default: THEME_DEFAULT,
+      description: 'How heavily macOS draws text. default leaves it to the theme and the font.',
+    },
+    label_font: {
+      fileKey: 'labelFont',
+      type: optionalText,
+      default: '',
+      description:
+        'The theme or Google Fonts family for menus and labels. Empty means the theme stack.',
       check: fontFamily,
     },
     locale: {

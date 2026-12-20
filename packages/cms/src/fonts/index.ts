@@ -9,6 +9,10 @@ export {
   FONT_RETRY_BASE_MS,
   createPageFonts,
   declaredFontRoles,
+  drawnStrength,
+  drawnStyle,
+  neededStyles,
+  pageStyles,
   shippedStylesheet,
 } from './roles.ts';
 export type { FontRole, PageFont, PageFontsOptions } from './roles.ts';

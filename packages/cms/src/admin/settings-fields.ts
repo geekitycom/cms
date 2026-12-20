@@ -48,7 +48,11 @@ type OffTheForm =
   | 'color_scheme'
   | 'color_mode'
   | 'heading_font'
-  | 'body_font';
+  | 'body_font'
+  | 'label_font'
+  | 'heading_style'
+  | 'label_style'
+  | 'text_strength';
 
 type FormKey = Exclude<keyof SiteSettings, OffTheForm>;
 

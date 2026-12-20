@@ -145,8 +145,11 @@ export interface ThemeFont {
   readonly property: `--font-${string}`;
   /** The `font-family` list the role uses when the site sets no font. */
   readonly fallback: CssFontStack;
-  /** The families the theme ships, each with its `@font-face` stylesheet under `static/`. */
-  readonly families: ReadonlyMap<string, string>;
+  /** The style the stylesheet draws the role in, when it can draw the others too. */
+  readonly style?: RoleStyle;
+  /** The strength the stylesheet draws all text in, on the `body` role. */
+  readonly strength?: TextStrength;
+  readonly families: ReadonlyMap<string, ShippedFamily>;
 }
 
 /**
@@ -156,6 +159,27 @@ export interface ThemeFont {
 export const COLOR_MODES = ['system', 'light', 'dark'] as const;
 
 export type ColorMode = (typeof COLOR_MODES)[number];
+
+/** How a font role is drawn. `mixed` is regular, with italic headings inside the text. */
+export const ROLE_STYLES = ['bold', 'regular', 'italic', 'mixed'] as const;
+
+export type RoleStyle = (typeof ROLE_STYLES)[number];
+
+/** How heavily macOS draws text. */
+export const TEXT_STRENGTHS = ['lighter', 'stronger'] as const;
+
+export type TextStrength = (typeof TEXT_STRENGTHS)[number];
+
+/** The value of a style or strength setting that leaves the choice to the theme. */
+export const THEME_DEFAULT = 'default';
+
+/** A family the theme ships, and what it is drawn in where that is not the role's own default. */
+export interface ShippedFamily {
+  /** Its `@font-face` stylesheet, under `static/`. */
+  readonly stylesheet: string;
+  readonly style?: RoleStyle;
+  readonly strength?: TextStrength;
+}
 
 /**
  * Why `name` cannot be the `colorScheme` of a site whose theme draws
@@ -332,15 +356,27 @@ function themeSchemesOf(value: unknown, fallback: ThemeColors['themeColor']): Th
 
 const SHIPPED_STYLESHEET = /^(?:[\w-]+\/)*[\w-]+\.css$/;
 
-function shippedFamiliesOf(value: unknown): Map<string, string> {
-  return new Map(
-    Object.entries(isRecord(value) ? value : {}).filter(
-      (entry): entry is [string, string] =>
-        isFontFamilyName(entry[0]) &&
-        typeof entry[1] === 'string' &&
-        SHIPPED_STYLESHEET.test(entry[1]),
-    ),
-  );
+function drawnAs(entry: Record<string, unknown>): {
+  style?: RoleStyle;
+  strength?: TextStrength;
+} {
+  const style = ROLE_STYLES.find((each) => each === entry['style']);
+  const strength = TEXT_STRENGTHS.find((each) => each === entry['strength']);
+  return {
+    ...(style === undefined ? {} : { style }),
+    ...(strength === undefined ? {} : { strength }),
+  };
+}
+
+function shippedFamiliesOf(value: unknown): Map<string, ShippedFamily> {
+  const families = new Map<string, ShippedFamily>();
+  for (const [name, entry] of Object.entries(isRecord(value) ? value : {})) {
+    if (!isFontFamilyName(name) || !isRecord(entry)) continue;
+    const { stylesheet } = entry;
+    if (typeof stylesheet !== 'string' || !SHIPPED_STYLESHEET.test(stylesheet)) continue;
+    families.set(name, { stylesheet, ...drawnAs(entry) });
+  }
+  return families;
 }
 
 function themeFontsOf(value: unknown): ThemeFont[] {
@@ -360,6 +396,7 @@ function themeFontsOf(value: unknown): ThemeFont[] {
       label: words === '' ? role : words,
       property: `--font-${role}`,
       fallback: stack,
+      ...drawnAs(entry as Record<string, unknown>),
       families: shippedFamiliesOf(families),
     });
   }

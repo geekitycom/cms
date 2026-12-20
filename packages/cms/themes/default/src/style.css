@@ -428,7 +428,7 @@
   --color-error: var(--color-error);
   --font-heading: var(--font-heading);
   --font-body: var(--font-body);
-  --font-sans: var(--font-label, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
+  --font-sans: var(--font-label);
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
 }
 
@@ -469,6 +469,7 @@
     --font-heading:
       'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
     --font-body: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+    --font-label: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   }
 
   /* `scrollbar-gutter` keeps the scrollbar's room whether or not the page is
@@ -1770,9 +1771,8 @@
     overflow: hidden;
   }
 
-  /* ET Book, under any scheme: regular and italic headings, small-capital
-     labels, and the weight of the Tufte CSS page. `antialiased` thins the type
-     on macOS. */
+  /* ET Book, under any scheme: small-capital labels and the spacing of the
+     Tufte CSS page. */
   [data-font-heading='ET Book']
     :is(h1, h2, h3, h4, h5, h6):not(
       .section-title,
@@ -1780,20 +1780,7 @@
       .backlinks-title,
       .interact-title
     ) {
-    @apply font-normal tracking-normal subpixel-antialiased;
-  }
-
-  [data-font-heading='ET Book'] .header-link-home {
-    @apply font-normal italic subpixel-antialiased;
-  }
-
-  [data-font-heading='ET Book'] :is(.e-content, .page-body) :is(h2, h3, h4, h5, h6) {
-    @apply italic;
-  }
-
-  [data-font-body='ET Book'] body {
-    --font-label: var(--font-body);
-    @apply subpixel-antialiased;
+    @apply tracking-normal;
   }
 
   [data-font-body='ET Book'] .blog-post > .e-content,
@@ -1802,18 +1789,74 @@
     @apply leading-[1.543];
   }
 
-  [data-font-body='ET Book'] .kicker,
-  [data-font-body='ET Book']
+  [data-font-label='ET Book'] .kicker,
+  [data-font-label='ET Book']
     :is(.section-title, .reaction-title, .backlinks-title, .interact-title),
-  [data-font-body='ET Book'] .site-nav ul {
+  [data-font-label='ET Book'] .site-nav ul {
     @apply text-base font-normal tracking-wide normal-case;
     font-variant-caps: all-small-caps;
   }
 
-  [data-font-body='ET Book'] .has-sidenotes .footnote-item {
+  [data-font-label='ET Book'] .has-sidenotes .footnote-item {
     @variant sidenotes {
       @apply text-[0.85rem];
     }
+  }
+
+  /* The style of a role, where it is not the one above. */
+  [data-style-heading='regular']
+    :is(h1, h2, h3, h4, h5, h6, .header-link-home):not(
+      .section-title,
+      .reaction-title,
+      .backlinks-title,
+      .interact-title
+    ),
+  [data-style-heading='mixed']
+    :is(h1, h2, h3, h4, h5, h6, .header-link-home):not(
+      .section-title,
+      .reaction-title,
+      .backlinks-title,
+      .interact-title
+    ) {
+    @apply font-normal;
+  }
+
+  [data-style-heading='italic']
+    :is(h1, h2, h3, h4, h5, h6, .header-link-home):not(
+      .section-title,
+      .reaction-title,
+      .backlinks-title,
+      .interact-title
+    ),
+  [data-style-label='italic']
+    :is(
+      .kicker,
+      .kicker-kind,
+      .section-title,
+      .reaction-title,
+      .backlinks-title,
+      .interact-title,
+      .site-nav ul
+    ) {
+    @apply font-normal italic;
+  }
+
+  [data-style-heading='mixed']
+    :is(.header-link-home, .e-content :is(h2, h3, h4, h5, h6), .page-body :is(h2, h3, h4, h5, h6)) {
+    @apply italic;
+  }
+
+  [data-style-label='bold']
+    :is(
+      .kicker,
+      .kicker-kind,
+      .section-title,
+      .reaction-title,
+      .backlinks-title,
+      .interact-title,
+      .site-nav ul
+    ) {
+    @apply font-bold;
   }
 }
 
