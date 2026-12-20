@@ -89,18 +89,13 @@ export function drawnStyle(font: ThemeFont, role: FontRole, named: unknown): Rol
   return ROLE_STYLES.find((each) => each === named) ?? font.style;
 }
 
-/** The strength text is drawn in: the one the site named, else the theme's default for the body font. */
+/** The strength text is drawn in, or `undefined` where the theme draws only one. */
 export function drawnStrength(
   body: ThemeFont | undefined,
-  family: string,
   named: unknown,
 ): TextStrength | undefined {
   if (body?.strength === undefined) return undefined;
-  return (
-    TEXT_STRENGTHS.find((each) => each === named) ??
-    body.families.get(family)?.strength ??
-    body.strength
-  );
+  return TEXT_STRENGTHS.find((each) => each === named) ?? body.strength;
 }
 
 function styleSetting(site: Readonly<Record<string, unknown>>, role: FontRole): unknown {
@@ -114,7 +109,7 @@ export function pageStyles(
 ): { readonly roleStyles: { role: string; style: RoleStyle }[]; readonly strength?: TextStrength } {
   const fonts = chosenFonts(site, declared);
   const body = fonts.find(({ role }) => role.role === 'body');
-  const strength = drawnStrength(body?.font, body?.family ?? '', site['textStrength']);
+  const strength = drawnStrength(body?.font, site['textStrength']);
   return {
     roleStyles: fonts.flatMap(({ font, role }) => {
       const style = drawnStyle(font, role, styleSetting(site, role));
@@ -130,10 +125,10 @@ export function shippedStylesheet(
   family: string,
   themeDirs: readonly string[],
 ): FontStylesheet | undefined {
-  const shipped = font.families.get(family);
-  return shipped === undefined
+  const stylesheet = font.families.get(family);
+  return stylesheet === undefined
     ? undefined
-    : { family, href: themeAssetUrl(shipped.stylesheet, themeDirs) };
+    : { family, href: themeAssetUrl(stylesheet, themeDirs) };
 }
 
 function chosenFonts(

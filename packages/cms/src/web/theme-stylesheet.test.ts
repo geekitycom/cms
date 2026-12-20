@@ -241,6 +241,17 @@ describe('the default theme stylesheet', () => {
           target,
         );
       }
+      for (const role of ['heading', 'body', 'label']) {
+        const declared = rules.filter(({ selectors }) =>
+          selectors.join(',').includes(`[data-font-${role}="ET Book"]`),
+        );
+        assert.ok(declared.length > 0);
+        for (const { declarations } of declared) {
+          for (const property of ['font-weight', 'font-style', '-webkit-font-smoothing']) {
+            assert.ok(!declarations.has(property), `${role} leaves ${property} to its own setting`);
+          }
+        }
+      }
       const article = drawing('font-body="ET Book"', '.blog-post > .e-content');
       assert.ok(article.some(({ declarations }) => declarations.has('line-height')));
     });

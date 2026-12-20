@@ -137,7 +137,7 @@
                   <fieldset data-typeface-choice{% if font.style %} data-theme-style="{{ font.style.themeDefault }}"{% endif %}>
                     {% call field.select('font-' + font.role, font.fields.select, 'Font', error=(font.problem if not font.customChosen else '')) %}
                       {% for option in font.options %}
-                        <option value="{{ option.value }}"{% if option.strength %} data-strength="{{ option.strength }}"{% endif %}{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
+                        <option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
                       {% endfor %}
                     {% endcall %}
                     <div data-font-custom>
@@ -164,7 +164,7 @@
             <fieldset class="fieldset mt-6 max-w-md" data-strength-group>
               <legend class="fieldset-legend">Text strength on a Mac</legend>
               {{ field.checkbox('text-strength-default', strength.defaultField, 'Theme’s default', checked=strength.themeDefault) }}
-              <fieldset data-typeface-choice>
+              <fieldset data-typeface-choice data-theme-strength="{{ strength.themeStrength }}">
                 {% call field.select('text-strength', strength.field, 'Strength', error=strength.problem, hint='Applies to all the site’s text. Other systems ignore it.') %}
                   {% for option in strength.options %}
                     <option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>

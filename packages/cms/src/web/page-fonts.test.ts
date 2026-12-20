@@ -128,7 +128,7 @@ describe('a typeface the theme ships', () => {
       /<html [^>]*data-scheme="ocean"[^>]* data-font-heading="ET Book" data-font-body="ET Book" data-font-label="ET Book">/,
     );
     assert.ok(html.includes(`--font-body: "ET Book", ${fallbackOf('body')};`));
-    assert.match(html, /-webkit-font-smoothing: auto;/);
+    assert.doesNotMatch(html, /data-style-|-webkit-font-smoothing/);
     const links = [...html.matchAll(/href="(\/theme\/et-book\/et-book\.css\?v=[0-9a-f]{12})"/g)];
     assert.equal(links.length, 1);
 

@@ -84,10 +84,6 @@ interface Option {
   selected: boolean;
 }
 
-interface FontOption extends Option {
-  strength: TextStrength | undefined;
-}
-
 function optionsOf<Value extends string>(
   labels: Readonly<Record<Value, string>>,
   values: readonly Value[],
@@ -117,7 +113,7 @@ interface FontControl {
   open: boolean;
   themeDefault: boolean;
   fields: { themeDefault: string; select: string; custom: string };
-  options: FontOption[];
+  options: Option[];
   style: { field: string; themeDefault: RoleStyle; options: Option[] } | undefined;
   custom: string;
   customChosen: boolean;
@@ -175,7 +171,6 @@ function fontControl(
   ].map((option) => ({
     ...option,
     selected: option.value === choice.picked,
-    strength: drawnStrength(font, option.value, THEME_DEFAULT),
   }));
   const family = familyOf(choice);
   const style = drawnStyle(font, role, choice.style);
@@ -399,9 +394,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
     const open = roles.find(({ role }) => role.role === asked) ?? roles[0];
     const body = roles.find(({ role }) => role.role === 'body')?.font;
     const savedStrength = fontsSubmitted?.strength ?? site.text_strength;
-    const submittedBody = fontsSubmitted?.submitted.get('body');
-    const bodyFamily = submittedBody === undefined ? site.body_font : familyOf(submittedBody);
-    const strength = drawnStrength(body, bodyFamily, savedStrength);
+    const strength = drawnStrength(body, savedStrength);
     const fonts = roles.map(({ font, role }) => {
       const family = site[role.setting];
       const named = role.style === undefined ? THEME_DEFAULT : site[role.style.setting];
@@ -429,12 +422,13 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
       fonts,
       fontProblems: fontsSubmitted?.fontProblems,
       strength:
-        strength === undefined
+        strength === undefined || body?.strength === undefined
           ? undefined
           : {
               field: TEXT_STRENGTH_FIELD,
               defaultField: defaultField(TEXT_STRENGTH_FIELD),
               themeDefault: savedStrength === THEME_DEFAULT,
+              themeStrength: body.strength,
               problem: fontsSubmitted?.strengthProblem,
               options: optionsOf(STRENGTH_LABELS, TEXT_STRENGTHS, strength),
             },

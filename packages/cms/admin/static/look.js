@@ -6,7 +6,6 @@
    restores the fields when somebody comes back to the page. */
 (function () {
   var strengthGroup = document.querySelector('[data-strength-group]');
-  var bodySelect = document.getElementById('font-body');
   var updates = Array.prototype.map.call(document.querySelectorAll('[data-font-role]'), enhance);
 
   if (strengthGroup) strengthGroup.addEventListener('change', updateStrength);
@@ -33,10 +32,7 @@
     var style = document.getElementById('font-' + role + '-style');
     var choice = group.querySelector('[data-typeface-choice]');
 
-    group.addEventListener('input', function () {
-      update();
-      updateStrength();
-    });
+    group.addEventListener('input', update);
     return update;
 
     function update() {
@@ -53,8 +49,10 @@
   function updateStrength() {
     if (!strengthGroup) return;
     var themeDefault = strengthGroup.querySelector('input[type="checkbox"]').checked;
-    var strength = document.getElementById('text-strength');
-    if (themeDefault) strength.value = chosen(bodySelect).getAttribute('data-strength');
-    strengthGroup.querySelector('[data-typeface-choice]').disabled = themeDefault;
+    var choice = strengthGroup.querySelector('[data-typeface-choice]');
+    if (themeDefault) {
+      document.getElementById('text-strength').value = choice.getAttribute('data-theme-strength');
+    }
+    choice.disabled = themeDefault;
   }
 })();

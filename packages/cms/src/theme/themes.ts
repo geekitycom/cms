@@ -149,7 +149,8 @@ export interface ThemeFont {
   readonly style?: RoleStyle;
   /** The strength the stylesheet draws all text in, on the `body` role. */
   readonly strength?: TextStrength;
-  readonly families: ReadonlyMap<string, ShippedFamily>;
+  /** The families the theme ships, each with its `@font-face` stylesheet under `static/`. */
+  readonly families: ReadonlyMap<string, string>;
 }
 
 /**
@@ -172,13 +173,6 @@ export type TextStrength = (typeof TEXT_STRENGTHS)[number];
 
 /** The value of a style or strength setting that leaves the choice to the theme. */
 export const THEME_DEFAULT = 'default';
-
-/** A family the theme ships, and the strength it is drawn in where that is not the role's own. */
-export interface ShippedFamily {
-  /** Its `@font-face` stylesheet, under `static/`. */
-  readonly stylesheet: string;
-  readonly strength?: TextStrength;
-}
 
 /**
  * Why `name` cannot be the `colorScheme` of a site whose theme draws
@@ -367,14 +361,11 @@ function drawnAs(entry: Record<string, unknown>): {
   };
 }
 
-function shippedFamiliesOf(value: unknown): Map<string, ShippedFamily> {
-  const families = new Map<string, ShippedFamily>();
-  for (const [name, entry] of Object.entries(isRecord(value) ? value : {})) {
-    if (!isFontFamilyName(name) || !isRecord(entry)) continue;
-    const { stylesheet } = entry;
-    if (typeof stylesheet !== 'string' || !SHIPPED_STYLESHEET.test(stylesheet)) continue;
-    const { strength } = drawnAs(entry);
-    families.set(name, { stylesheet, ...(strength === undefined ? {} : { strength }) });
+function shippedFamiliesOf(value: unknown): Map<string, string> {
+  const families = new Map<string, string>();
+  for (const [name, stylesheet] of Object.entries(isRecord(value) ? value : {})) {
+    if (!isFontFamilyName(name) || typeof stylesheet !== 'string') continue;
+    if (SHIPPED_STYLESHEET.test(stylesheet)) families.set(name, stylesheet);
   }
   return families;
 }

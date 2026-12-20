@@ -119,9 +119,8 @@ needs no rule for it.
 
 ### Families a theme ships
 
-`families` maps a family name to an object. `stylesheet` is the path of its
-`@font-face` stylesheet under the theme's `static/` directory. `strength` is optional, and is the
-default for this family where it differs from the role's own:
+`families` maps a family name to the path of its `@font-face` stylesheet under
+the theme's `static/` directory:
 
 ```json
 "fonts": {
@@ -129,9 +128,7 @@ default for this family where it differs from the role's own:
     "label": "Body text",
     "fallback": "Georgia, serif",
     "strength": "lighter",
-    "families": {
-      "ET Book": { "stylesheet": "et-book/et-book.css", "strength": "stronger" }
-    }
+    "families": { "ET Book": "et-book/et-book.css" }
   }
 }
 ```

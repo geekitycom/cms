@@ -427,11 +427,11 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
             label: 'Body text',
             fallback: SERIF,
             families: {
-              'Own Face': { stylesheet: 'faces/own-face.css', style: 'loud', strength: 'stronger' },
-              'Bad"Name': { stylesheet: 'faces/bad.css' },
-              'Up And Out': { stylesheet: '../secret.css' },
-              Elsewhere: { stylesheet: 'https://example.com/font.css' },
-              'Not A Path': 'faces/plain.css',
+              'Own Face': 'faces/own-face.css',
+              'Bad"Name': 'faces/bad.css',
+              'Up And Out': '../secret.css',
+              Elsewhere: 'https://example.com/font.css',
+              'Not A Path': 7,
             },
           },
           caption: { fallback: '"Gill Sans", sans-serif' },
@@ -456,9 +456,7 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
         label: 'Body text',
         property: '--font-body',
         fallback: SERIF,
-        families: new Map([
-          ['Own Face', { stylesheet: 'faces/own-face.css', strength: 'stronger' }],
-        ]),
+        families: new Map([['Own Face', 'faces/own-face.css']]),
       },
       {
         role: 'caption',
@@ -527,7 +525,7 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
         property: '--font-heading',
         fallback: SERIF,
         style: 'bold',
-        families: new Map([['ET Book', { stylesheet }]]),
+        families: new Map([['ET Book', stylesheet]]),
       },
       {
         role: 'body',
@@ -535,7 +533,7 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
         property: '--font-body',
         fallback: SERIF,
         strength: 'lighter',
-        families: new Map([['ET Book', { stylesheet, strength: 'stronger' }]]),
+        families: new Map([['ET Book', stylesheet]]),
       },
       {
         role: 'label',
@@ -543,7 +541,7 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
         property: '--font-label',
         fallback: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
         style: 'regular',
-        families: new Map([['ET Book', { stylesheet }]]),
+        families: new Map([['ET Book', stylesheet]]),
       },
     ]);
   });

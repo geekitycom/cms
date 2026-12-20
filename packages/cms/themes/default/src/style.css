@@ -1793,7 +1793,7 @@
   [data-font-label='ET Book']
     :is(.section-title, .reaction-title, .backlinks-title, .interact-title),
   [data-font-label='ET Book'] .site-nav ul {
-    @apply text-base font-normal tracking-wide normal-case;
+    @apply text-base tracking-wide normal-case;
     font-variant-caps: all-small-caps;
   }
 

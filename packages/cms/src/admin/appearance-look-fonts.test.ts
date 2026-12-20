@@ -315,13 +315,13 @@ describe('saving the fonts (AC #3)', () => {
     assert.match(roleFieldset(html, 'body'), /<select id="font-body-style-fixed"[^>]* disabled/);
   });
 
-  it('keeps the theme’s style and shows the strength a shipped typeface is drawn in', async () => {
+  it('keeps the theme’s style and strength under another typeface', async () => {
     const { agent } = await site({ settings: { headingFont: 'ET Book', bodyFont: 'ET Book' } });
     const html = await (await screen(agent)).text();
 
     assert.doesNotMatch(html, /<input id="font-heading-default"[^>]* checked/);
     assert.match(roleFieldset(html, 'heading'), /<option value="bold" selected>/);
-    assert.match(html, /<option value="stronger" selected>/);
+    assert.match(html, /<option value="lighter" selected>/);
   });
 
   it('drops the choices under a ticked default', async () => {
@@ -356,17 +356,6 @@ describe('saving the fonts (AC #3)', () => {
     const { agent } = await site();
     const html = await (await screen(agent)).text();
     assert.match(html, /<script defer src="\/admin\/_static\/look\.js\?v=[^"]+"><\/script>/);
-  });
-
-  it('shows the strength the submitted body font is drawn in when a save is refused', async () => {
-    const { agent } = await site();
-    const response = await save(agent, {
-      heading_font: 'custom',
-      body_font: 'ET Book',
-      text_strength_default: '1',
-    });
-    assert.equal(response.status, 400);
-    assert.match(await response.text(), /<option value="stronger" selected>/);
   });
 
   it('leaves alone the style and strength a theme does not offer', async () => {
