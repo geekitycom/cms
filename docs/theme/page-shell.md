@@ -62,24 +62,6 @@ The license is `license`. On a post, it is the post's own license from its
 `license` front matter. Otherwise it is the site's license from Settings >
 General. A site with no license prints nothing.
 
-**The breadcrumb** opens `<main>` on a page with a place in the site's
-hierarchy (TASK-150): a post filed under a category, and a category, tag or
-author archive. It is `nav.breadcrumbs`, labelled `Breadcrumb`, holding an
-`ol`. The items are:
-
-1. Home.
-2. On a post, the post's first category and then the post. On an archive, the
-   archive's term or person.
-3. `Page N`, past page one.
-
-Every crumb except the last is a link. The last crumb is the page itself, a
-`span` with `aria-current="page"`. A post's own crumb is not
-printed, because its title is the heading below. The trail is `breadcrumbs`, a list of
-`{ name, url }` that `layouts/base.njk` sets before it prints anything. The
-JSON-LD prints the whole list, so the two match except for a post's own crumb. Every other page has an empty trail and prints nothing. To hide the
-visible breadcrumb, empty the `breadcrumbs` block. The `BreadcrumbList` stays
-in the graph.
-
 Webrings, badges and other markup that is not a link are not in the package,
 by design. Put them in a site theme's `footer` block:
 
@@ -1372,8 +1354,9 @@ graph holds:
     match (see [The head](#the-head)).
   - Its `license` is the page's license URL, the front matter's over the
     site's. It is absent when there is no license.
-- `BreadcrumbList` wherever the page prints a breadcrumb (see
-  [The page shell](page-shell.md)). It has one `ListItem` per crumb, with its
+- `BreadcrumbList` on a page with a place in the site's hierarchy: Home, then a
+  post's first category and the post, or the term or person of an archive, then
+  `Page N` past page one. The page shows no breadcrumb. It has one `ListItem` per crumb, with its
   `position`, its `name` and its absolute URL as `item`.
 
 To use a different graph, with more types, an `Organization` publisher or

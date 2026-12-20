@@ -608,8 +608,9 @@ ET Book is the typeface of the Tufte CSS project. It works with every colour
 scheme. Like
 any other font, it changes only the typeface. Its files come with the
 theme, so saving it downloads nothing. ET Book has no bold italic and lacks
-some letters outside Western European languages, such as ł and š. The browser
-draws those letters in the theme's own stack.
+some letters outside Western European languages, such as ł and š, and its files
+draw the single angle quotes (‹ ›) wrong. The browser draws those characters in
+the theme's own stack.
 
 A role needs these styles from a Google Fonts family:
 

@@ -132,6 +132,8 @@ describe('a typeface the theme ships', () => {
     const css = await (await cms.app.request(links[0]?.[1] ?? '')).text();
     const files = [...css.matchAll(/url\('([^']+)'\)/g)].map(([, file]) => file ?? '');
     assert.equal(files.length, 3);
+    const ranges = [...css.matchAll(/unicode-range: ([^;]+);/g)].map(([, range]) => range);
+    assert.deepEqual(ranges, Array(3).fill('U+0-2038, U+203B-10FFFF'), 'without ‹ and ›');
     for (const file of files) {
       const font = await cms.app.request(`/theme/et-book/${file}`);
       assert.equal(font.status, 200);

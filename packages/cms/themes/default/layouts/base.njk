@@ -23,8 +23,6 @@
                       adds to it.
     alternates        <link rel="alternate"> tags, where the feeds go
     header            the site header, with the site menu
-    breadcrumbs       the trail at the top of <main>; empty it to print none
-                      (the JSON-LD keeps its BreadcrumbList)
     content           the page body
     footer            the site footer
     scripts           scripts at the end of <body>
@@ -76,9 +74,9 @@
 {% set isAuthorArchive = pagination and author.url and url and (author.url in url) %}
 {#- Where this page sits, as `{ name, url }` from the front page down to it
     (TASK-150): a post under its first category, and an archive under the
-    front page, with a crumb of its own past page one. The visible breadcrumb
-    and the JSON-LD both print this list; on a post the breadcrumb leaves the post itself out.
-    Every other page has no hierarchy worth showing and an empty trail. -#}
+    front page, with a crumb of its own past page one. Only the JSON-LD
+    prints this list. Every other page has no hierarchy worth naming and an
+    empty trail. -#}
 {% set crumbs = [] %}
 {% if pagination and category %}
 {% set _ = crumbs.push({ "name": category, "url": "/" + (site.categoryBase or "category") + "/" + (category | urlencode) + "/" }) %}
@@ -335,7 +333,6 @@
       {% endblock %}
 
       <main id="main">
-        {% block breadcrumbs %}{% include "partials/breadcrumbs.njk" %}{% endblock %}
         {% block content %}{% endblock %}
       </main>
 
