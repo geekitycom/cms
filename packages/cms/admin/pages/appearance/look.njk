@@ -110,6 +110,9 @@
 
         <form method="post" action="{{ fontsUrl }}">
           <input type="hidden" name="csrf_token" value="{{ csrfToken }}" />
+          <noscript>
+            <p class="label mb-3 block whitespace-normal">Untick “Theme’s default” to use the fields below it.</p>
+          </noscript>
           <div data-typeface class="grid grid-cols-1 gap-6 md:grid-cols-[16rem_1fr]">
             <fieldset class="fieldset content-start">
               <legend class="fieldset-legend">Set the font for</legend>

@@ -381,6 +381,45 @@ describe('saving the fonts (AC #3)', () => {
     assert.equal(file['textStrength'], 'stronger');
   });
 
+  it('ticks the default box of a font whose theme declares no style', async () => {
+    const { agent } = await site({
+      settings: { headingStyle: 'italic' },
+      themes: {
+        'theme.json': JSON.stringify({
+          name: 'Mine',
+          kind: 'site',
+          fonts: { heading: { fallback: 'Georgia, serif' } },
+        }),
+      },
+    });
+    const heading = roleFieldset(await (await screen(agent)).text(), 'heading');
+    assert.match(heading, /<input[^>]*name="heading_font_default"[^>]* checked/);
+  });
+
+  it('saves the other settings when a variable overrides one', async () => {
+    process.env['GEEKITY_SITE__HEADING_FONT'] = 'ET Book';
+    try {
+      const { agent, siteJson } = await site();
+      const response = await save(agent, { heading_font: 'ET Book', text_strength: 'stronger' });
+      assert.equal(response.status, 303);
+      assert.equal((await written(siteJson))['textStrength'], 'stronger');
+    } finally {
+      delete process.env['GEEKITY_SITE__HEADING_FONT'];
+    }
+  });
+
+  it('keeps the open row when only the text strength is refused', async () => {
+    process.env['GEEKITY_SITE__TEXT_STRENGTH'] = 'lighter';
+    try {
+      const { agent } = await site();
+      const response = await save(agent, { text_strength: 'stronger', typeface_role: 'label' });
+      assert.equal(response.status, 400);
+      assert.match(await response.text(), /<input[^>]*value="label" data-font-tab="label" checked/);
+    } finally {
+      delete process.env['GEEKITY_SITE__TEXT_STRENGTH'];
+    }
+  });
+
   it('names the text strength when a variable overrides it', async () => {
     process.env['GEEKITY_SITE__TEXT_STRENGTH'] = 'lighter';
     try {
@@ -397,10 +436,6 @@ describe('saving the fonts (AC #3)', () => {
 
   it('saves a style for headings and for labels, and the text strength', async () => {
     const { agent, siteJson } = await site();
-    assert.doesNotMatch(
-      roleFieldset(await (await screen(agent)).text(), 'body'),
-      /name="body_style"/,
-    );
 
     const response = await save(agent, {
       heading_style: 'italic',

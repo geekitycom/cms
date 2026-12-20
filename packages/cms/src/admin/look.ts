@@ -140,7 +140,7 @@ function offeredFamilies(font: ThemeFont, role: FontRole): string[] {
 function savedChoice(font: ThemeFont, role: FontRole, family: string, style: string): FontChoice {
   const offered = family === '' || offeredFamilies(font, role).includes(family);
   return {
-    themeDefault: family === '' && style === THEME_DEFAULT,
+    themeDefault: family === '' && (style === THEME_DEFAULT || font.style === undefined),
     picked: offered ? family : CUSTOM_FAMILY_OPTION,
     custom: offered ? '' : family,
     style,
@@ -345,7 +345,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
     }
 
     if (Object.keys(fontProblems).length === 0) {
-      const saved = await c.var.settings.set('site', changes, 'admin');
+      const saved = await c.var.settings.set('site', changed(c, changes), 'admin');
       if (saved.ok) {
         flash(c, 'notice', 'The typeface is saved.');
         const open = roles.find(({ role }) => role.role === body[FONT_ROLE_FIELD]);
@@ -367,9 +367,21 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
     return render(
       c,
       ADMIN_TEMPLATES.look,
-      screen(c, undefined, { submitted, strength, fontProblems, strengthProblem }),
+      screen(c, undefined, {
+        submitted,
+        open: trimmedField(body, FONT_ROLE_FIELD),
+        strength,
+        fontProblems,
+        strengthProblem,
+      }),
     );
   });
+
+  /** Only what differs, so a setting that a variable overrides does not block the others. */
+  function changed(c: Context<GeekityEnv>, submitted: ReadonlyMap<string, string>) {
+    const site: Readonly<Record<string, unknown>> = c.var.siteAtRequestStart;
+    return new Map([...submitted].filter(([key, value]) => site[key] !== value));
+  }
 
   function activeTheme(c: Context<GeekityEnv>): ReturnType<typeof chooseTheme> {
     return chooseTheme({
@@ -383,6 +395,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
     submitted?: { scheme: string; mode: string },
     fontsSubmitted?: {
       submitted: ReadonlyMap<string, FontChoice>;
+      open: string;
       strength: string;
       fontProblems: Readonly<Record<string, string>>;
       strengthProblem: string | undefined;
@@ -392,7 +405,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
     const chosen = activeTheme(c);
     const roles = declaredFontRoles(chosen.fonts);
     const problemRoles = Object.keys(fontsSubmitted?.fontProblems ?? {});
-    const asked = problemRoles[0] ?? c.req.query(FONT_ROLE_FIELD);
+    const asked = problemRoles[0] ?? fontsSubmitted?.open ?? c.req.query(FONT_ROLE_FIELD);
     const open = roles.find(({ role }) => role.role === asked) ?? roles[0];
     const body = roles.find(({ role }) => role.role === 'body')?.font;
     const savedStrength = fontsSubmitted?.strength ?? site.text_strength;

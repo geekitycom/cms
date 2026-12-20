@@ -602,7 +602,7 @@ A style or strength left at `default` in `site.json` follows the theme. Choosing
 another font changes neither.
 
 The Typeface section works without JavaScript. Its fields are then never locked,
-and the server ignores those under a ticked **Theme's default** box.
+a note says to untick the box first, and the server ignores those under a ticked **Theme's default** box.
 
 ET Book is the typeface of the Tufte CSS project. It works with every colour
 scheme. Like

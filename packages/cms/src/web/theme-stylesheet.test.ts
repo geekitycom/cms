@@ -238,10 +238,20 @@ describe('the default theme stylesheet', () => {
           .map(({ declarations }) => declarations.get(property))
           .find((value) => value !== undefined) ?? '';
 
+      const labelHeadings = [
+        '.section-title',
+        '.reaction-title',
+        '.backlinks-title',
+        '.interact-title',
+        '.comment-error h3',
+        '.contact-error h3',
+      ];
       for (const style of ['regular', 'italic']) {
         assert.match(declaredBy(`style-heading="${style}"`, 'h1', 'font-weight'), /normal/, style);
         for (const { selectors } of drawing(`style-heading="${style}"`, 'h1')) {
-          assert.match(selectors.join(','), /:not\(.*\.interact-title/);
+          for (const label of labelHeadings) {
+            assert.ok(selectors.join(',').split(':not(')[1]?.includes(label), label);
+          }
         }
       }
       assert.equal(declaredBy('style-heading="italic"', 'h1', 'font-style'), 'italic');

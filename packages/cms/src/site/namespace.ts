@@ -660,19 +660,19 @@ export const SITE = declareNamespace({
       fileKey: 'headingStyle',
       type: oneOf([THEME_DEFAULT, ...ROLE_STYLES]),
       default: THEME_DEFAULT,
-      description: 'The style of headings. default leaves it to the theme and the font.',
+      description: 'The style of headings. default leaves it to the theme.',
     },
     label_style: {
       fileKey: 'labelStyle',
       type: oneOf([THEME_DEFAULT, ...ROLE_STYLES]),
       default: THEME_DEFAULT,
-      description: 'The style of menus and labels. default leaves it to the theme and the font.',
+      description: 'The style of menus and labels. default leaves it to the theme.',
     },
     text_strength: {
       fileKey: 'textStrength',
       type: oneOf([THEME_DEFAULT, ...TEXT_STRENGTHS]),
       default: THEME_DEFAULT,
-      description: 'How heavily macOS draws text. default leaves it to the theme and the font.',
+      description: 'How heavily macOS draws text. default leaves it to the theme.',
     },
     label_font: {
       fileKey: 'labelFont',

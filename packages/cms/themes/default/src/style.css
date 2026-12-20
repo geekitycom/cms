@@ -4,8 +4,8 @@
  * The source. `pnpm build` compiles it with Tailwind v4 to `static/style.css`,
  * which is what a page loads and what the package ships; that file is a build
  * product and gitignored. Nothing about Tailwind reaches a reader: no script,
- * no CDN, one stylesheet. A site may choose a typeface for headings and
- * body; the site serves its files itself, so nothing third-party loads.
+ * no CDN, one stylesheet. A site may choose a typeface for headings,
+ * body and labels; it serves the files itself, so nothing third-party loads.
  *
  * One warm column at 42rem, serif throughout, sans reserved for small labels.
  * Only an article has a headline; every other kind of post is its words under
@@ -1750,7 +1750,9 @@
       .section-title,
       .reaction-title,
       .backlinks-title,
-      .interact-title
+      .interact-title,
+      .comment-error h3,
+      .contact-error h3
     ),
   [data-style-label='italic']
     :is(
@@ -1789,7 +1791,9 @@
       .section-title,
       .reaction-title,
       .backlinks-title,
-      .interact-title
+      .interact-title,
+      .comment-error h3,
+      .contact-error h3
     ),
   :is([data-style-label='italic'], [data-style-label='bold-italic'])
     :is(
