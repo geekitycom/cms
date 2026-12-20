@@ -5,5 +5,6 @@
   "packages/plugin-post-summary": "0.7.0",
   "packages/plugin-tag-suggest": "0.6.0",
   "packages/plugin-umami": "0.8.0",
+  "packages/plugin-riverwomp": "0.0.0",
   "packages/md2gemini": "0.2.0"
 }

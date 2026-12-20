@@ -47,6 +47,13 @@
       "changelog-path": "CHANGELOG.md",
       "extra-files": ["src/version.ts"]
     },
+    "packages/plugin-riverwomp": {
+      "package-name": "@geekity/plugin-riverwomp",
+      "component": "plugin-riverwomp",
+      "include-component-in-tag": true,
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": ["src/version.ts"]
+    },
     "packages/md2gemini": {
       "package-name": "@geekity/md2gemini",
       "component": "md2gemini",

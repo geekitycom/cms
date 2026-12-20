@@ -422,6 +422,24 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  packages/plugin-riverwomp:
+    devDependencies:
+      '@geekity/cms':
+        specifier: workspace:*
+        version: link:../cms
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   packages/plugin-tag-suggest:
     devDependencies:
       '@geekity/cms':

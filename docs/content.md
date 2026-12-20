@@ -771,7 +771,9 @@ as it was.
 
 The default theme renders the list from `partials/blogroll.njk`. A plugin can
 replace it on the HTML page with an element of its own. See
-[Blogroll element](plugins.md#writing-a-plugin). Eleventy ignores the key.
+[Blogroll element](plugins.md#writing-a-plugin).
+[`@geekity/plugin-riverwomp`](../packages/plugin-riverwomp/README.md) does this
+with a live RiverWomp blogroll. Eleventy ignores the key.
 
 ## Wiki pages
 
