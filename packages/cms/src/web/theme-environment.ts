@@ -3,6 +3,7 @@ import type { Environment } from 'nunjucks';
 import type { ResolvedConfig } from '../config.ts';
 import { resolveLicense } from '../content/license.ts';
 import type { ContentLicense } from '../content/license.ts';
+import { pageStyles } from '../fonts/index.ts';
 import type { PageFont } from '../fonts/index.ts';
 import { iconSetting, siteIcons } from '../images/icons.ts';
 import type { SiteIcon } from '../images/icons.ts';
@@ -15,7 +16,7 @@ import { siteColors } from '../theme/site-data.ts';
 import type { SiteColors, SiteData } from '../theme/site-data.ts';
 import { createTemplateEnvironment, useThemeDirs } from '../theme/templates.ts';
 import { findThemeFile } from '../theme/themes.ts';
-import type { ChosenTheme } from '../theme/themes.ts';
+import type { ChosenTheme, TextStrength } from '../theme/themes.ts';
 import type { PhotoContext } from './context.ts';
 import { BLOGROLL, FOLLOWING, servedFollowing } from '../following/list.ts';
 import type { SubscriptionList } from '../following/list.ts';
@@ -55,7 +56,7 @@ export function createThemeEnvironment(deps: RenderDeps): ThemeEnvironment {
     useThemeDirs(environment, chosen.dirs);
     const siteOwner = siteAuthorContext(users(), site.author);
     const icons = siteIcons(config, iconSetting(site));
-    const fonts = options.fonts?.(site, chosen.fonts) ?? [];
+    const fonts = options.fonts?.(site, chosen.fonts, chosen.dirs) ?? [];
     return environment.render(template, {
       site,
       ...headContext(site, chosen, icons, fonts),
@@ -82,6 +83,7 @@ function headContext(
   return {
     icons,
     ...(fonts.length === 0 ? {} : { fonts: pageFontsContext(fonts) }),
+    ...typeStyleContext(site, chosen),
     theme: { ...chosen.colors, ...siteColors(site, chosen.schemes) },
     ...(site['llmsTxt'] === false ? {} : { llmsTxt: LLMS_TXT_PATH }),
   };
@@ -157,8 +159,18 @@ function pageFontsContext(fonts: readonly PageFont[]): {
 } {
   return {
     stylesheets: [...new Set(fonts.map((font) => font.href))],
-    properties: fonts.map((font) => ({ property: font.font.property, value: font.value })),
+    properties: fonts.map(({ font, value }) => ({ property: font.property, value })),
   };
+}
+
+const SMOOTHING: Readonly<Record<TextStrength, string>> = {
+  lighter: 'antialiased',
+  stronger: 'auto',
+};
+
+function typeStyleContext(site: SiteData, chosen: ChosenTheme): Record<string, unknown> {
+  const { roleStyles, strength } = pageStyles(site, chosen.fonts);
+  return { roleStyles, ...(strength === undefined ? {} : { fontSmoothing: SMOOTHING[strength] }) };
 }
 
 function svgElseTouchIconHref(icons: readonly SiteIcon[]): string | undefined {

@@ -83,8 +83,8 @@ The file holds these keys:
   [The archive bases](#the-archive-bases))
 - `colorScheme` (when set) and `colorMode` (see
   [Colour scheme and mode](#colour-scheme-and-mode))
-- `headingFont` and `bodyFont` (when set, see
-  [Heading and body fonts](#heading-and-body-fonts))
+- `headingFont`, `bodyFont` and `labelFont` (when set), `headingStyle`,
+  `labelStyle` and `textStrength` (see [Typeface](#typeface))
 - `gemini` (see
   [The Gemini certificate](configuration.md#the-gemini-certificate))
 
@@ -481,10 +481,8 @@ saves `colorMode` alone.
 
 `colorScheme` names one of the colour schemes that the active theme declares in
 its `theme.json` (see [Colour schemes](theme/manifest.md#colour-schemes)). The
-packaged theme declares `paper`, `slate`, `forest`, `plum`, `ocean`, `ink` and
-`tufte`. Paper is its first. Tufte also changes the layout (see [Colour schemes
-and modes](theme/page-shell.md#colour-schemes-and-modes)). `site.json` has no
-`colorScheme` while the value is empty.
+packaged theme declares `paper`, `slate`, `forest`, `plum`, `ocean` and `ink`.
+Paper is its first. `site.json` has no `colorScheme` while the value is empty.
 
 `colorMode` sets which of the scheme's two sets of colours a page uses:
 
@@ -548,48 +546,89 @@ leaves it out. When the files are missing, for example in a new container,
 pages use the theme's system fonts, and a `fetch-font`
 [admin job](configuration.md#admin-jobs) downloads them again.
 
-## Heading and body fonts
+## Typeface
 
-Two settings choose a Google Fonts family for the headings and the body text
-of the site's pages (decision-61):
+These settings choose the typeface for the headings, the body text, and the
+menus and labels of the site's pages (decision-61). Each names a family the theme ships, such as
+ET Book, or a Google Fonts family:
 
-| Setting             | `site.json` key | Value                                | Default                   |
-| ------------------- | --------------- | ------------------------------------ | ------------------------- |
-| `site.heading_font` | `headingFont`   | A Google Fonts family name, or empty | Empty: the theme's stack. |
-| `site.body_font`    | `bodyFont`      | A Google Fonts family name, or empty | Empty: the theme's stack. |
+| Setting              | `site.json` key | Value                                                   | Default                   |
+| -------------------- | --------------- | ------------------------------------------------------- | ------------------------- |
+| `site.heading_font`  | `headingFont`   | A family name, or empty                                 | Empty: the theme's stack. |
+| `site.body_font`     | `bodyFont`      | A family name, or empty                                 | Empty: the theme's stack. |
+| `site.label_font`    | `labelFont`     | A family name, or empty                                 | Empty: the theme's stack. |
+| `site.heading_style` | `headingStyle`  | `default`, `regular`, `italic`, `bold` or `bold-italic` | `default`                 |
+| `site.label_style`   | `labelStyle`    | `default`, `regular`, `italic`, `bold` or `bold-italic` | `default`                 |
+| `site.text_strength` | `textStrength`  | `default`, `lighter` or `stronger`                      | `default`                 |
 
-Set both on **Appearance > Look** in the admin. Its Fonts section has one
-group of controls for each font role that the active theme declares (see
+Set them on **Appearance > Look** in the admin. Its Typeface section lists the
+font roles that the active theme declares, each with its chosen font (see
 [Font roles](theme/manifest.md#font-roles)). The packaged theme declares
-`heading` (Headings) and `body` (Body text). Each group has:
+`heading` (Headings), `body` (Body text) and `label` (Menus and labels). Menus
+and labels are the site menus, kickers, dates, small headings, buttons and
+footnotes. Choose a role to open its form. One button saves every role. The form
+has:
 
-- A list with the theme's own stack first, then the curated families, then
-  **Custom…**. The body list offers Atkinson Hyperlegible, Source Serif 4,
-  Literata, Merriweather, Lora, Source Sans 3, IBM Plex Serif and IBM Plex
-  Sans. The heading list offers the same families plus Fraunces and Playfair
-  Display.
-- A **Custom Google Fonts family** box. The server uses it when **Custom…** is
-  chosen. Type the family as Google Fonts names it, for example `Bitter`.
+- A **Theme's default** box. While it is ticked, the other fields are locked and
+  show the font and style the theme uses. Saving it ticked clears the role's
+  font and style. Untick it to choose others.
+- A **Font** list with the theme's own font first, then the families the theme
+  ships, then the curated Google families, then **Custom…**. The packaged theme
+  ships ET Book. The body and label lists offer Atkinson Hyperlegible, Source
+  Serif 4, Literata, Merriweather, Lora, Source Sans 3, IBM Plex Serif and IBM
+  Plex Sans. The heading list offers the same families plus Fraunces and
+  Playfair Display.
+- A **Custom Google Fonts family** box, shown when **Custom…** is chosen. Type
+  the family as Google Fonts names it, for example `Bitter`.
+- A **Style** list for headings, and for menus and labels: regular, italic, bold
+  or bold italic. A heading style applies to titles and to the headings inside
+  the text. A label style applies to menus,
+  kickers, small headings and the Previous and Next labels. The label font also
+  sets captions, footnotes, tables, buttons and post details. Body text is always regular, so its **Style**
+  field is locked.
 - A sample line set in the saved font. The admin loads the sample from the
   files the site hosts, so the admin's Content-Security-Policy needs no
   Google host.
 
-The Fonts section works without JavaScript.
+A visitor sees the first family of the theme's stack that their device has.
+Iowan Old Style, for example, comes with Apple devices, and Windows shows
+Palatino Linotype.
 
-A role needs these styles from its family:
+**Text strength on a Mac** has a **Theme's default** box of its own and applies to
+the whole site. macOS can draw the same text lighter or stronger, and other
+systems ignore the setting. The packaged theme's default is lighter.
+
+A style or strength left at `default` in `site.json` follows the theme. Choosing
+another font changes neither.
+
+The Typeface section works without JavaScript. Its fields are then never locked,
+a note says to untick the box first, and the server ignores those under a ticked **Theme's default** box.
+
+ET Book is the typeface of the Tufte CSS project. It works with every colour
+scheme. Like
+any other font, it changes only the typeface. Its files come with the
+theme, so saving it downloads nothing. ET Book has no bold italic and lacks
+some letters outside Western European languages, such as ł and š, and its files
+draw the single angle quotes (‹ ›) wrong. The browser draws those characters in
+the theme's own stack.
+
+A role needs these styles from a Google Fonts family:
 
 | Role    | Styles                  |
 | ------- | ----------------------- |
 | Body    | 400, 400 italic and 700 |
-| Heading | 700                     |
+| Heading | The style chosen for it |
+| Label   | 400, 400 italic and 700 |
 
-Body text uses regular, italic and bold, and a browser that has to synthesise
-an italic or a bold draws it badly. Headings are bold.
+Body text and labels use regular, italic and bold, and a browser that has to synthesise
+an italic or a bold draws it badly. Headings need only the style they are drawn
+in: 400 for regular, 400 italic for italic, 700 for bold, or 700 italic for bold
+italic. Labels in bold italic need 700 italic as well.
 
-When you save, the server downloads each chosen family in its role's styles
+When you save, the server downloads each chosen Google family in its role's styles
 before it writes anything (see [Hosted Google Fonts](#hosted-google-fonts)).
-It refuses the save, returns the page with status 400 and writes neither
-setting in these cases:
+It refuses the save, returns the page with status 400 and writes none of
+the settings in these cases:
 
 - Google Fonts has no family of that name.
 - The family lacks a style the role needs. The message names the missing
@@ -605,7 +644,7 @@ from `site.json`.
 Each page of the site then links the family's hosted `@font-face` stylesheet
 and sets the role's `--font-<role>` property to the family, followed by the
 theme's fallback stack. A page that uses no chosen font loads nothing extra.
-[The page shell](theme/page-shell.md#chosen-google-fonts-in-the-head)
+[The page shell](theme/page-shell.md#chosen-fonts-in-the-head)
 describes the markup.
 
 A page never fails because of these values:
@@ -618,12 +657,15 @@ A page never fails because of these values:
   theme's stack and the server queues one `fetch-font` job to download them
   again. If that job fails, a later page render queues another once a minute
   has passed, then two, then four, up to an hour between tries. The setting
-  stays.
+  stays. This also happens when the site changes to a theme that does not ship
+  the chosen family and Google Fonts does not have it.
 
-The variables `GEEKITY_SITE__HEADING_FONT` and `GEEKITY_SITE__BODY_FONT`
-override the settings in the admin and on the command line. As with the
-colour settings, the public pages read `site.json` and do not follow these
-variables.
+The variables `GEEKITY_SITE__HEADING_FONT`, `GEEKITY_SITE__BODY_FONT`,
+`GEEKITY_SITE__LABEL_FONT`, `GEEKITY_SITE__HEADING_STYLE`,
+`GEEKITY_SITE__LABEL_STYLE` and `GEEKITY_SITE__TEXT_STRENGTH` override the
+settings in the admin and on the command line. A setting that a variable
+overrides cannot be saved on the Look page. As with the colour settings, the
+public pages read `site.json` and do not follow these variables.
 
 ## License
 

@@ -308,8 +308,8 @@ describe('the web app manifest (TASK-147 AC #4)', () => {
     assert.equal(body['short_name'], 'A Site of Words');
     assert.equal(body['start_url'], '/');
     assert.equal(body['display'], 'minimal-ui');
-    assert.equal(body['theme_color'], '#faf7f2');
-    assert.equal(body['background_color'], '#faf7f2');
+    assert.equal(body['theme_color'], '#fffff8');
+    assert.equal(body['background_color'], '#fffff8');
 
     const icons = body['icons'] as ManifestIcon[];
     assert.deepEqual(

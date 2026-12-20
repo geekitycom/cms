@@ -103,6 +103,9 @@ describe('content/_data/site.json', () => {
       menus: {},
       taxonomyRedirects: [],
       colorMode: 'system',
+      headingStyle: 'default',
+      labelStyle: 'default',
+      textStrength: 'default',
     });
   });
 

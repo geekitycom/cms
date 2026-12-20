@@ -86,47 +86,104 @@
       </form>
     {% endcall %}
 
-    {% call card(title='Fonts') %}
+    {% call card(title='Typeface') %}
       {% if fonts.length %}
         {% for font in fonts %}{% if font.sample %}
           <link rel="stylesheet" href="{{ font.sample.href }}" />
         {% endif %}{% endfor %}
         <style nonce="{{ cspNonce }}">
           {% for font in fonts %}
-          [data-font-sample="{{ font.role }}"] { font-family: {% if font.sample %}"{{ font.sample.family }}", {% endif %}{{ font.fallback | safe }}; }
+          [data-font-sample="{{ font.role }}"] { font-family: {% if font.sample %}"{{ font.sample.family }}", {% endif %}{{ font.fallback | safe }};{% if font.sampleStyle %} font-weight: {{ 700 if font.sampleStyle in ['bold', 'bold-italic'] else 400 }}; font-style: {{ 'italic' if font.sampleStyle in ['italic', 'bold-italic'] else 'normal' }};{% endif %} }
+          [data-typeface]:has([data-font-tab="{{ font.role }}"]:checked) [data-font-role]:not([data-font-role="{{ font.role }}"], [data-font-problem]) { display: none; }
           {% endfor %}
+          [data-font-role]:not(:has(option[value="custom"]:checked)) [data-font-custom] { display: none; }
         </style>
 
         {% if fontProblems %}
-          {% call field.summary('The fonts were not saved. Fix the fields marked below.') %}
+          {% call field.summary('The typeface was not saved. Fix the fields marked below.') %}
             {% for font in fonts %}
               {{ field.problem('font-' + font.role + ('-custom' if font.customChosen else ''), font.problem) }}
             {% endfor %}
+            {{ field.problem('text-strength', strength.problem if strength else '') }}
           {% endcall %}
         {% endif %}
 
         <form method="post" action="{{ fontsUrl }}">
           <input type="hidden" name="csrf_token" value="{{ csrfToken }}" />
-          <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {% for font in fonts %}
-              <fieldset class="fieldset" data-font-role="{{ font.role }}">
-                <legend class="fieldset-legend">{{ font.label }}</legend>
-                <p data-font-sample="{{ font.role }}" class="text-xl">The quick brown fox jumps over the lazy dog.</p>
-                {% call field.select('font-' + font.role, font.fields.select, 'Font', error=(font.problem if not font.customChosen else '')) %}
-                  {% for option in font.options %}
+          <noscript>
+            <p class="label mb-3 block whitespace-normal">Untick “Theme’s default” to use the fields below it.</p>
+          </noscript>
+          <div data-typeface class="grid grid-cols-1 gap-6 md:grid-cols-[16rem_1fr]">
+            <fieldset class="fieldset content-start">
+              <legend class="fieldset-legend">Set the font for</legend>
+              <ul class="flex flex-col gap-2">
+                {% for font in fonts %}
+                  <li>
+                    <label class="flex cursor-pointer items-center gap-3 rounded-field border border-base-300 p-3 has-checked:border-primary has-checked:bg-base-200">
+                      <input type="radio" class="radio radio-sm" name="{{ fields.fontRole }}" value="{{ font.role }}" data-font-tab="{{ font.role }}"{% if font.open %} checked{% endif %} />
+                      <span class="flex min-w-0 flex-col">
+                        <span class="font-semibold text-base-content">{{ font.label }}</span>
+                        <span data-font-current="{{ font.role }}" class="break-words">{{ font.summary }}</span>
+                        {% if font.description %}<span class="label whitespace-normal">{{ font.description }}</span>{% endif %}
+                      </span>
+                    </label>
+                  </li>
+                {% endfor %}
+              </ul>
+            </fieldset>
+            <div class="flex flex-col gap-6">
+              {% for font in fonts %}
+                <fieldset class="fieldset content-start" data-font-role="{{ font.role }}"{% if font.problem %} data-font-problem{% endif %}>
+                  <legend class="fieldset-legend">{{ font.label }}</legend>
+                  <p data-font-sample="{{ font.role }}" class="text-xl">The quick brown fox jumps over the lazy dog.</p>
+                  <p class="label block whitespace-normal">The sample is in the saved font.</p>
+                  {{ field.checkbox('font-' + font.role + '-default', font.fields.themeDefault, 'Theme’s default', checked=font.themeDefault) }}
+                  <fieldset data-typeface-choice{% if font.style %} data-theme-style="{{ font.style.themeDefault }}"{% endif %}>
+                    {% call field.select('font-' + font.role, font.fields.select, 'Font', error=(font.problem if not font.customChosen else '')) %}
+                      {% for option in font.options %}
+                        <option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
+                      {% endfor %}
+                    {% endcall %}
+                    <div data-font-custom>
+                      {{ field.text('font-' + font.role + '-custom', font.fields.custom, 'Custom Google Fonts family', value=font.custom, error=(font.problem if font.customChosen else ''), hint='Used when Custom… is chosen. Type the family as Google Fonts names it, such as Bitter.', spellcheck='false', autocomplete='off') }}
+                    </div>
+                    {% if font.style %}
+                      {% call field.select('font-' + font.role + '-style', font.style.field, 'Style') %}
+                        {% for option in font.style.options %}
+                          <option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
+                        {% endfor %}
+                      {% endcall %}
+                    {% else %}
+                      {# Keeps every form one height, so the page below does not move. #}
+                      {% call field.select('font-' + font.role + '-style-fixed', '', 'Style', disabled=true) %}
+                        <option>{{ 'Regular' if font.role == 'body' else 'Set by the theme' }}</option>
+                      {% endcall %}
+                    {% endif %}
+                  </fieldset>
+                </fieldset>
+              {% endfor %}
+            </div>
+          </div>
+          {% if strength %}
+            <fieldset class="fieldset mt-6 max-w-md" data-strength-group>
+              <legend class="fieldset-legend">Text strength on a Mac</legend>
+              {{ field.checkbox('text-strength-default', strength.defaultField, 'Theme’s default', checked=strength.themeDefault) }}
+              <fieldset data-typeface-choice data-theme-strength="{{ strength.themeStrength }}">
+                {% call field.select('text-strength', strength.field, 'Strength', error=strength.problem, hint='Applies to all the site’s text. Other systems ignore it.') %}
+                  {% for option in strength.options %}
                     <option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
                   {% endfor %}
                 {% endcall %}
-                {{ field.text('font-' + font.role + '-custom', font.fields.custom, 'Custom Google Fonts family', value=font.custom, error=(font.problem if font.customChosen else ''), hint='Used when Custom… is chosen. Type the family as Google Fonts names it, such as Bitter.', spellcheck='false', autocomplete='off') }}
               </fieldset>
-            {% endfor %}
-          </div>
-          <p class="label mt-2 block whitespace-normal">Saving downloads each family from Google Fonts to this site, so readers load it from here. Body text needs regular, italic and bold; headings need bold.</p>
+            </fieldset>
+          {% endif %}
+          <p class="label mt-2 block whitespace-normal">Saving downloads a Google Fonts family to this site, so readers load it from here. Body text, menus and labels need regular, italic and bold; headings need the style they are drawn in.</p>
 
           {% call cardActions() %}
-            {{ button('Save fonts', type='submit', color='primary') }}
+            {{ button('Save typeface', type='submit', color='primary') }}
           {% endcall %}
         </form>
+        <script defer src="{{ adminAsset('look.js') }}"></script>
       {% else %}
         <p>This theme declares no fonts to choose.</p>
       {% endif %}

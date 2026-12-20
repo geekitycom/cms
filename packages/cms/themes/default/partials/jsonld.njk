@@ -176,8 +176,8 @@
     }{% endset %}
 {% set _ = nodes.push(entry) %}
 {% endif %}
-{#- Where the page sits, from the trail `layouts/base.njk` builds and the
-    visible breadcrumb prints (TASK-150). -#}
+{#- Where the page sits, from the trail `layouts/base.njk` builds
+    (TASK-150). -#}
 {% if breadcrumbs.length %}
 {% set trail = [] %}
 {% for crumb in breadcrumbs %}

@@ -68,7 +68,7 @@ packaged templates by name:
 ```
 
 `layouts/base.njk` defines the blocks `title`, `speculationRules`,
-`viewTransitions`, `head`, `alternates`, `header`, `breadcrumbs`, `content`,
+`viewTransitions`, `head`, `alternates`, `header`, `content`,
 `footer` and `scripts`. Most sites do not need to copy it.
 
 Two layouts are named for the pages the Reading settings pick:

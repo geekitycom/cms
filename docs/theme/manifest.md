@@ -8,12 +8,12 @@
   "kind": "site",
   "description": "One line about the theme.",
   "colorScheme": "light dark",
-  "themeColor": { "light": "#faf7f2", "dark": "#171412" },
+  "themeColor": { "light": "#fffff8", "dark": "#171412" },
   "schemes": [
     {
       "name": "paper",
       "label": "Paper",
-      "themeColor": { "light": "#faf7f2", "dark": "#171412" }
+      "themeColor": { "light": "#fffff8", "dark": "#171412" }
     },
     {
       "name": "slate",
@@ -70,18 +70,22 @@ ships no `static/style.css` of its own keeps the packaged stylesheet, so it
 offers the packaged theme's schemes. A site theme with no `schemes` that ships
 its own `static/style.css` offers none.
 
-The packaged theme declares `paper`, `slate`, `forest`, `plum`, `ocean`,
-`ink` and `tufte`. Paper is the default.
+The packaged theme declares `paper`, `slate`, `forest`, `plum`, `ocean` and
+`ink`. Paper is the default.
 
 ## Font roles
 
 `fonts` names the places a site can set a font without writing a theme
 (decision-61). It is an object keyed by role. Each value has these fields:
 
-| Field      | Value                                                                                                                                         |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `label`    | Optional. The name a person sees. Defaults to the role.                                                                                       |
-| `fallback` | The `font-family` list the role uses when the site sets no font, such as `'Iowan Old Style', Georgia, serif`. Each family is plain or quoted. |
+| Field         | Value                                                                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`       | Optional. The name a person sees. Defaults to the role.                                                                                         |
+| `description` | Optional. What else the role sets. **Appearance > Look** shows it under the label.                                                              |
+| `fallback`    | The `font-family` list the role uses when the site sets no font, such as `'Iowan Old Style', Georgia, serif`. Each family is plain or quoted.   |
+| `style`       | Optional. The style the stylesheet draws the role in. See [Styles and strength](#styles-and-strength).                                          |
+| `strength`    | Optional, for `body`. How heavily the stylesheet has macOS draw text: `lighter` or `stronger`. See [Styles and strength](#styles-and-strength). |
+| `families`    | Optional. The families the theme ships for the role. See [Families a theme ships](#families-a-theme-ships).                                     |
 
 The role is lower-case letters, digits and hyphens, starting with a letter.
 The stylesheet reads each role from the custom property `--font-<role>`. A
@@ -101,6 +105,46 @@ schemes: a site theme with no `fonts` that ships no `static/style.css` of its
 own offers the packaged theme's roles, and one that ships its own stylesheet
 offers none.
 
-The packaged theme declares `heading` (Headings) and `body` (Body text). Both
-fall back to the serif stack
-`'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif`.
+### Styles and strength
+
+`style` is `regular`, `italic`, `bold` or `bold-italic`. It says two things: the style the stylesheet draws the role in
+by default, and that the stylesheet can draw the others. **Appearance > Look**
+then offers a style for the role. The CMS has that setting for `heading` and
+`label`. A page drawn in another style than the
+role's `style` prints it on `<html>` as `data-style-<role>`, for example
+`data-style-heading="italic"`. A role with no `style` offers none.
+
+`strength` on `body` is the theme's default text strength, and makes the same
+screen offer one. The page draws the other strength itself, so the stylesheet
+needs no rule for it.
+
+### Families a theme ships
+
+`families` maps a family name to the path of its `@font-face` stylesheet under
+the theme's `static/` directory:
+
+```json
+"fonts": {
+  "body": {
+    "label": "Body text",
+    "fallback": "Georgia, serif",
+    "strength": "lighter",
+    "families": { "ET Book": "et-book/et-book.css" }
+  }
+}
+```
+
+**Appearance > Look** lists these families before the Google ones. A page that
+uses one links the stylesheet from the theme, and the server never asks Google
+Fonts for it. The name is letters and digits in words separated by single
+spaces, and the path ends in `.css`, with letters, digits, hyphens, underscores
+and slashes before that. The CMS drops an entry that breaks either rule.
+
+The packaged theme declares `heading` (Headings), `body` (Body text) and
+`label` (Menus and labels). All three ship ET Book. Headings and body text fall
+back to the serif stack
+`'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif`,
+and labels to the sans stack
+`system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`.
+
+The CMS has settings for these three roles. It ignores any other role.

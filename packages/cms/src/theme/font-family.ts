@@ -1,7 +1,7 @@
 const MAX_FAMILY_LENGTH = 64;
 
 /**
- * Whether `name` can be a Google Fonts family name: letters and digits in
+ * Whether `name` can be a font family name a site chooses: letters and digits in
  * words split by single spaces, as every family Google lists is.
  */
 export function isFontFamilyName(name: string): boolean {
@@ -18,6 +18,11 @@ export function cssFontStack(list: string): CssFontStack | undefined {
   return stack.split(',').every((family) => STACK_FAMILY.test(family.trim()))
     ? (stack as CssFontStack)
     : undefined;
+}
+
+/** The first family of `stack`, without its quotes. */
+export function firstFamily(stack: CssFontStack): string {
+  return (stack.split(',')[0] ?? '').trim().replaceAll(/['"]/g, '');
 }
 
 /** `stack` with `family` quoted in front of it, when `family` is a font family name. */

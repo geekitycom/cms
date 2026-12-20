@@ -285,7 +285,7 @@ describe('the colours a theme declares (TASK-146 AC #1)', () => {
     assert.ok(read.ok, read.ok ? '' : read.reason);
     assert.deepEqual(read.theme.colors, {
       colorScheme: 'light dark',
-      themeColor: { light: '#faf7f2', dark: '#171412' },
+      themeColor: { light: '#fffff8', dark: '#171412' },
     });
   });
 
@@ -300,11 +300,11 @@ describe('the colours a theme declares (TASK-146 AC #1)', () => {
 
     assert.deepEqual(chooseTheme({ themesDir: parent, name: 'dusk' }).colors, {
       colorScheme: 'light dark',
-      themeColor: { light: '#faf7f2', dark: '#000000' },
+      themeColor: { light: '#fffff8', dark: '#000000' },
     });
     assert.deepEqual(chooseTheme({ themesDir: parent, name: '' }).colors, {
       colorScheme: 'light dark',
-      themeColor: { light: '#faf7f2', dark: '#171412' },
+      themeColor: { light: '#fffff8', dark: '#171412' },
     });
   });
 });
@@ -367,18 +367,18 @@ describe('the colour schemes a theme declares (TASK-487 AC #1)', () => {
     assert.deepEqual(read.theme.colors, { themeColor: {} });
   });
 
-  it('is what the packaged theme declares: Paper first, then six more', () => {
+  it('is what the packaged theme declares: Paper first, then five more', () => {
     const read = readTheme(PACKAGED_THEME_DIR);
 
     assert.ok(read.ok, read.ok ? '' : read.reason);
     assert.deepEqual(
       read.theme.schemes.map((scheme) => scheme.name),
-      ['paper', 'slate', 'forest', 'plum', 'ocean', 'ink', 'tufte'],
+      ['paper', 'slate', 'forest', 'plum', 'ocean', 'ink'],
     );
     assert.deepEqual(read.theme.schemes[0], {
       name: 'paper',
       label: 'Paper',
-      themeColor: { light: '#faf7f2', dark: '#171412' },
+      themeColor: { light: '#fffff8', dark: '#171412' },
     });
   });
 
@@ -422,8 +422,18 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
         name: 'Lettered',
         kind: 'site',
         fonts: {
-          heading: { label: 'Headings', fallback: 'Georgia, serif' },
-          body: { label: 'Body text', fallback: SERIF },
+          heading: { label: 'Headings', fallback: 'Georgia, serif', style: 'italic' },
+          body: {
+            label: 'Body text',
+            fallback: SERIF,
+            families: {
+              'Own Face': 'faces/own-face.css',
+              'Bad"Name': 'faces/bad.css',
+              'Up And Out': '../secret.css',
+              Elsewhere: 'https://example.com/font.css',
+              'Not A Path': 7,
+            },
+          },
           caption: { fallback: '"Gill Sans", sans-serif' },
         },
       }),
@@ -438,13 +448,22 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
         label: 'Headings',
         property: '--font-heading',
         fallback: 'Georgia, serif',
+        style: 'italic',
+        families: new Map(),
       },
-      { role: 'body', label: 'Body text', property: '--font-body', fallback: SERIF },
+      {
+        role: 'body',
+        label: 'Body text',
+        property: '--font-body',
+        fallback: SERIF,
+        families: new Map([['Own Face', 'faces/own-face.css']]),
+      },
       {
         role: 'caption',
         label: 'caption',
         property: '--font-caption',
         fallback: '"Gill Sans", sans-serif',
+        families: new Map(),
       },
     ]);
   });
@@ -471,7 +490,13 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
 
     assert.ok(read.ok, read.ok ? '' : read.reason);
     assert.deepEqual(read.theme.fonts, [
-      { role: 'body', label: 'Body', property: '--font-body', fallback: 'Georgia ,serif' },
+      {
+        role: 'body',
+        label: 'Body',
+        property: '--font-body',
+        fallback: 'Georgia ,serif',
+        families: new Map(),
+      },
     ]);
   });
 
@@ -488,13 +513,37 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
     }
   });
 
-  it('is what the packaged theme declares: heading and body, both on the serif stack', () => {
+  it('is what the packaged theme declares: heading and body on the serif stack, labels on the sans one, all shipping ET Book', () => {
     const read = readTheme(PACKAGED_THEME_DIR);
+    const stylesheet = 'et-book/et-book.css';
 
     assert.ok(read.ok, read.ok ? '' : read.reason);
     assert.deepEqual(read.theme.fonts, [
-      { role: 'heading', label: 'Headings', property: '--font-heading', fallback: SERIF },
-      { role: 'body', label: 'Body text', property: '--font-body', fallback: SERIF },
+      {
+        role: 'heading',
+        label: 'Headings',
+        property: '--font-heading',
+        fallback: SERIF,
+        style: 'bold',
+        families: new Map([['ET Book', stylesheet]]),
+      },
+      {
+        role: 'body',
+        label: 'Body text',
+        property: '--font-body',
+        fallback: SERIF,
+        strength: 'lighter',
+        families: new Map([['ET Book', stylesheet]]),
+      },
+      {
+        role: 'label',
+        label: 'Menus and labels',
+        description: 'Also captions, footnotes, tables, buttons and post details',
+        property: '--font-label',
+        fallback: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+        style: 'regular',
+        families: new Map([['ET Book', stylesheet]]),
+      },
     ]);
   });
 
@@ -520,7 +569,13 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
     assert.deepEqual(chooseTheme({ themesDir: parent, name: 'over' }).fonts, packaged.theme.fonts);
     assert.deepEqual(chooseTheme({ themesDir: parent, name: 'own' }).fonts, []);
     assert.deepEqual(chooseTheme({ themesDir: parent, name: 'mono' }).fonts, [
-      { role: 'body', label: 'body', property: '--font-body', fallback: 'monospace' },
+      {
+        role: 'body',
+        label: 'body',
+        property: '--font-body',
+        fallback: 'monospace',
+        families: new Map(),
+      },
     ]);
   });
 });

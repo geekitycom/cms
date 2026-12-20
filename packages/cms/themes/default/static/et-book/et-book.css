@@ -1,0 +1,33 @@
+/* ET Book, by Dmitry Krasny, Bonnie Scranton and Edward Tufte (see LICENSE).
+   Its letters are small for their size, so `size-adjust` draws them larger. The files
+   draw "ffi" and "ffl" for the single angle quotes, U+2039 and U+203A, so
+   `unicode-range` leaves those two to the next font. */
+@font-face {
+  font-family: 'ET Book';
+  src: url('et-book-roman-line-figures.woff') format('woff');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 108%;
+  unicode-range: U+0-2038, U+203B-10FFFF;
+}
+
+@font-face {
+  font-family: 'ET Book';
+  src: url('et-book-display-italic-old-style-figures.woff') format('woff');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+  size-adjust: 108%;
+  unicode-range: U+0-2038, U+203B-10FFFF;
+}
+
+@font-face {
+  font-family: 'ET Book';
+  src: url('et-book-bold-line-figures.woff') format('woff');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 108%;
+  unicode-range: U+0-2038, U+203B-10FFFF;
+}

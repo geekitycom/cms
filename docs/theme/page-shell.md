@@ -62,24 +62,6 @@ The license is `license`. On a post, it is the post's own license from its
 `license` front matter. Otherwise it is the site's license from Settings >
 General. A site with no license prints nothing.
 
-**The breadcrumb** opens `<main>` on a page with a place in the site's
-hierarchy (TASK-150): a post filed under a category, and a category, tag or
-author archive. It is `nav.breadcrumbs`, labelled `Breadcrumb`, holding an
-`ol`. The items are:
-
-1. Home.
-2. On a post, the post's first category and then the post. On an archive, the
-   archive's term or person.
-3. `Page N`, past page one.
-
-Every crumb except the last is a link. The last crumb is the page itself, a
-`span` with `aria-current="page"`. A post's own crumb is not
-printed, because its title is the heading below. The trail is `breadcrumbs`, a list of
-`{ name, url }` that `layouts/base.njk` sets before it prints anything. The
-JSON-LD prints the whole list, so the two match except for a post's own crumb. Every other page has an empty trail and prints nothing. To hide the
-visible breadcrumb, empty the `breadcrumbs` block. The `BreadcrumbList` stays
-in the graph.
-
 Webrings, badges and other markup that is not a link are not in the package,
 by design. Put them in a site theme's `footer` block:
 
@@ -1372,8 +1354,9 @@ graph holds:
     match (see [The head](#the-head)).
   - Its `license` is the page's license URL, the front matter's over the
     site's. It is absent when there is no license.
-- `BreadcrumbList` wherever the page prints a breadcrumb (see
-  [The page shell](page-shell.md)). It has one `ListItem` per crumb, with its
+- `BreadcrumbList` on a page with a place in the site's hierarchy: Home, then a
+  post's first category and the post, or the term or person of an archive, then
+  `Page N` past page one. The page shows no breadcrumb. It has one `ListItem` per crumb, with its
   `position`, its `name` and its absolute URL as `item`.
 
 To use a different graph, with more types, an `Organization` publisher or
@@ -1497,23 +1480,15 @@ The packaged schemes:
 
 | Scheme   | Light paper | Light link | Dark paper | Dark link |
 | -------- | ----------- | ---------- | ---------- | --------- |
-| `paper`  | `#faf7f2`   | `#8c2f1f`  | `#171412`  | `#ee9370` |
+| `paper`  | `#fffff8`   | `#8c2f1f`  | `#171412`  | `#ee9370` |
 | `slate`  | `#f4f7fb`   | `#0f4e94`  | `#12161c`  | `#80b7fe` |
 | `forest` | `#f5f7ed`   | `#035b27`  | `#0f1912`  | `#75c687` |
 | `plum`   | `#fbf3fa`   | `#822973`  | `#1b121d`  | `#f493e0` |
 | `ocean`  | `#eef9fb`   | `#04585c`  | `#08191f`  | `#57c5cb` |
 | `ink`    | `#ffffff`   | `#1b388a`  | `#0d0d0d`  | `#aec8fe` |
-| `tufte`  | `#fffff8`   | `#7f1d14`  | `#151515`  | `#eba79a` |
 
 Ink is monochrome with one blue for links. It holds text to 10:1 and borders
 to 4.5:1.
-
-Tufte is a layout as well as a palette, after
-[Tufte CSS](https://edwardtufte.github.io/tufte-css/). Headings are light, and
-italic inside the text. Links in the text are in the ink with an underline,
-and turn to the link colour on hover. In a window at least 1080px wide, the
-text column sits to one side with a margin beside it for
-[sidenotes](#sidenotes).
 
 Under `@media (forced-colors: active)`, the visitor's own palette replaces
 every colour, and the stylesheet gives a border to anything that a background
@@ -1579,30 +1554,54 @@ surface.
 
 ## Fonts
 
-The stylesheet uses three font stacks. Headings and body text use the font
-roles that `theme.json` declares under `fonts` (see
-[Font roles](manifest.md#font-roles)). Small labels and code keep fixed system
-stacks.
+Headings, body text, and menus and labels use the font roles that `theme.json`
+declares under `fonts` (see [Font roles](manifest.md#font-roles)). Code keeps a
+fixed system stack.
 
 | What                                                                                                                              | Font                                 |
 | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
 | Body text, and the text in comment and contact fields                                                                             | `var(--font-body)`                   |
 | `h1` to `h6`: the site title, entry and page titles, prose headings, the reply and comment headings, and the inner-page home link | `var(--font-heading)`                |
-| Kickers, menus, meta lines, section and reaction labels, backlinks, buttons                                                       | `system-ui`, then the system sans    |
+| Kickers, menus, meta lines, section and reaction labels, backlinks, buttons                                                       | `var(--font-label)`                  |
 | `code`, `kbd`, `samp`, `pre`                                                                                                      | `ui-monospace`, then the system mono |
 
-Both role properties are set on `:root` inside `@layer base`, each to the
-fallback the manifest names for it. With no font chosen, both are the serif
-stack `'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif`.
+The role properties are set on `:root` inside `@layer base`, each to the
+fallback the manifest names for it. With no font chosen, headings and
+body text are the serif stack
+`'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif`,
+and labels are the sans stack
+`system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`.
 A page that sets a font for a role sets the property again outside any layer,
 for example `:root { --font-heading: "Fraunces", 'Iowan Old Style', Georgia, serif; }`,
 and that rule wins. To change a font in a site's own stylesheet, redefine the
 property the same way. There is no need to replace this stylesheet.
 
-### Chosen Google Fonts in the head
+### ET Book
 
-When the site chooses a Google Fonts family for a role on Appearance > Look
-(see [Fonts on the Look page](../settings.md#heading-and-body-fonts)), the
+The theme ships ET Book, the typeface of [Tufte
+CSS](https://edwardtufte.github.io/tufte-css/), in `static/et-book/` under its
+MIT licence. A site chooses it for any role on **Appearance > Look**, under
+any colour scheme. Only a page that uses it loads it.
+
+### Styles and text strength
+
+`roleStyles` on the page context lists one `{ role, style }` per role drawn in
+another style than the one `theme.json` gives it, and `base.njk` prints each as
+`data-style-<role>` on `<html>`. For headings, the stylesheet draws `regular`,
+`italic` and `bold-italic`. For menus, kickers, small
+headings and the Previous and Next labels it draws `italic`, `bold` and `bold-italic`, and underlines the current menu
+item more heavily, because its weight no longer sets it apart.
+
+When the text strength differs from the theme's, `fontSmoothing` is
+`antialiased` (lighter) or `auto` (stronger). `base.njk` prints it on every
+element as `-webkit-font-smoothing`, with the matching `-moz-osx-font-smoothing`
+for Firefox. The rule is outside any layer, so it wins over any stylesheet rule
+that is not `!important`. Only macOS uses these properties.
+
+### Chosen fonts in the head
+
+When the site chooses a family for a role on Appearance > Look
+(see [Typeface on the Look page](../settings.md#typeface)), the
 renderer puts `fonts` on the page context. `base.njk` prints it right after
 the theme stylesheet:
 
@@ -1617,8 +1616,10 @@ the theme stylesheet:
 </style>
 ```
 
-- `fonts.stylesheets` lists the hosted `@font-face` stylesheet of each family
-  in use, once each. Each is a same-origin URL whose `v` parameter is the
+- `fonts.stylesheets` lists the `@font-face` stylesheet of each family in use,
+  once each. A family the theme ships is linked from the theme, for example
+  `/theme/et-book/et-book.css`. A Google family is linked from the copy the
+  site hosts. Each is a same-origin URL whose `v` parameter is the
   hash of the stylesheet's bytes.
 - `fonts.properties` lists one `{ property, value }` per role. The value is
   the family in double quotes, then the role's `fallback`.
@@ -1634,7 +1635,7 @@ A page prints nothing for a role in these cases:
 
 - The site chose no font for the role.
 - The active theme does not declare the role.
-- The family's files are not in `data/fonts/`. The page uses the fallback and
+- The theme does not ship the family, and its files are not in `data/fonts/`. The page uses the fallback and
   queues one `fetch-font` job. The next page drawn after the job finishes
   uses the font. If the files go missing again later, the next page queues
   another job.
@@ -1645,8 +1646,8 @@ beyond its own HTML.
 
 ### The font utilities
 
-In `src/style.css`, `@theme inline` maps the `font-heading` and `font-body`
-utilities onto the two properties, so `@apply font-heading` writes
+In `src/style.css`, `@theme inline` maps the `font-heading`, `font-body` and `font-sans`
+utilities onto the three properties, so `@apply font-heading` writes
 `font-family: var(--font-heading)`.
 
 ### A site theme's own stylesheet
@@ -1665,10 +1666,9 @@ to it.
 ## Sidenotes
 
 A [footnote](../content.md#footnotes-and-sidenotes) is drawn in the margin,
-level with its reference, when the window has room beside the text. That is
-1280px under most colour schemes and 1080px under `tufte`, which moves its text
-column over. In a narrower window, in print, and without JavaScript, footnotes
-stay at the end of the text.
+level with its reference, when the window is at least 1280px wide, which leaves
+room beside the text. In a narrower window, in print, and without JavaScript,
+footnotes stay at the end of the text.
 
 The markup is the same `section.footnotes` in every case, so feeds and parsers
 see ordinary footnotes. A note that would overlap the one above it moves down.

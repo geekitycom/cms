@@ -17,8 +17,8 @@ export interface CardColours {
 
 /** The default theme's paper scheme in light mode, for a theme that declares no scheme. */
 export const FALLBACK_CARD_COLOURS: CardColours = {
-  body: '#faf7f2',
-  text: '#1c1917',
+  body: '#fffff8',
+  text: '#111111',
   muted: '#534c46',
   primary: '#8c2f1f',
   base: '#f3eee5',

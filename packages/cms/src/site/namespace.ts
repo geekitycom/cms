@@ -36,6 +36,9 @@ import type {
 import {
   chooseTheme,
   COLOR_MODES,
+  ROLE_STYLES,
+  TEXT_STRENGTHS,
+  THEME_DEFAULT,
   colorSchemeProblem,
   PACKAGED_THEME,
   themeNameProblem,
@@ -202,7 +205,7 @@ function permalinkBase(which: PermalinkBase) {
 function fontFamily(value: string): string | undefined {
   return value === '' || isFontFamilyName(value)
     ? undefined
-    : 'A font is a Google Fonts family name, letters and digits in words, or empty.';
+    : 'A font is a family name, letters and digits in words, or empty.';
 }
 
 function frontPage(after: Readonly<Record<string, unknown>>): string | undefined {
@@ -643,14 +646,40 @@ export const SITE = declareNamespace({
       fileKey: 'headingFont',
       type: optionalText,
       default: '',
-      description: 'The Google Fonts family for headings. Empty means the theme stack.',
+      description: 'The theme or Google Fonts family for headings. Empty means the theme stack.',
       check: fontFamily,
     },
     body_font: {
       fileKey: 'bodyFont',
       type: optionalText,
       default: '',
-      description: 'The Google Fonts family for body text. Empty means the theme stack.',
+      description: 'The theme or Google Fonts family for body text. Empty means the theme stack.',
+      check: fontFamily,
+    },
+    heading_style: {
+      fileKey: 'headingStyle',
+      type: oneOf([THEME_DEFAULT, ...ROLE_STYLES]),
+      default: THEME_DEFAULT,
+      description: 'The style of headings. default leaves it to the theme.',
+    },
+    label_style: {
+      fileKey: 'labelStyle',
+      type: oneOf([THEME_DEFAULT, ...ROLE_STYLES]),
+      default: THEME_DEFAULT,
+      description: 'The style of menus and labels. default leaves it to the theme.',
+    },
+    text_strength: {
+      fileKey: 'textStrength',
+      type: oneOf([THEME_DEFAULT, ...TEXT_STRENGTHS]),
+      default: THEME_DEFAULT,
+      description: 'How heavily macOS draws text. default leaves it to the theme.',
+    },
+    label_font: {
+      fileKey: 'labelFont',
+      type: optionalText,
+      default: '',
+      description:
+        'The theme or Google Fonts family for menus and labels. Empty means the theme stack.',
       check: fontFamily,
     },
     locale: {

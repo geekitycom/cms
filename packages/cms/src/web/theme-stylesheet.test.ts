@@ -211,7 +211,7 @@ describe('the default theme stylesheet', () => {
       assert.ok(read.ok);
       assert.deepEqual(
         read.theme.fonts.map((font) => font.role),
-        ['heading', 'body'],
+        ['heading', 'body', 'label'],
       );
       const root = declared(':root');
       for (const font of read.theme.fonts) {
@@ -226,11 +226,52 @@ describe('the default theme stylesheet', () => {
       }
     });
 
-    it('keeps small labels on the sans stack and code on the mono stack', () => {
-      const sans = 'system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
+    const drawing = (attribute: string, target: string) =>
+      rules.filter(({ selectors }) => {
+        const selector = selectors.join(',');
+        return selector.includes(`[data-${attribute}]`) && selector.includes(target);
+      });
+
+    it('draws each style of headings and labels, and keeps label headings out of the first', () => {
+      const declaredBy = (attribute: string, target: string, property: string) =>
+        drawing(attribute, target)
+          .map(({ declarations }) => declarations.get(property))
+          .find((value) => value !== undefined) ?? '';
+
+      const labelHeadings = [
+        '.section-title',
+        '.reaction-title',
+        '.backlinks-title',
+        '.interact-title',
+        '.comment-error h3',
+        '.contact-error h3',
+      ];
+      for (const style of ['regular', 'italic']) {
+        assert.match(declaredBy(`style-heading="${style}"`, 'h1', 'font-weight'), /normal/, style);
+        for (const { selectors } of drawing(`style-heading="${style}"`, 'h1')) {
+          for (const label of labelHeadings) {
+            assert.ok(selectors.join(',').split(':not(')[1]?.includes(label), label);
+          }
+        }
+      }
+      assert.equal(declaredBy('style-heading="italic"', 'h1', 'font-style'), 'italic');
+      for (const [role, target] of [
+        ['heading', 'h1'],
+        ['label', '.site-nav ul'],
+        ['label', '.blog-post-nav-label'],
+      ] as const) {
+        const attribute = `style-${role}="bold-italic"`;
+        assert.equal(declaredBy(attribute, target, 'font-style'), 'italic');
+        assert.doesNotMatch(declaredBy(attribute, target, 'font-weight'), /normal/);
+      }
+      assert.equal(declaredBy('style-label="italic"', '.site-nav ul', 'font-style'), 'italic');
+      assert.match(declaredBy('style-label="bold"', '.site-nav ul', 'font-weight'), /bold/);
+    });
+
+    it('sets small labels from --font-label and code on the mono stack', () => {
       const mono = 'ui-monospace, SF Mono, Menlo, Consolas, DejaVu Sans Mono, monospace';
       for (const label of ['.kicker', '.section-title', '.reaction-title', '.backlinks-title']) {
-        assert.equal(stack(declared(label).get('font-family')), sans, label);
+        assert.equal(declared(label).get('font-family'), 'var(--font-label)', label);
       }
       assert.equal(stack(declared('code').get('font-family')), mono);
     });

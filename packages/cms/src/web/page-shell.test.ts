@@ -1643,15 +1643,13 @@ describe('sidenotes in the shell', () => {
       '---\ntitle: Aside\npermalink: /aside/\n---\n\nA claim.[^1]\n\n[^1]: Its source.\n',
   };
 
-  for (const colorScheme of ['paper', 'tufte']) {
-    it(`loads the script over ordinary footnote markup under ${colorScheme}`, async () => {
-      const { cms } = await siteWithContent({ colorScheme }, {}, NOTED);
-      const html = await body(cms, '/aside/');
+  it('loads the script over ordinary footnote markup', async () => {
+    const { cms } = await siteWithContent({}, {}, NOTED);
+    const html = await body(cms, '/aside/');
 
-      assert.match(html, /<script src="\/theme\/sidenotes\.js\?v=[0-9a-f]{12}" defer><\/script>/);
-      assert.match(html, /<section class="footnotes">[\s\S]*Its source\./);
-    });
-  }
+    assert.match(html, /<script src="\/theme\/sidenotes\.js\?v=[0-9a-f]{12}" defer><\/script>/);
+    assert.match(html, /<section class="footnotes">[\s\S]*Its source\./);
+  });
 
   it('loads nothing on a page with no footnote', async () => {
     assert.doesNotMatch(await body(await sharedSite(), '/about/'), /sidenotes\.js/);
@@ -2118,7 +2116,7 @@ describe('speculation rules and view transitions (TASK-140)', () => {
   });
 });
 
-describe('breadcrumbs (TASK-150)', () => {
+describe('the BreadcrumbList (TASK-150)', () => {
   /** Two posts filed under `general`, one of them also under `meta`, and Ada. */
   async function filedSite(settings: Record<string, unknown> = {}): Promise<Cms> {
     const { cms } = await siteWithContent(
@@ -2145,22 +2143,6 @@ describe('breadcrumbs (TASK-150)', () => {
       assert.equal(item['position'], index + 1);
     });
     return items.map((item) => [item['name'], item['item']]);
-  }
-
-  /** The visible trail as `[name, href]`, the current page's href being `undefined`. */
-  function visibleTrail(html: string): [string, string | undefined][] | undefined {
-    const nav = /<nav class="breadcrumbs" aria-label="Breadcrumb">([\s\S]*?)<\/nav>/.exec(
-      html,
-    )?.[1];
-    if (nav === undefined) return undefined;
-    return [...nav.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((item) => {
-      const inner = item[1] ?? '';
-      const link = /<a href="([^"]*)">([^<]*)<\/a>/.exec(inner);
-      if (link) return [link[2] ?? '', link[1]];
-      const current = /<span aria-current="page">([^<]*)<\/span>/.exec(inner);
-      assert.ok(current, `a crumb is neither a link nor the current page: ${inner}`);
-      return [current[1] ?? '', undefined];
-    });
   }
 
   it('emits a BreadcrumbList on a post with a category and on every archive (AC #1)', async () => {
@@ -2196,7 +2178,6 @@ describe('breadcrumbs (TASK-150)', () => {
     for (const pathname of ['/', '/about/', '/2026/09/hello/', '/search/']) {
       const html = await body(cms, pathname);
       assert.equal(jsonLdTrail(html), undefined, `${pathname} has a BreadcrumbList`);
-      assert.equal(visibleTrail(html), undefined, `${pathname} has a visible breadcrumb`);
     }
   });
 
@@ -2212,51 +2193,6 @@ describe('breadcrumbs (TASK-150)', () => {
       ['general', 'https://example.com/topics/general/'],
       ['Page 2', 'https://example.com/topics/general/page/2/'],
     ]);
-  });
-
-  it('leaves a post’s own crumb out of the visible trail', async () => {
-    assert.deepEqual(visibleTrail(await body(await filedSite(), '/2026/09/filed/')), [
-      ['Home', '/'],
-      ['general', '/category/general/'],
-    ]);
-  });
-
-  it('prints the same trail in a labelled nav, the current page unlinked (AC #2)', async () => {
-    const cms = await filedSite({ postsPerPage: 1 });
-
-    for (const pathname of [
-      '/category/general/',
-      '/category/general/page/2/',
-      '/tag/notes/',
-      '/author/ada/',
-    ]) {
-      const html = await body(cms, pathname);
-      const visible = visibleTrail(html);
-      const structured = jsonLdTrail(html);
-      assert.ok(visible !== undefined, `${pathname} has no visible breadcrumb`);
-      assert.ok(structured !== undefined);
-
-      assert.deepEqual(
-        visible.map(([name]) => name),
-        structured.map(([name]) => name),
-        `${pathname} shows a different trail from the one it declares`,
-      );
-      assert.deepEqual(
-        visible.slice(0, -1).map(([, href]) => href && `https://example.com${href}`),
-        structured.slice(0, -1).map(([, item]) => item),
-        `${pathname} links a crumb somewhere other than the JSON-LD says`,
-      );
-      assert.equal(visible.at(-1)?.[1], undefined, `${pathname} links the page it is on`);
-    }
-  });
-
-  it('reads as links at rest and stands 24px tall (AC #2)', async () => {
-    const html = await body(await filedSite(), '/2026/09/filed/');
-    const crumbs: Anchor = (stack) => stack.some((open) => open.includes('.breadcrumbs'));
-
-    assert.ok(hooksToLinks(html, crumbs).includes('a'), 'the breadcrumb has no links');
-    assert.equal(atRest(html, crumbs, 'text-decoration-line'), 'underline');
-    assert.equal(atRest(html, crumbs, 'min-block-size'), '24px');
   });
 });
 
