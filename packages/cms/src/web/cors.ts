@@ -1,6 +1,7 @@
 import type { MiddlewareHandler } from 'hono';
 
-/** The methods a cross-origin reader may use on anything the site shares. */
+import { setResponseHeader } from './response-header.ts';
+
 const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD']);
 
 /**
@@ -13,8 +14,7 @@ export const CORS_ALLOWED_HEADERS = 'Accept, Accept-Language, If-Modified-Since,
 /** The response headers a reader's script may see beyond the safelisted few. */
 export const CORS_EXPOSED_HEADERS = 'ETag, Last-Modified, Link';
 
-/** How long a browser may reuse a preflight answer, in seconds. */
-const PREFLIGHT_MAX_AGE = '86400';
+const PREFLIGHT_MAX_AGE_SECONDS = '86400';
 
 /**
  * Cross-origin reads of what the site shares with any origin.
@@ -30,18 +30,20 @@ const PREFLIGHT_MAX_AGE = '86400';
  */
 export const crossOriginReads: MiddlewareHandler = async (c, next) => {
   const requested = c.req.header('access-control-request-method');
-  if (c.req.method === 'OPTIONS' && requested !== undefined) {
-    if (READ_METHODS.has(requested.toUpperCase())) {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          'access-control-allow-origin': '*',
-          'access-control-allow-methods': 'GET, HEAD',
-          'access-control-allow-headers': CORS_ALLOWED_HEADERS,
-          'access-control-max-age': PREFLIGHT_MAX_AGE,
-        },
-      });
-    }
+  if (
+    c.req.method === 'OPTIONS' &&
+    requested !== undefined &&
+    READ_METHODS.has(requested.toUpperCase())
+  ) {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'access-control-allow-origin': '*',
+        'access-control-allow-methods': 'GET, HEAD',
+        'access-control-allow-headers': CORS_ALLOWED_HEADERS,
+        'access-control-max-age': PREFLIGHT_MAX_AGE_SECONDS,
+      },
+    });
   }
   await next();
   const { headers } = c.res;
@@ -51,7 +53,5 @@ export const crossOriginReads: MiddlewareHandler = async (c, next) => {
   ) {
     return;
   }
-  // `Response.redirect` and `fetch` hand back headers that cannot be changed.
-  c.res = new Response(c.res.body, c.res);
-  c.res.headers.set('access-control-expose-headers', CORS_EXPOSED_HEADERS);
+  setResponseHeader(c, 'access-control-expose-headers', CORS_EXPOSED_HEADERS);
 };

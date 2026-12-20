@@ -428,6 +428,7 @@
     "status": 200,
     "headers": {
       "access-control-allow-origin": "*",
+      "access-control-expose-headers": "ETag, Last-Modified, Link",
       "cache-control": "no-cache",
       "content-security-policy": "frame-ancestors 'self'",
       "content-type": "application/rss+xml; charset=utf-8",
