@@ -1600,28 +1600,6 @@ CSS](https://edwardtufte.github.io/tufte-css/), in `static/et-book/` under its
 MIT licence. A site chooses it for any role on **Appearance > Look**, under
 any colour scheme. Only a page that uses it loads it.
 
-A page with a chosen font names the family on `<html>`, one attribute per role:
-
-```html
-<html
-  lang="en"
-  data-scheme="paper"
-  data-mode="system"
-  data-font-heading="ET Book"
-  data-font-body="ET Book"
-  data-font-label="ET Book"
-></html>
-```
-
-The stylesheet matches those attributes to set ET Book the way Tufte CSS does:
-
-- As the heading font, letters are spaced normally.
-- As the body font, an article has the size and line spacing of the Tufte CSS
-  page.
-- As the label font, menus, kickers and section titles are in small capitals.
-
-Colours, links, quotes and the layout stay as the scheme draws them.
-
 ### Styles and text strength
 
 `roleStyles` on the page context lists one `{ role, style }` per role drawn in
@@ -1660,7 +1638,7 @@ the theme stylesheet:
   `/theme/et-book/et-book.css`. A Google family is linked from the copy the
   site hosts. Each is a same-origin URL whose `v` parameter is the
   hash of the stylesheet's bytes.
-- `fonts.properties` lists one `{ role, family, property, value }` per role. The value is
+- `fonts.properties` lists one `{ property, value }` per role. The value is
   the family in double quotes, then the role's `fallback`.
 
 The `<style>` rule is not in a layer, so it overrides the default that the

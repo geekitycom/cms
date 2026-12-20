@@ -159,8 +159,7 @@ The stylesheet sets:
   secondary
 - six colour schemes (Paper, Slate, Forest, Plum, Ocean and Ink), each with a
   light and a dark set of the same `--color-*` tokens
-- ET Book, when the site chooses it as its typeface, with small-capital
-  menus
+- ET Book, when the site chooses it as its typeface
 
 Choose the scheme and the mode on **Appearance > Look** in the admin. The screen
 shows each scheme of the theme in use as a card with its page, text, accent and

@@ -155,16 +155,11 @@ export function siteColorsWithTokens(
 
 function pageFontsContext(fonts: readonly PageFont[]): {
   stylesheets: string[];
-  properties: { role: string; family: string; property: string; value: string }[];
+  properties: { property: string; value: string }[];
 } {
   return {
     stylesheets: [...new Set(fonts.map((font) => font.href))],
-    properties: fonts.map(({ font, family, value }) => ({
-      role: font.role,
-      family,
-      property: font.property,
-      value,
-    })),
+    properties: fonts.map(({ font, value }) => ({ property: font.property, value })),
   };
 }
 

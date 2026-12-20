@@ -1771,38 +1771,6 @@
     overflow: hidden;
   }
 
-  /* ET Book, under any scheme: small-capital labels and the spacing of the
-     Tufte CSS page. */
-  [data-font-heading='ET Book']
-    :is(h1, h2, h3, h4, h5, h6):not(
-      .section-title,
-      .reaction-title,
-      .backlinks-title,
-      .interact-title
-    ) {
-    @apply tracking-normal;
-  }
-
-  [data-font-body='ET Book'] .blog-post > .e-content,
-  [data-font-body='ET Book'] .feed-item > .e-content,
-  [data-font-body='ET Book'] .page-body {
-    @apply leading-[1.543];
-  }
-
-  [data-font-label='ET Book'] .kicker,
-  [data-font-label='ET Book']
-    :is(.section-title, .reaction-title, .backlinks-title, .interact-title),
-  [data-font-label='ET Book'] .site-nav ul {
-    @apply text-base tracking-wide normal-case;
-    font-variant-caps: all-small-caps;
-  }
-
-  [data-font-label='ET Book'] .has-sidenotes .footnote-item {
-    @variant sidenotes {
-      @apply text-[0.85rem];
-    }
-  }
-
   /* A role drawn in another style than the theme's default. */
   :is([data-style-heading='regular'], [data-style-heading='italic'])
     :is(h1, h2, h3, h4, h5, h6, .header-link-home):not(

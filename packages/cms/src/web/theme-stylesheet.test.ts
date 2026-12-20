@@ -232,30 +232,6 @@ describe('the default theme stylesheet', () => {
         return selector.includes(`[data-${attribute}]`) && selector.includes(target);
       });
 
-    it('sets ET Book menus and labels as small capitals, and its articles closer', () => {
-      for (const target of ['.kicker', '.section-title', '.interact-title', '.site-nav ul']) {
-        assert.ok(
-          drawing('font-label="ET Book"', target).some(({ declarations }) =>
-            declarations.has('font-variant-caps'),
-          ),
-          target,
-        );
-      }
-      for (const role of ['heading', 'body', 'label']) {
-        const declared = rules.filter(({ selectors }) =>
-          selectors.join(',').includes(`[data-font-${role}="ET Book"]`),
-        );
-        assert.ok(declared.length > 0);
-        for (const { declarations } of declared) {
-          for (const property of ['font-weight', 'font-style', '-webkit-font-smoothing']) {
-            assert.ok(!declarations.has(property), `${role} leaves ${property} to its own setting`);
-          }
-        }
-      }
-      const article = drawing('font-body="ET Book"', '.blog-post > .e-content');
-      assert.ok(article.some(({ declarations }) => declarations.has('line-height')));
-    });
-
     it('draws each style of headings and labels, and keeps label headings out of the first', () => {
       const declaredBy = (attribute: string, target: string, property: string) =>
         drawing(attribute, target)

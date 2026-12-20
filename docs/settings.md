@@ -596,7 +596,6 @@ Palatino Linotype.
 **Text strength on a Mac** has a **Theme's default** box of its own and applies to
 the whole site. macOS can draw the same text lighter or stronger, and other
 systems ignore the setting. The packaged theme's default is lighter.
-Stronger is closest to the Tufte CSS page.
 
 A style or strength left at `default` in `site.json` follows the theme. Choosing
 another font changes neither.
@@ -605,8 +604,8 @@ The Typeface section works without JavaScript. Its fields are then never locked,
 and the server ignores those under a ticked **Theme's default** box.
 
 ET Book is the typeface of the Tufte CSS project. It works with every colour
-scheme. Choose it for all three roles to get the whole style: regular and
-italic headings, and menus and kickers in small capitals. Its files come with the
+scheme. Like
+any other font, it changes only the typeface. Its files come with the
 theme, so saving it downloads nothing. ET Book has no bold italic and lacks
 some letters outside Western European languages, such as ł and š. The browser
 draws those letters in the theme's own stack.

@@ -114,7 +114,7 @@ describe('the head of a page with no font chosen', () => {
 });
 
 describe('a typeface the theme ships', () => {
-  it('is linked from the theme and named on <html>, with nothing fetched', async () => {
+  it('is linked from the theme, changes nothing but the font, and fetches nothing', async () => {
     const cms = await site({
       headingFont: 'ET Book',
       bodyFont: 'ET Book',
@@ -123,10 +123,7 @@ describe('a typeface the theme ships', () => {
     });
     const html = await (await cms.app.request('/2026/09/hello/')).text();
 
-    assert.match(
-      html,
-      /<html [^>]*data-scheme="ocean"[^>]* data-font-heading="ET Book" data-font-body="ET Book" data-font-label="ET Book">/,
-    );
+    assert.match(html, /<html [^>]*data-scheme="ocean" data-mode="system">/);
     assert.ok(html.includes(`--font-body: "ET Book", ${fallbackOf('body')};`));
     assert.doesNotMatch(html, /data-style-|-webkit-font-smoothing/);
     const links = [...html.matchAll(/href="(\/theme\/et-book\/et-book\.css\?v=[0-9a-f]{12})"/g)];
@@ -148,11 +145,11 @@ describe('a typeface the theme ships', () => {
 describe('the font of menus and labels', () => {
   it('is its own choice, which a body font leaves alone', async () => {
     const body = await (await (await site({ bodyFont: 'ET Book' })).app.request('/')).text();
-    assert.match(body, /data-font-body="ET Book"/);
+    assert.match(body, /--font-body: "ET Book"/);
     assert.doesNotMatch(body, /font-label/);
 
     const label = await (await (await site({ labelFont: 'ET Book' })).app.request('/')).text();
-    assert.match(label, /data-font-label="ET Book"/);
+    assert.match(label, /--font-label: "ET Book"/);
     assert.ok(label.includes(`--font-label: "ET Book", ${fallbackOf('label')};`));
     assert.doesNotMatch(label, /font-body/);
   });
