@@ -1,6 +1,6 @@
 {
   "name": "@geekity/plugin-riverwomp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Geekity CMS plugin that shows the site’s blogroll as a live RiverWomp blogroll, with the newest posts first, and keeps the plain list of links for a reader without JavaScript.",
   "license": "MIT",
