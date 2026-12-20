@@ -21,6 +21,7 @@
       "label": "Headings",
       "fallback": "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif",
       "style": "bold",
+      "spacing": "tight",
       "families": { "ET Book": "et-book/et-book.css" }
     },
     "body": {

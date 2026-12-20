@@ -310,6 +310,7 @@ describe('saving the fonts (AC #3)', () => {
       [
         ...roleFieldset(html, role)
           .split(`id="font-${role}-style`)[1]!
+          .split('</select>')[0]!
           .matchAll(/<option[^>]*>([^<]*)</g),
       ].map(([, label]) => label);
 
@@ -452,6 +453,31 @@ describe('saving the fonts (AC #3)', () => {
     assert.match(roleFieldset(html, 'heading'), /<option value="italic"[^>]* selected>/);
     assert.match(roleFieldset(html, 'label'), /<option value="regular"[^>]* selected>/);
     assert.match(html, /<option value="stronger"[^>]* selected>/);
+  });
+
+  it('saves a letter spacing for headings alone, and clears it with the default box', async () => {
+    const { agent, siteJson } = await site();
+    const before = await (await screen(agent)).text();
+    assert.match(roleFieldset(before, 'heading'), /<option value="tight"[^>]* selected>Tight/);
+    assert.match(before, /name="heading_font_default"[^>]* checked/);
+    for (const role of ['body', 'label'] as const) {
+      assert.match(
+        roleFieldset(before, role),
+        new RegExp(`<select id="font-${role}-spacing-fixed"[^>]* disabled`),
+      );
+    }
+
+    assert.equal((await save(agent, { heading_spacing: 'normal' })).status, 303);
+    const file = await written(siteJson);
+    assert.equal(file['headingSpacing'], 'normal');
+    assert.equal(file['headingStyle'], 'default');
+    const after = await (await screen(agent)).text();
+    assert.match(roleFieldset(after, 'heading'), /<option value="normal"[^>]* selected>Normal/);
+    assert.doesNotMatch(after, /name="heading_font_default"[^>]* checked/);
+
+    const reset = { heading_font_default: '1', heading_spacing: 'normal' };
+    assert.equal((await save(agent, reset)).status, 303);
+    assert.equal((await written(siteJson))['headingSpacing'], 'default');
   });
 
   it('asks Google for the style the headings are drawn in', async () => {

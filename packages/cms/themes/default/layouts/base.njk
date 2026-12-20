@@ -93,7 +93,7 @@
 {% endif %}
 {% set breadcrumbs = [{ "name": "Home", "url": "/" }].concat(crumbs) if crumbs.length else [] %}
 <!doctype html>
-<html lang="{{ site.language | default("en") }}"{% if theme.scheme %} data-scheme="{{ theme.scheme.name }}" data-mode="{{ theme.mode }}"{% endif %}{% for each in roleStyles %} data-style-{{ each.role }}="{{ each.style }}"{% endfor %}>
+<html lang="{{ site.language | default("en") }}"{% if theme.scheme %} data-scheme="{{ theme.scheme.name }}" data-mode="{{ theme.mode }}"{% endif %}{% for each in roleStyles %} data-style-{{ each.role }}="{{ each.style }}"{% endfor %}{% for each in roleSpacings %} data-spacing-{{ each.role }}="{{ each.spacing }}"{% endfor %}>
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

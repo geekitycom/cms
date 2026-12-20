@@ -104,6 +104,7 @@ describe('content/_data/site.json', () => {
       taxonomyRedirects: [],
       colorMode: 'system',
       headingStyle: 'default',
+      headingSpacing: 'default',
       labelStyle: 'default',
       textStrength: 'default',
     });

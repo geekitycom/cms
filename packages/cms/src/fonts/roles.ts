@@ -1,8 +1,8 @@
 import type { JobStatus } from '../jobs/types.ts';
 import { cssFontStackWith, isFontFamilyName } from '../theme/font-family.ts';
 import type { CssFontStack } from '../theme/font-family.ts';
-import { ROLE_STYLES, TEXT_STRENGTHS } from '../theme/themes.ts';
-import type { RoleStyle, TextStrength, ThemeFont } from '../theme/themes.ts';
+import { LETTER_SPACINGS, ROLE_STYLES, TEXT_STRENGTHS } from '../theme/themes.ts';
+import type { LetterSpacing, RoleStyle, TextStrength, ThemeFont } from '../theme/themes.ts';
 import type { Clock } from '../util/clock.ts';
 import type { FontStyle } from './family.ts';
 import type { FontStore, FontStylesheet } from './store.ts';
@@ -26,12 +26,17 @@ export const FONT_ROLES = [
       setting: 'heading_style',
       fileKey: 'headingStyle',
     },
+    spacing: {
+      setting: 'heading_spacing',
+      fileKey: 'headingSpacing',
+    },
   },
   {
     role: 'body',
     setting: 'body_font',
     fileKey: 'bodyFont',
     style: undefined,
+    spacing: undefined,
   },
   {
     role: 'label',
@@ -41,12 +46,14 @@ export const FONT_ROLES = [
       setting: 'label_style',
       fileKey: 'labelStyle',
     },
+    spacing: undefined,
   },
 ] as const satisfies readonly {
   role: string;
   setting: string;
   fileKey: string;
   style: { setting: string; fileKey: string } | undefined;
+  spacing: { setting: string; fileKey: string } | undefined;
 }[];
 
 export type FontRole = (typeof FONT_ROLES)[number];
@@ -89,6 +96,16 @@ export function drawnStyle(font: ThemeFont, role: FontRole, named: unknown): Rol
   return ROLE_STYLES.find((each) => each === named) ?? font.style;
 }
 
+/** The letter spacing the role is drawn in, or `undefined` where the theme draws only one. */
+export function drawnSpacing(
+  font: ThemeFont,
+  role: FontRole,
+  named: unknown,
+): LetterSpacing | undefined {
+  if (font.spacing === undefined || role.spacing === undefined) return undefined;
+  return LETTER_SPACINGS.find((each) => each === named) ?? font.spacing;
+}
+
 /** The strength text is drawn in, or `undefined` where the theme draws only one. */
 export function drawnStrength(
   body: ThemeFont | undefined,
@@ -102,11 +119,15 @@ function styleSetting(site: Readonly<Record<string, unknown>>, role: FontRole): 
   return role.style === undefined ? undefined : site[role.style.fileKey];
 }
 
-/** What a page must say to be drawn in other than the theme's default style and strength. */
+/** What a page must say to be drawn in other than the theme's default style, spacing and strength. */
 export function pageStyles(
   site: Readonly<Record<string, unknown>>,
   declared: readonly ThemeFont[],
-): { readonly roleStyles: { role: string; style: RoleStyle }[]; readonly strength?: TextStrength } {
+): {
+  readonly roleStyles: { role: string; style: RoleStyle }[];
+  readonly roleSpacings: { role: string; spacing: LetterSpacing }[];
+  readonly strength?: TextStrength;
+} {
   const fonts = chosenFonts(site, declared);
   const body = fonts.find(({ role }) => role.role === 'body');
   const strength = drawnStrength(body?.font, site['textStrength']);
@@ -114,6 +135,13 @@ export function pageStyles(
     roleStyles: fonts.flatMap(({ font, role }) => {
       const style = drawnStyle(font, role, styleSetting(site, role));
       return style === undefined || style === font.style ? [] : [{ role: role.role, style }];
+    }),
+    roleSpacings: fonts.flatMap(({ font, role }) => {
+      const named = role.spacing === undefined ? undefined : site[role.spacing.fileKey];
+      const spacing = drawnSpacing(font, role, named);
+      return spacing === undefined || spacing === font.spacing
+        ? []
+        : [{ role: role.role, spacing }];
     }),
     ...(strength === undefined || strength === body?.font.strength ? {} : { strength }),
   };

@@ -1583,7 +1583,7 @@ CSS](https://edwardtufte.github.io/tufte-css/), in `static/et-book/` under its
 MIT licence. A site chooses it for any role on **Appearance > Look**, under
 any colour scheme. Only a page that uses it loads it.
 
-### Styles and text strength
+### Styles, spacing and text strength
 
 `roleStyles` on the page context lists one `{ role, style }` per role drawn in
 another style than the one `theme.json` gives it, and `base.njk` prints each as
@@ -1591,6 +1591,10 @@ another style than the one `theme.json` gives it, and `base.njk` prints each as
 `italic` and `bold-italic`. For menus, kickers, small
 headings and the Previous and Next labels it draws `italic`, `bold` and `bold-italic`, and underlines the current menu
 item more heavily, because its weight no longer sets it apart.
+
+`roleSpacings` does the same for letter spacing, with `{ role, spacing }` printed
+as `data-spacing-<role>`. The stylesheet draws headings `tight` by default and
+has a rule for `normal`.
 
 When the text strength differs from the theme's, `fontSmoothing` is
 `antialiased` (lighter) or `auto` (stronger). `base.njk` prints it on every

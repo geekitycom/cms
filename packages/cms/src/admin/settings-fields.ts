@@ -51,6 +51,7 @@ type OffTheForm =
   | 'body_font'
   | 'label_font'
   | 'heading_style'
+  | 'heading_spacing'
   | 'label_style'
   | 'text_strength';
 

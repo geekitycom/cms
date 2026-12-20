@@ -6,6 +6,7 @@ import {
   chooseTheme,
   COLOR_MODES,
   findThemeFile,
+  LETTER_SPACINGS,
   ROLE_STYLES,
   TEXT_STRENGTHS,
   themeScheme,
@@ -13,6 +14,7 @@ import {
 } from '../theme/themes.ts';
 import type {
   ColorMode,
+  LetterSpacing,
   RoleStyle,
   TextStrength,
   ThemeFont,
@@ -20,6 +22,7 @@ import type {
 } from '../theme/themes.ts';
 import {
   declaredFontRoles,
+  drawnSpacing,
   drawnStrength,
   drawnStyle,
   neededStyles,
@@ -73,6 +76,11 @@ const STYLE_LABELS: Readonly<Record<RoleStyle, string>> = {
   'bold-italic': 'Bold italic',
 };
 
+const SPACING_LABELS: Readonly<Record<LetterSpacing, string>> = {
+  tight: 'Tight',
+  normal: 'Normal',
+};
+
 const STRENGTH_LABELS: Readonly<Record<TextStrength, string>> = {
   lighter: 'Lighter',
   stronger: 'Stronger',
@@ -98,6 +106,8 @@ interface FontChoice {
   readonly custom: string;
   /** A style name, or {@link THEME_DEFAULT}. */
   readonly style: string;
+  /** A letter spacing, or {@link THEME_DEFAULT}. */
+  readonly spacing: string;
 }
 
 const DEFAULT_CHOICE: FontChoice = {
@@ -105,6 +115,7 @@ const DEFAULT_CHOICE: FontChoice = {
   picked: '',
   custom: '',
   style: THEME_DEFAULT,
+  spacing: THEME_DEFAULT,
 };
 
 interface FontControl {
@@ -116,12 +127,14 @@ interface FontControl {
   fields: { themeDefault: string; select: string; custom: string };
   options: Option[];
   style: { field: string; themeDefault: RoleStyle; options: Option[] } | undefined;
+  spacing: { field: string; themeDefault: LetterSpacing; options: Option[] } | undefined;
   custom: string;
   customChosen: boolean;
   summary: string;
   fallback: CssFontStack;
   sample: { family: string; href: string } | undefined;
   sampleStyle: RoleStyle | undefined;
+  sampleSpacing: LetterSpacing | undefined;
   problem: string | undefined;
 }
 
@@ -137,24 +150,36 @@ function offeredFamilies(font: ThemeFont, role: FontRole): string[] {
   return [...new Set([...font.families.keys(), ...CURATED[role.role]])];
 }
 
-function savedChoice(font: ThemeFont, role: FontRole, family: string, style: string): FontChoice {
+function savedChoice(
+  font: ThemeFont,
+  role: FontRole,
+  family: string,
+  style: string,
+  spacing: string,
+): FontChoice {
   const offered = family === '' || offeredFamilies(font, role).includes(family);
   return {
-    themeDefault: family === '' && (style === THEME_DEFAULT || font.style === undefined),
+    themeDefault:
+      family === '' &&
+      (style === THEME_DEFAULT || font.style === undefined) &&
+      (spacing === THEME_DEFAULT || font.spacing === undefined),
     picked: offered ? family : CUSTOM_FAMILY_OPTION,
     custom: offered ? '' : family,
     style,
+    spacing,
   };
 }
 
 function submittedChoice(body: Record<string, unknown>, role: FontRole): FontChoice {
   if (trimmedField(body, defaultField(role.setting)) !== '') return DEFAULT_CHOICE;
   const named = role.style === undefined ? '' : trimmedField(body, role.style.setting);
+  const spacing = role.spacing === undefined ? '' : trimmedField(body, role.spacing.setting);
   return {
     themeDefault: false,
     picked: trimmedField(body, role.setting),
     custom: trimmedField(body, `${role.setting}_custom`),
     style: ROLE_STYLES.find((each) => each === named) ?? THEME_DEFAULT,
+    spacing: LETTER_SPACINGS.find((each) => each === spacing) ?? THEME_DEFAULT,
   };
 }
 
@@ -162,7 +187,7 @@ function fontControl(
   font: ThemeFont,
   role: FontRole,
   choice: FontChoice,
-  shown: Pick<FontControl, 'open' | 'sample' | 'sampleStyle' | 'problem'>,
+  shown: Pick<FontControl, 'open' | 'sample' | 'sampleStyle' | 'sampleSpacing' | 'problem'>,
 ): FontControl {
   const themeFamily = firstFamily(font.fallback);
   const options = [
@@ -175,6 +200,7 @@ function fontControl(
   }));
   const family = familyOf(choice);
   const style = drawnStyle(font, role, choice.style);
+  const spacing = drawnSpacing(font, role, choice.spacing);
   const name = family === '' ? options.find((option) => option.selected)?.label : family;
   return {
     ...shown,
@@ -195,6 +221,14 @@ function fontControl(
             field: role.style.setting,
             themeDefault: font.style,
             options: optionsOf(STYLE_LABELS, ROLE_STYLES, style),
+          },
+    spacing:
+      spacing === undefined || font.spacing === undefined || role.spacing === undefined
+        ? undefined
+        : {
+            field: role.spacing.setting,
+            themeDefault: font.spacing,
+            options: optionsOf(SPACING_LABELS, LETTER_SPACINGS, spacing),
           },
     custom: choice.custom,
     customChosen: choice.picked === CUSTOM_FAMILY_OPTION,
@@ -322,6 +356,8 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
       submitted.set(role.role, choice);
       if (role.style !== undefined && font.style !== undefined)
         changes.set(role.style.setting, choice.style);
+      if (role.spacing !== undefined && font.spacing !== undefined)
+        changes.set(role.spacing.setting, choice.spacing);
       const family = familyOf(choice);
       if (family === '' && choice.picked === CUSTOM_FAMILY_OPTION) {
         fontProblems[role.role] = 'Type the name of a Google Fonts family.';
@@ -356,9 +392,9 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
       }
       strengthProblem = saved.problems[TEXT_STRENGTH_FIELD];
       for (const { role } of roles) {
-        const problem =
-          saved.problems[role.setting] ??
-          (role.style === undefined ? undefined : saved.problems[role.style.setting]);
+        const problem = [role.setting, role.style?.setting, role.spacing?.setting]
+          .map((key) => (key === undefined ? undefined : saved.problems[key]))
+          .find((each) => each !== undefined);
         if (problem !== undefined) fontProblems[role.role] = problem;
       }
     }
@@ -413,6 +449,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
     const fonts = roles.map(({ font, role }) => {
       const family = site[role.setting];
       const named = role.style === undefined ? THEME_DEFAULT : site[role.style.setting];
+      const spacing = role.spacing === undefined ? THEME_DEFAULT : site[role.spacing.setting];
       const style = drawnStyle(font, role, named);
       const sample =
         family === ''
@@ -420,11 +457,12 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
           : (shippedStylesheet(font, family, chosen.dirs) ??
             c.var.fonts.stylesheet(family, neededStyles(role, style)));
       const choice =
-        fontsSubmitted?.submitted.get(role.role) ?? savedChoice(font, role, family, named);
+        fontsSubmitted?.submitted.get(role.role) ?? savedChoice(font, role, family, named, spacing);
       return fontControl(font, role, choice, {
         open: role === open?.role,
         sample,
         sampleStyle: style,
+        sampleSpacing: drawnSpacing(font, role, spacing),
         problem: fontsSubmitted?.fontProblems[role.role],
       });
     });
