@@ -130,6 +130,8 @@ pack_plugin plugin-tag-suggest
 tags_tarball="${packed}"
 pack_plugin plugin-umami
 umami_tarball="${packed}"
+pack_plugin plugin-riverwomp
+riverwomp_tarball="${packed}"
 
 log "geekity init ${site}"
 # The bin is run from dist/ rather than through a workspace link, so this is
@@ -139,7 +141,7 @@ node "${ROOT}/packages/cms/dist/cli.js" init "${site}"
 log "pointing the new site at the tarballs"
 node --input-type=commonjs -e '
   const { readFileSync, writeFileSync } = require("node:fs");
-  const [manifestPath, tarball, wordpress, llm, summary, tags, umami] = process.argv.slice(1);
+  const [manifestPath, tarball, wordpress, llm, summary, tags, umami, riverwomp] = process.argv.slice(1);
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   manifest.dependencies["@geekity/cms"] = "file:" + tarball;
   manifest.dependencies["@geekity/plugin-wordpress"] = "file:" + wordpress;
@@ -147,22 +149,23 @@ node --input-type=commonjs -e '
   manifest.dependencies["@geekity/plugin-post-summary"] = "file:" + summary;
   manifest.dependencies["@geekity/plugin-tag-suggest"] = "file:" + tags;
   manifest.dependencies["@geekity/plugin-umami"] = "file:" + umami;
+  manifest.dependencies["@geekity/plugin-riverwomp"] = "file:" + riverwomp;
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
-' "${site}/package.json" "${tarball}" "${wordpress_tarball}" "${llm_tarball}" "${summary_tarball}" "${tags_tarball}" "${umami_tarball}"
+' "${site}/package.json" "${tarball}" "${wordpress_tarball}" "${llm_tarball}" "${summary_tarball}" "${tags_tarball}" "${umami_tarball}" "${riverwomp_tarball}"
 grep '@geekity/' "${site}/package.json"
 printf 'overrides:\n  "@geekity/md2gemini": "file:%s"\n' "${md2gemini_tarball}" >>"${site}/pnpm-workspace.yaml"
 cat "${site}/pnpm-workspace.yaml"
 
-log "installing the WordPress, LLM, post summary, tag suggestion and Umami plugins in the site config"
+log "installing the WordPress, LLM, post summary, tag suggestion, Umami and RiverWomp plugins in the site config"
 node --input-type=commonjs -e '
   const { readFileSync, writeFileSync } = require("node:fs");
   const [configPath] = process.argv.slice(1);
   const config = readFileSync(configPath, "utf8")
-    .replace(/^/, "import wordpress from \"@geekity/plugin-wordpress\";\nimport llm from \"@geekity/plugin-llm\";\nimport postSummary from \"@geekity/plugin-post-summary\";\nimport tagSuggest from \"@geekity/plugin-tag-suggest\";\nimport umami from \"@geekity/plugin-umami\";\n")
-    .replace("export default defineConfig({", "export default defineConfig({\n  plugins: [wordpress, llm, postSummary, tagSuggest, umami],");
+    .replace(/^/, "import wordpress from \"@geekity/plugin-wordpress\";\nimport llm from \"@geekity/plugin-llm\";\nimport postSummary from \"@geekity/plugin-post-summary\";\nimport tagSuggest from \"@geekity/plugin-tag-suggest\";\nimport umami from \"@geekity/plugin-umami\";\nimport riverwomp from \"@geekity/plugin-riverwomp\";\n")
+    .replace("export default defineConfig({", "export default defineConfig({\n  plugins: [wordpress, llm, postSummary, tagSuggest, umami, riverwomp],");
   writeFileSync(configPath, config);
 ' "${site}/geekity.config.ts"
-grep -n 'wordpress\|llm\|postSummary\|tagSuggest\|umami' "${site}/geekity.config.ts"
+grep -n 'wordpress\|llm\|postSummary\|tagSuggest\|umami\|riverwomp' "${site}/geekity.config.ts"
 
 log "installing"
 pnpm --dir "${site}" install
@@ -198,10 +201,18 @@ import type { Plugin, PluginHost } from '@geekity/cms/plugin';
 import llm from '@geekity/plugin-llm';
 import postSummary from '@geekity/plugin-post-summary';
 import tagSuggest from '@geekity/plugin-tag-suggest';
+import riverwomp from '@geekity/plugin-riverwomp';
 import umami from '@geekity/plugin-umami';
 import wordpress from '@geekity/plugin-wordpress';
 
-export const installed: readonly Plugin[] = [wordpress, llm, postSummary, tagSuggest, umami];
+export const installed: readonly Plugin[] = [
+  wordpress,
+  llm,
+  postSummary,
+  tagSuggest,
+  umami,
+  riverwomp,
+];
 
 export const check: Plugin = definePlugin({
   name: '@scratch/plugin-check',
@@ -243,6 +254,7 @@ log "running the plugin's command through the installed bin"
       "@geekity/plugin-post-summary": { enabled: true },
       "@geekity/plugin-tag-suggest": { enabled: true },
       "@geekity/plugin-umami": { enabled: true },
+      "@geekity/plugin-riverwomp": { enabled: true },
     };
     writeFileSync(file, JSON.stringify(site, null, 2) + "\n");
     mkdirSync("data/plugins/@geekity/plugin-umami", { recursive: true });
@@ -254,7 +266,7 @@ log "running the plugin's command through the installed bin"
 )
 
 log "loading each plugin's bundle with no node_modules beside it"
-for package in plugin-wordpress plugin-llm plugin-post-summary plugin-tag-suggest plugin-umami; do
+for package in plugin-wordpress plugin-llm plugin-post-summary plugin-tag-suggest plugin-umami plugin-riverwomp; do
   bundle_dir="${scratch}/bundle-only-${package}"
   mkdir -p "${bundle_dir}"
   cp "${site}/node_modules/@geekity/${package}/dist/bundle/index.js" "${bundle_dir}/index.js"

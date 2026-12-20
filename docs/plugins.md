@@ -29,6 +29,7 @@ package's README describes its settings.
 | [`@geekity/plugin-post-summary`](../packages/plugin-post-summary/README.md) | Suggests a post's title and description in the editor.             |
 | [`@geekity/plugin-tag-suggest`](../packages/plugin-tag-suggest/README.md)   | Suggests tags for a post in the editor.                            |
 | [`@geekity/plugin-umami`](../packages/plugin-umami/README.md)               | Adds the Umami tracker to public pages and stats to the dashboard. |
+| [`@geekity/plugin-riverwomp`](../packages/plugin-riverwomp/README.md)       | Shows the blogroll as a live RiverWomp blogroll.                   |
 
 The Umami plugin replaces an Umami snippet in a site theme's
 `partials/head-end.njk`. Install it on Docker with
@@ -558,6 +559,8 @@ request while the blogroll has a list, so it should not fetch anything. Return
 `undefined` to keep the plain list. When `read` throws or returns something that
 breaks a rule, the server logs a warning and the plain list stays. When several
 plugins offer an element, the first one in the order the plugins run is used.
+[`@geekity/plugin-riverwomp`](../packages/plugin-riverwomp/README.md) is built
+on this hook.
 
 The Markdown and Gemini pages and the editor's preview always have the plain
 list. A script the element loads runs on the admin's origin, as one a page tag
