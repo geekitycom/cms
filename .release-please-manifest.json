@@ -1,10 +1,10 @@
 {
-  "packages/cms": "0.71.0",
+  "packages/cms": "0.72.0",
   "packages/plugin-wordpress": "0.17.0",
   "packages/plugin-llm": "0.5.0",
   "packages/plugin-post-summary": "0.7.0",
   "packages/plugin-tag-suggest": "0.6.0",
   "packages/plugin-umami": "0.8.0",
-  "packages/plugin-riverwomp": "0.0.0",
+  "packages/plugin-riverwomp": "0.1.0",
   "packages/md2gemini": "0.2.0"
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.72.0](https://github.com/geekitycom/cms/compare/v0.71.0...v0.72.0) (2026-12-20)
+
+
+### Features
+
+* **plugin-riverwomp:** show the blogroll live ([96c3ed0](https://github.com/geekitycom/cms/commit/96c3ed04cbb26460e19875eaecb597d01b766a37))
+
 ## [0.71.0](https://github.com/geekitycom/cms/compare/v0.70.0...v0.71.0) (2026-12-19)
 
 
