@@ -370,7 +370,7 @@ describe('saving the fonts (AC #3)', () => {
       label: { fallback: 'system-ui', style: 'loud' },
     };
     const { agent, siteJson } = await site({
-      settings: { labelStyle: 'italic', textStrength: 'stronger' },
+      settings: { headingSpacing: 'normal', labelStyle: 'italic', textStrength: 'stronger' },
       themes: { 'theme.json': JSON.stringify({ name: 'Mine', kind: 'site', fonts }) },
     });
     const html = await (await screen(agent)).text();
@@ -378,13 +378,14 @@ describe('saving the fonts (AC #3)', () => {
 
     assert.equal((await save(agent, {})).status, 303);
     const file = await written(siteJson);
+    assert.equal(file['headingSpacing'], 'normal');
     assert.equal(file['labelStyle'], 'italic');
     assert.equal(file['textStrength'], 'stronger');
   });
 
-  it('ticks the default box of a font whose theme declares no style', async () => {
+  it('ticks the default box of a font whose theme declares no style or spacing', async () => {
     const { agent } = await site({
-      settings: { headingStyle: 'italic' },
+      settings: { headingStyle: 'italic', headingSpacing: 'normal' },
       themes: {
         'theme.json': JSON.stringify({
           name: 'Mine',
@@ -440,18 +441,18 @@ describe('saving the fonts (AC #3)', () => {
 
     const response = await save(agent, {
       heading_style: 'italic',
-      label_style: 'regular',
+      label_style: 'bold',
       text_strength: 'stronger',
     });
 
     assert.equal(response.status, 303);
     const file = await written(siteJson);
     assert.equal(file['headingStyle'], 'italic');
-    assert.equal(file['labelStyle'], 'regular');
+    assert.equal(file['labelStyle'], 'bold');
     assert.equal(file['textStrength'], 'stronger');
     const html = await (await screen(agent)).text();
     assert.match(roleFieldset(html, 'heading'), /<option value="italic"[^>]* selected>/);
-    assert.match(roleFieldset(html, 'label'), /<option value="regular"[^>]* selected>/);
+    assert.match(roleFieldset(html, 'label'), /<option value="bold"[^>]* selected>/);
     assert.match(html, /<option value="stronger"[^>]* selected>/);
   });
 
@@ -460,6 +461,8 @@ describe('saving the fonts (AC #3)', () => {
     const before = await (await screen(agent)).text();
     assert.match(roleFieldset(before, 'heading'), /<option value="tight"[^>]* selected>Tight/);
     assert.match(before, /name="heading_font_default"[^>]* checked/);
+    const sample = /\[data-font-sample="heading"\] \{[^}]*letter-spacing: -0\.025em/;
+    assert.match(before, sample);
     for (const role of ['body', 'label'] as const) {
       assert.match(
         roleFieldset(before, role),
@@ -474,10 +477,42 @@ describe('saving the fonts (AC #3)', () => {
     const after = await (await screen(agent)).text();
     assert.match(roleFieldset(after, 'heading'), /<option value="normal"[^>]* selected>Normal/);
     assert.doesNotMatch(after, /name="heading_font_default"[^>]* checked/);
+    assert.doesNotMatch(after, sample);
 
     const reset = { heading_font_default: '1', heading_spacing: 'normal' };
     assert.equal((await save(agent, reset)).status, 303);
     assert.equal((await written(siteJson))['headingSpacing'], 'default');
+  });
+
+  it('saves only the font when the other fields still show the theme’s own values', async () => {
+    const { agent, siteJson } = await site();
+    const response = await save(agent, {
+      heading_font: 'ET Book',
+      heading_style: 'bold',
+      heading_spacing: 'tight',
+      label_style: 'regular',
+      text_strength: 'lighter',
+    });
+    assert.equal(response.status, 303);
+    const file = await written(siteJson);
+    assert.equal(file['headingFont'], 'ET Book');
+    for (const key of ['headingStyle', 'headingSpacing', 'labelStyle', 'textStrength']) {
+      assert.ok([undefined, 'default'].includes(file[key] as string | undefined), key);
+    }
+  });
+
+  it('says why a letter spacing that a variable overrides is refused', async () => {
+    process.env['GEEKITY_SITE__HEADING_SPACING'] = 'tight';
+    try {
+      const { agent } = await site();
+      const response = await save(agent, { heading_spacing: 'normal' });
+      assert.equal(response.status, 400);
+      const heading = roleFieldset(await response.text(), 'heading');
+      assert.match(heading, /GEEKITY_SITE__HEADING_SPACING/);
+      assert.match(heading, /<option value="normal"[^>]* selected>/);
+    } finally {
+      delete process.env['GEEKITY_SITE__HEADING_SPACING'];
+    }
   });
 
   it('asks Google for the style the headings are drawn in', async () => {

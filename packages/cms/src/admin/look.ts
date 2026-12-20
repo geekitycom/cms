@@ -170,6 +170,11 @@ function savedChoice(
   };
 }
 
+/** Keeps a setting left to the theme that way when the form sends back the theme's own value. */
+function chosenOver(saved: string, submitted: string, themes: string): string {
+  return saved === THEME_DEFAULT && submitted === themes ? THEME_DEFAULT : submitted;
+}
+
 function submittedChoice(body: Record<string, unknown>, role: FontRole): FontChoice {
   if (trimmedField(body, defaultField(role.setting)) !== '') return DEFAULT_CHOICE;
   const named = role.style === undefined ? '' : trimmedField(body, role.style.setting);
@@ -345,9 +350,11 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
       trimmedField(body, defaultField(TEXT_STRENGTH_FIELD)) === ''
         ? (TEXT_STRENGTHS.find((each) => each === body[TEXT_STRENGTH_FIELD]) ?? THEME_DEFAULT)
         : THEME_DEFAULT;
+    const site = c.var.siteAtRequestStart;
     const changes = new Map<string, string>();
-    if (roles.some(({ font, role }) => role.role === 'body' && font.strength !== undefined))
-      changes.set(TEXT_STRENGTH_FIELD, strength);
+    const themeStrength = roles.find(({ role }) => role.role === 'body')?.font.strength;
+    if (themeStrength !== undefined)
+      changes.set(TEXT_STRENGTH_FIELD, chosenOver(site.text_strength, strength, themeStrength));
     const fontProblems: Record<string, string> = {};
     let strengthProblem: string | undefined;
 
@@ -355,9 +362,15 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
       const choice = submittedChoice(body, role);
       submitted.set(role.role, choice);
       if (role.style !== undefined && font.style !== undefined)
-        changes.set(role.style.setting, choice.style);
+        changes.set(
+          role.style.setting,
+          chosenOver(site[role.style.setting], choice.style, font.style),
+        );
       if (role.spacing !== undefined && font.spacing !== undefined)
-        changes.set(role.spacing.setting, choice.spacing);
+        changes.set(
+          role.spacing.setting,
+          chosenOver(site[role.spacing.setting], choice.spacing, font.spacing),
+        );
       const family = familyOf(choice);
       if (family === '' && choice.picked === CUSTOM_FAMILY_OPTION) {
         fontProblems[role.role] = 'Type the name of a Google Fonts family.';
