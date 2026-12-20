@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.73.0](https://github.com/geekitycom/cms/compare/v0.72.0...v0.73.0) (2026-12-20)
+
+
+### Features
+
+* **cms:** add a Tufte look and draw footnotes as sidenotes ([ff1d0d9](https://github.com/geekitycom/cms/commit/ff1d0d9c398c238d834ed4a98e52b2b34dfcbf40))
+* **cms:** add a Tufte look and draw footnotes as sidenotes ([47d2d02](https://github.com/geekitycom/cms/commit/47d2d02e787ebdaa2ba88a2b2eef7eb2a3a46b0c))
+
 ## [0.72.0](https://github.com/geekitycom/cms/compare/v0.71.0...v0.72.0) (2026-12-20)
 
 
