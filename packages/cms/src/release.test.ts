@@ -118,8 +118,9 @@ describe('readWorkspace', () => {
 
     const names = readWorkspace(root).map((p) => p.name);
 
-    assert.equal(packages.length, 7);
+    assert.equal(packages.length, 8);
     assert.ok(packages.includes('@geekity/plugin-umami'));
+    assert.ok(packages.includes('@geekity/plugin-riverwomp'));
     assert.ok(packages.includes('@geekity/md2gemini'));
     assert.deepEqual(new Set(names), new Set(packages));
   });
