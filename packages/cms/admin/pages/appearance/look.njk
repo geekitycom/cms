@@ -121,6 +121,7 @@
                       <span class="flex min-w-0 flex-col">
                         <span class="font-semibold text-base-content">{{ font.label }}</span>
                         <span data-font-current="{{ font.role }}" class="break-words">{{ font.summary }}</span>
+                        {% if font.description %}<span class="label whitespace-normal">{{ font.description }}</span>{% endif %}
                       </span>
                     </label>
                   </li>

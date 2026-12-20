@@ -78,13 +78,14 @@ The packaged theme declares `paper`, `slate`, `forest`, `plum`, `ocean` and
 `fonts` names the places a site can set a font without writing a theme
 (decision-61). It is an object keyed by role. Each value has these fields:
 
-| Field      | Value                                                                                                                                           |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `label`    | Optional. The name a person sees. Defaults to the role.                                                                                         |
-| `fallback` | The `font-family` list the role uses when the site sets no font, such as `'Iowan Old Style', Georgia, serif`. Each family is plain or quoted.   |
-| `style`    | Optional. The style the stylesheet draws the role in. See [Styles and strength](#styles-and-strength).                                          |
-| `strength` | Optional, for `body`. How heavily the stylesheet has macOS draw text: `lighter` or `stronger`. See [Styles and strength](#styles-and-strength). |
-| `families` | Optional. The families the theme ships for the role. See [Families a theme ships](#families-a-theme-ships).                                     |
+| Field         | Value                                                                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`       | Optional. The name a person sees. Defaults to the role.                                                                                         |
+| `description` | Optional. What else the role sets. **Appearance > Look** shows it under the label.                                                              |
+| `fallback`    | The `font-family` list the role uses when the site sets no font, such as `'Iowan Old Style', Georgia, serif`. Each family is plain or quoted.   |
+| `style`       | Optional. The style the stylesheet draws the role in. See [Styles and strength](#styles-and-strength).                                          |
+| `strength`    | Optional, for `body`. How heavily the stylesheet has macOS draw text: `lighter` or `stronger`. See [Styles and strength](#styles-and-strength). |
+| `families`    | Optional. The families the theme ships for the role. See [Families a theme ships](#families-a-theme-ships).                                     |
 
 The role is lower-case letters, digits and hyphens, starting with a letter.
 The stylesheet reads each role from the custom property `--font-<role>`. A

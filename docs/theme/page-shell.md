@@ -1605,8 +1605,8 @@ any colour scheme. Only a page that uses it loads it.
 `roleStyles` on the page context lists one `{ role, style }` per role drawn in
 another style than the one `theme.json` gives it, and `base.njk` prints each as
 `data-style-<role>` on `<html>`. For headings, the stylesheet draws `regular`,
-`italic` and `bold-italic`. For menus, kickers and small headings
-it draws `italic`, `bold` and `bold-italic`, and underlines the current menu
+`italic` and `bold-italic`. For menus, kickers, small
+headings and the Previous and Next labels it draws `italic`, `bold` and `bold-italic`, and underlines the current menu
 item more heavily, because its weight no longer sets it apart.
 
 When the text strength differs from the theme's, `fontSmoothing` is

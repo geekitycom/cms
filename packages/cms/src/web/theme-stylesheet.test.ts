@@ -248,6 +248,7 @@ describe('the default theme stylesheet', () => {
       for (const [role, target] of [
         ['heading', 'h1'],
         ['label', '.site-nav ul'],
+        ['label', '.blog-post-nav-label'],
       ] as const) {
         const attribute = `style-${role}="bold-italic"`;
         assert.equal(declaredBy(attribute, target, 'font-style'), 'italic');

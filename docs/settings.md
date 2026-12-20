@@ -583,7 +583,8 @@ has:
 - A **Style** list for headings, and for menus and labels: regular, italic, bold
   or bold italic. A heading style applies to titles and to the headings inside
   the text. A label style applies to menus,
-  kickers and small headings. Body text is always regular, so its **Style**
+  kickers, small headings and the Previous and Next labels. The label font also
+  sets captions, footnotes, tables, buttons and post details. Body text is always regular, so its **Style**
   field is locked.
 - A sample line set in the saved font. The admin loads the sample from the
   files the site hosts, so the admin's Content-Security-Policy needs no

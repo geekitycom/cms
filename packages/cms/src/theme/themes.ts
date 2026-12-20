@@ -141,6 +141,8 @@ export interface ThemeScheme {
 export interface ThemeFont {
   readonly role: string;
   readonly label: string;
+  /** What else the role sets, where the label does not say it all. */
+  readonly description?: string;
   /** The custom property the stylesheet reads the role from: `--font-<role>`. */
   readonly property: `--font-${string}`;
   /** The `font-family` list the role uses when the site sets no font. */
@@ -376,7 +378,7 @@ function themeFontsOf(value: unknown): ThemeFont[] {
   const fonts: ThemeFont[] = [];
   for (const [role, entry] of Object.entries(value as Record<string, unknown>)) {
     if (!SCHEME_NAME.test(role) || typeof entry !== 'object' || entry === null) continue;
-    const { label, fallback, families } = entry as Record<string, unknown>;
+    const { label, description, fallback, families } = entry as Record<string, unknown>;
     if (typeof fallback !== 'string') continue;
     const stack = cssFontStack(fallback);
     if (stack === undefined) continue;
@@ -385,6 +387,9 @@ function themeFontsOf(value: unknown): ThemeFont[] {
     fonts.push({
       role,
       label: words === '' ? role : words,
+      ...(typeof description === 'string' && description.trim() !== ''
+        ? { description: description.trim() }
+        : {}),
       property: `--font-${role}`,
       fallback: stack,
       ...drawnAs(entry as Record<string, unknown>),

@@ -538,6 +538,7 @@ describe('the font roles a theme declares (TASK-490 AC #1)', () => {
       {
         role: 'label',
         label: 'Menus and labels',
+        description: 'Also captions, footnotes, tables, buttons and post details',
         property: '--font-label',
         fallback: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
         style: 'regular',

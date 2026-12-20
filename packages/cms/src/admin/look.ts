@@ -110,6 +110,7 @@ const DEFAULT_CHOICE: FontChoice = {
 interface FontControl {
   role: string;
   label: string;
+  description: string | undefined;
   open: boolean;
   themeDefault: boolean;
   fields: { themeDefault: string; select: string; custom: string };
@@ -179,6 +180,7 @@ function fontControl(
     ...shown,
     role: role.role,
     label: font.label,
+    description: font.description,
     themeDefault: choice.themeDefault,
     fields: {
       themeDefault: defaultField(role.setting),

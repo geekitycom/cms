@@ -298,6 +298,11 @@ describe('saving the fonts (AC #3)', () => {
     assert.match(html, /<option value="lighter" selected>/);
   });
 
+  it('says what else the label font sets', async () => {
+    const { agent } = await site();
+    assert.match(await (await screen(agent)).text(), /Also captions, footnotes, tables, buttons/);
+  });
+
   it('offers the plain style first, and a locked Style field where there is no choice', async () => {
     const { agent } = await site();
     const html = await (await screen(agent)).text();
