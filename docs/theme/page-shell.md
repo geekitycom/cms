@@ -1633,13 +1633,14 @@ another style than the one `theme.json` gives it, and `base.njk` prints each as
 default for the chosen family. For headings, the stylesheet draws `regular`,
 `italic` and `mixed` (regular, with the inner-page home link and the headings
 inside the text in italic). For menus, kickers and small headings it draws
-`italic` and `bold`.
+`italic` and `bold`, and underlines the current menu item more heavily, because
+its weight no longer sets it apart.
 
 When the text strength differs from the theme's, `fontSmoothing` is
-`antialiased` (lighter) or `auto` (stronger). `base.njk` prints it as a
-`-webkit-font-smoothing` rule on every element, outside any layer, so it wins
-over any stylesheet rule that is not `!important`. Only macOS uses that
-property.
+`antialiased` (lighter) or `auto` (stronger). `base.njk` prints it on every
+element as `-webkit-font-smoothing`, with the matching `-moz-osx-font-smoothing`
+for Firefox. The rule is outside any layer, so it wins over any stylesheet rule
+that is not `!important`. Only macOS uses these properties.
 
 ### Chosen fonts in the head
 

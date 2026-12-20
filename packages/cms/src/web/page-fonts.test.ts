@@ -167,7 +167,7 @@ describe('the style and strength of the text', () => {
     });
     const html = await (await chosen.app.request('/')).text();
     assert.match(html, /<html [^>]* data-style-heading="italic" data-style-label="bold">/);
-    assert.match(html, /\* \{ -webkit-font-smoothing: auto; \}/);
+    assert.match(html, /\* \{ -webkit-font-smoothing: auto; -moz-osx-font-smoothing: auto; \}/);
 
     for (const asTheme of [{}, { headingStyle: 'bold', textStrength: 'lighter' }]) {
       const html = await (await (await site(asTheme)).app.request('/')).text();

@@ -316,14 +316,15 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
         ? (TEXT_STRENGTHS.find((each) => each === body[TEXT_STRENGTH_FIELD]) ?? THEME_DEFAULT)
         : THEME_DEFAULT;
     const changes = new Map<string, string>();
-    if (roles.some(({ font }) => font.strength !== undefined))
+    if (roles.some(({ font, role }) => role.role === 'body' && font.strength !== undefined))
       changes.set(TEXT_STRENGTH_FIELD, strength);
     const fontProblems: Record<string, string> = {};
+    let strengthProblem: string | undefined;
 
     for (const { font, role } of roles) {
       const choice = submittedChoice(body, role);
       submitted.set(role.role, choice);
-      if (font.style !== undefined && role.style !== undefined)
+      if (role.style !== undefined && drawnStyle(font, role, '', THEME_DEFAULT) !== undefined)
         changes.set(role.style.setting, choice.style);
       const family = familyOf(choice);
       if (family === '' && choice.picked === CUSTOM_FAMILY_OPTION) {
@@ -357,6 +358,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
           303,
         );
       }
+      strengthProblem = saved.problems[TEXT_STRENGTH_FIELD];
       for (const { role } of roles) {
         const problem =
           saved.problems[role.setting] ??
@@ -369,7 +371,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
     return render(
       c,
       ADMIN_TEMPLATES.look,
-      screen(c, undefined, { submitted, strength, fontProblems }),
+      screen(c, undefined, { submitted, strength, fontProblems, strengthProblem }),
     );
   });
 
@@ -387,6 +389,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
       submitted: ReadonlyMap<string, FontChoice>;
       strength: string;
       fontProblems: Readonly<Record<string, string>>;
+      strengthProblem: string | undefined;
     },
   ): Record<string, unknown> {
     const site = c.var.siteAtRequestStart;
@@ -397,7 +400,9 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
     const open = roles.find(({ role }) => role.role === asked) ?? roles[0];
     const body = roles.find(({ role }) => role.role === 'body')?.font;
     const savedStrength = fontsSubmitted?.strength ?? site.text_strength;
-    const strength = drawnStrength(body, site.body_font, savedStrength);
+    const submittedBody = fontsSubmitted?.submitted.get('body');
+    const bodyFamily = submittedBody === undefined ? site.body_font : familyOf(submittedBody);
+    const strength = drawnStrength(body, bodyFamily, savedStrength);
     const fonts = roles.map(({ font, role }) => {
       const family = site[role.setting];
       const named = role.style === undefined ? THEME_DEFAULT : site[role.style.setting];
@@ -431,6 +436,7 @@ export function mountLookScreen(app: Hono<GeekityEnv>, options: MountLookOptions
               field: TEXT_STRENGTH_FIELD,
               defaultField: defaultField(TEXT_STRENGTH_FIELD),
               themeDefault: savedStrength === THEME_DEFAULT,
+              problem: fontsSubmitted?.strengthProblem,
               options: optionsOf(STRENGTH_LABELS, TEXT_STRENGTHS, strength),
             },
       fields: {

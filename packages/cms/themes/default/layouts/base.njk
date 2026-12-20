@@ -132,7 +132,7 @@
     {% endif %}
     {% if fontSmoothing %}
     <style{% if cspNonce %} nonce="{{ cspNonce }}"{% endif %}>
-      * { -webkit-font-smoothing: {{ fontSmoothing }}; }
+      * { -webkit-font-smoothing: {{ fontSmoothing }}; -moz-osx-font-smoothing: {{ 'grayscale' if fontSmoothing == 'antialiased' else 'auto' }}; }
     </style>
     {% endif %}
     {% block speculationRules %}

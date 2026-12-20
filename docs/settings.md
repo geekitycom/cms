@@ -601,7 +601,8 @@ A style or strength left at `default` in `site.json` follows the theme and the
 chosen font.
 
 The Typeface section works without JavaScript. Its fields are then never locked,
-and the server ignores those under a ticked **Theme's default** box.
+and the server ignores those under a ticked **Theme's default** box. The
+**Style** list also does not follow a new font, so choose the style as well.
 
 ET Book is the typeface of the Tufte CSS project. It works with every colour
 scheme. Choose it for all three roles to get the whole style: regular and
@@ -658,10 +659,12 @@ A page never fails because of these values:
   stays. This also happens when the site changes to a theme that does not ship
   the chosen family and Google Fonts does not have it.
 
-The variables `GEEKITY_SITE__HEADING_FONT`, `GEEKITY_SITE__BODY_FONT` and
-`GEEKITY_SITE__LABEL_FONT` override the settings in the admin and on the command line. As with the
-colour settings, the public pages read `site.json` and do not follow these
-variables.
+The variables `GEEKITY_SITE__HEADING_FONT`, `GEEKITY_SITE__BODY_FONT`,
+`GEEKITY_SITE__LABEL_FONT`, `GEEKITY_SITE__HEADING_STYLE`,
+`GEEKITY_SITE__LABEL_STYLE` and `GEEKITY_SITE__TEXT_STRENGTH` override the
+settings in the admin and on the command line. A setting that a variable
+overrides cannot be saved on the Look page. As with the colour settings, the
+public pages read `site.json` and do not follow these variables.
 
 ## License
 

@@ -93,9 +93,12 @@ export function drawnStyle(
   family: string,
   named: unknown,
 ): RoleStyle | undefined {
-  if (font.style === undefined || role.style === undefined) return undefined;
-  const choices: readonly RoleStyle[] = role.style.choices;
-  return choices.find((each) => each === named) ?? font.families.get(family)?.style ?? font.style;
+  const choices: readonly RoleStyle[] = role.style?.choices ?? [];
+  if (font.style === undefined || !choices.includes(font.style)) return undefined;
+  const shipped = font.families.get(family)?.style;
+  return (
+    choices.find((each) => each === named) ?? choices.find((each) => each === shipped) ?? font.style
+  );
 }
 
 /** The strength text is drawn in: the one the site named, else the theme's default for the body font. */

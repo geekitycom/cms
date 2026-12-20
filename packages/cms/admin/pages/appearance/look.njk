@@ -104,6 +104,7 @@
             {% for font in fonts %}
               {{ field.problem('font-' + font.role + ('-custom' if font.customChosen else ''), font.problem) }}
             {% endfor %}
+            {{ field.problem('text-strength', strength.problem if strength else '') }}
           {% endcall %}
         {% endif %}
 
@@ -159,7 +160,7 @@
               <legend class="fieldset-legend">Text strength on a Mac</legend>
               {{ field.checkbox('text-strength-default', strength.defaultField, 'Theme’s default', checked=strength.themeDefault) }}
               <fieldset data-typeface-choice>
-                {% call field.select('text-strength', strength.field, 'Strength', hint='Applies to all the site’s text. Other systems ignore it.') %}
+                {% call field.select('text-strength', strength.field, 'Strength', error=strength.problem, hint='Applies to all the site’s text. Other systems ignore it.') %}
                   {% for option in strength.options %}
                     <option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
                   {% endfor %}

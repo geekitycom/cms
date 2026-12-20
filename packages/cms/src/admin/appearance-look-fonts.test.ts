@@ -335,18 +335,53 @@ describe('saving the fonts (AC #3)', () => {
     assert.match(roleFieldset(await response.text(), 'body'), /Type the name of a Google Fonts/);
   });
 
-  it('hides the other roles and an unused custom field with no script', async () => {
+  it('loads the script that locks the fields and follows unsaved choices', async () => {
     const { agent } = await site();
     const html = await (await screen(agent)).text();
-    const hidden = [...html.matchAll(/([^{}]+) \{ display: none; \}/g)].map(
-      ([, selector]) => selector,
-    );
-    assert.equal(hidden.length, 4);
-    for (const role of ['heading', 'body', 'label']) {
-      assert.ok(hidden.some((each) => each?.includes(`[data-font-tab="${role}"]:checked`)));
-      assert.match(roleFieldset(html, role), /<div data-font-custom>/);
+    assert.match(html, /<script defer src="\/admin\/_static\/look\.js\?v=[^"]+"><\/script>/);
+  });
+
+  it('shows the strength the submitted body font is drawn in when a save is refused', async () => {
+    const { agent } = await site();
+    const response = await save(agent, {
+      heading_font: 'custom',
+      body_font: 'ET Book',
+      text_strength_default: '1',
+    });
+    assert.equal(response.status, 400);
+    assert.match(await response.text(), /<option value="stronger" selected>/);
+  });
+
+  it('leaves alone the style and strength a theme does not offer', async () => {
+    const fonts = {
+      heading: { fallback: 'Georgia, serif', strength: 'lighter' },
+      label: { fallback: 'system-ui', style: 'mixed' },
+    };
+    const { agent, siteJson } = await site({
+      settings: { labelStyle: 'italic', textStrength: 'stronger' },
+      themes: { 'theme.json': JSON.stringify({ name: 'Mine', kind: 'site', fonts }) },
+    });
+    const html = await (await screen(agent)).text();
+    assert.doesNotMatch(html, /id="font-label-style"|id="text-strength"/);
+
+    assert.equal((await save(agent, {})).status, 303);
+    const file = await written(siteJson);
+    assert.equal(file['labelStyle'], 'italic');
+    assert.equal(file['textStrength'], 'stronger');
+  });
+
+  it('names the text strength when a variable overrides it', async () => {
+    process.env['GEEKITY_SITE__TEXT_STRENGTH'] = 'lighter';
+    try {
+      const { agent } = await site();
+      const response = await save(agent, { text_strength: 'stronger' });
+      assert.equal(response.status, 400);
+      const html = await response.text();
+      assert.match(html, /href="#text-strength"/);
+      assert.match(html, /<select id="text-strength"[^>]* aria-invalid="true"/);
+    } finally {
+      delete process.env['GEEKITY_SITE__TEXT_STRENGTH'];
     }
-    assert.ok(hidden.some((each) => each?.endsWith('[data-font-custom]')));
   });
 
   it('saves a style for headings and for labels, and the text strength', async () => {
