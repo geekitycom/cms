@@ -106,7 +106,7 @@ offers none.
 
 ### Styles and strength
 
-`style` is `bold`, `regular`, `italic` or `mixed` (regular, with italic headings
+`style` is `regular`, `italic`, `bold`, `bold-italic` or `mixed` (regular, with italic headings
 inside the text). It says two things: the style the stylesheet draws the role in
 by default, and that the stylesheet can draw the others. **Appearance > Look**
 then offers a style for the role. The CMS has that setting for `heading` and

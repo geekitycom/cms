@@ -14,6 +14,7 @@ export const FONT_RETRY_MAX_MS = 60 * 60 * 1000;
 const REGULAR = { weight: 400, italic: false } as const;
 const ITALIC = { weight: 400, italic: true } as const;
 const BOLD = { weight: 700, italic: false } as const;
+const BOLD_ITALIC = { weight: 700, italic: true } as const;
 const TEXT_STYLES = [REGULAR, ITALIC, BOLD] as const;
 
 export const FONT_ROLES = [
@@ -24,7 +25,7 @@ export const FONT_ROLES = [
     style: {
       setting: 'heading_style',
       fileKey: 'headingStyle',
-      choices: ['bold', 'regular', 'italic', 'mixed'],
+      choices: ['regular', 'italic', 'bold', 'bold-italic', 'mixed'],
     },
   },
   {
@@ -40,7 +41,7 @@ export const FONT_ROLES = [
     style: {
       setting: 'label_style',
       fileKey: 'labelStyle',
-      choices: ['regular', 'italic', 'bold'],
+      choices: ['regular', 'italic', 'bold', 'bold-italic'],
     },
   },
 ] as const satisfies readonly {
@@ -74,13 +75,15 @@ export function declaredFontRoles(
 const HEADING_STYLES: Readonly<Record<RoleStyle, readonly FontStyle[]>> = {
   regular: [REGULAR],
   italic: [ITALIC],
-  mixed: [REGULAR, ITALIC],
   bold: [BOLD],
+  'bold-italic': [BOLD_ITALIC],
+  mixed: [REGULAR, ITALIC],
 };
 
 /** The styles of a family the role needs from Google when it is drawn in `style`. */
 export function neededStyles(role: FontRole, style: RoleStyle | undefined): readonly FontStyle[] {
-  return role.role === 'heading' ? HEADING_STYLES[style ?? 'bold'] : TEXT_STYLES;
+  if (role.role === 'heading') return HEADING_STYLES[style ?? 'bold'];
+  return style === 'bold-italic' ? [...TEXT_STYLES, BOLD_ITALIC] : TEXT_STYLES;
 }
 
 /**

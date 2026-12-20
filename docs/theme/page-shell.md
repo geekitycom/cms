@@ -1631,10 +1631,10 @@ Colours, links, quotes and the layout stay as the scheme draws them.
 another style than the one `theme.json` gives it, and `base.njk` prints each as
 `data-style-<role>` on `<html>`. The style is the one the site chose, else the
 default for the chosen family. For headings, the stylesheet draws `regular`,
-`italic` and `mixed` (regular, with the inner-page home link and the headings
-inside the text in italic). For menus, kickers and small headings it draws
-`italic` and `bold`, and underlines the current menu item more heavily, because
-its weight no longer sets it apart.
+`italic`, `bold-italic` and `mixed` (regular, with the inner-page home link and
+the headings inside the text in italic). For menus, kickers and small headings
+it draws `italic`, `bold` and `bold-italic`, and underlines the current menu
+item more heavily, because its weight no longer sets it apart.
 
 When the text strength differs from the theme's, `fontSmoothing` is
 `antialiased` (lighter) or `auto` (stronger). `base.njk` prints it on every

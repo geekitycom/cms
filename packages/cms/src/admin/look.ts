@@ -67,10 +67,11 @@ const CURATED: Readonly<Record<FontRole['role'], readonly string[]>> = {
 const TEXT_STRENGTH_FIELD = 'text_strength';
 
 const STYLE_LABELS: Readonly<Record<RoleStyle, string>> = {
-  bold: 'Bold',
   regular: 'Regular',
   italic: 'Italic',
-  mixed: 'Regular and italic',
+  bold: 'Bold',
+  'bold-italic': 'Bold italic',
+  mixed: 'Regular with italic subheadings',
 };
 
 const STRENGTH_LABELS: Readonly<Record<TextStrength, string>> = {

@@ -1804,17 +1804,7 @@
   }
 
   /* A role drawn in another style than the theme's default. */
-  :is([data-style-heading='regular'], [data-style-heading='mixed'])
-    :is(h1, h2, h3, h4, h5, h6, .header-link-home):not(
-      .section-title,
-      .reaction-title,
-      .backlinks-title,
-      .interact-title
-    ) {
-    @apply font-normal;
-  }
-
-  [data-style-heading='italic']
+  :is([data-style-heading='regular'], [data-style-heading='italic'], [data-style-heading='mixed'])
     :is(h1, h2, h3, h4, h5, h6, .header-link-home):not(
       .section-title,
       .reaction-title,
@@ -1833,15 +1823,10 @@
       .site-nav ul,
       .site-nav a[aria-current='page']
     ) {
-    @apply font-normal italic;
+    @apply font-normal;
   }
 
-  [data-style-heading='mixed']
-    :is(.header-link-home, .e-content :is(h2, h3, h4, h5, h6), .page-body :is(h2, h3, h4, h5, h6)) {
-    @apply italic;
-  }
-
-  [data-style-label='bold']
+  :is([data-style-label='bold'], [data-style-label='bold-italic'])
     :is(
       .kicker,
       .kicker-kind,
@@ -1854,6 +1839,30 @@
       .site-nav a[aria-current='page']
     ) {
     @apply font-bold;
+  }
+
+  :is([data-style-heading='italic'], [data-style-heading='bold-italic'])
+    :is(h1, h2, h3, h4, h5, h6, .header-link-home):not(
+      .section-title,
+      .reaction-title,
+      .backlinks-title,
+      .interact-title
+    ),
+  :is([data-style-label='italic'], [data-style-label='bold-italic'])
+    :is(
+      .kicker,
+      .kicker-kind,
+      .section-title,
+      .reaction-title,
+      .backlinks-title,
+      .interact-title,
+      .reaction-count,
+      .site-nav ul,
+      .site-nav a[aria-current='page']
+    ),
+  [data-style-heading='mixed']
+    :is(.header-link-home, .e-content :is(h2, h3, h4, h5, h6), .page-body :is(h2, h3, h4, h5, h6)) {
+    @apply italic;
   }
 
   /* Every menu item has one weight here, so the current one takes a heavier line. */

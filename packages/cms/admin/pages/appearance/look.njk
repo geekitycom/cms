@@ -93,7 +93,7 @@
         {% endif %}{% endfor %}
         <style nonce="{{ cspNonce }}">
           {% for font in fonts %}
-          [data-font-sample="{{ font.role }}"] { font-family: {% if font.sample %}"{{ font.sample.family }}", {% endif %}{{ font.fallback | safe }};{% if font.sampleStyle %} font-weight: {{ 700 if font.sampleStyle == 'bold' else 400 }}; font-style: {{ 'italic' if font.sampleStyle == 'italic' else 'normal' }};{% endif %} }
+          [data-font-sample="{{ font.role }}"] { font-family: {% if font.sample %}"{{ font.sample.family }}", {% endif %}{{ font.fallback | safe }};{% if font.sampleStyle %} font-weight: {{ 700 if font.sampleStyle in ['bold', 'bold-italic'] else 400 }}; font-style: {{ 'italic' if font.sampleStyle in ['italic', 'bold-italic'] else 'normal' }};{% endif %} }
           [data-typeface]:has([data-font-tab="{{ font.role }}"]:checked) [data-font-role]:not([data-font-role="{{ font.role }}"], [data-font-problem]) { display: none; }
           {% endfor %}
           [data-font-role]:not(:has(option[value="custom"]:checked)) [data-font-custom] { display: none; }
@@ -148,6 +148,11 @@
                         {% for option in font.style.options %}
                           <option value="{{ option.value }}"{% if option.selected %} selected{% endif %}>{{ option.label }}</option>
                         {% endfor %}
+                      {% endcall %}
+                    {% else %}
+                      {# Keeps every form one height, so the page below does not move. #}
+                      {% call field.select('font-' + font.role + '-style-fixed', '', 'Style', disabled=true) %}
+                        <option>{{ 'Regular' if font.role == 'body' else 'Set by the theme' }}</option>
                       {% endcall %}
                     {% endif %}
                   </fieldset>

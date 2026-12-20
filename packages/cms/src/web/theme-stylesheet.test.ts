@@ -259,6 +259,14 @@ describe('the default theme stylesheet', () => {
       }
       assert.equal(declaredBy('style-heading="italic"', 'h1', 'font-style'), 'italic');
       assert.equal(declaredBy('style-heading="mixed"', '.e-content', 'font-style'), 'italic');
+      for (const [role, target] of [
+        ['heading', 'h1'],
+        ['label', '.site-nav ul'],
+      ] as const) {
+        const attribute = `style-${role}="bold-italic"`;
+        assert.equal(declaredBy(attribute, target, 'font-style'), 'italic');
+        assert.doesNotMatch(declaredBy(attribute, target, 'font-weight'), /normal/);
+      }
       assert.equal(declaredBy('style-label="italic"', '.site-nav ul', 'font-style'), 'italic');
       assert.match(declaredBy('style-label="bold"', '.site-nav ul', 'font-weight'), /bold/);
     });

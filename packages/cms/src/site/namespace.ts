@@ -664,7 +664,7 @@ export const SITE = declareNamespace({
     },
     label_style: {
       fileKey: 'labelStyle',
-      type: oneOf([THEME_DEFAULT, 'regular', 'italic', 'bold']),
+      type: oneOf([THEME_DEFAULT, 'regular', 'italic', 'bold', 'bold-italic']),
       default: THEME_DEFAULT,
       description: 'The style of menus and labels. default leaves it to the theme and the font.',
     },

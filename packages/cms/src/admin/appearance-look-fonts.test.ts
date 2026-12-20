@@ -298,6 +298,23 @@ describe('saving the fonts (AC #3)', () => {
     assert.match(html, /<option value="lighter" selected>/);
   });
 
+  it('offers the plain style first, and a locked Style field where there is no choice', async () => {
+    const { agent } = await site();
+    const html = await (await screen(agent)).text();
+    const styles = (role: string) =>
+      [
+        ...roleFieldset(html, role)
+          .split(`id="font-${role}-style`)[1]!
+          .matchAll(/<option[^>]*>([^<]*)</g),
+      ].map(([, label]) => label);
+
+    const plain = ['Regular', 'Italic', 'Bold', 'Bold italic'];
+    assert.deepEqual(styles('heading'), [...plain, 'Regular with italic subheadings']);
+    assert.deepEqual(styles('label'), plain);
+    assert.deepEqual(styles('body'), ['Regular']);
+    assert.match(roleFieldset(html, 'body'), /<select id="font-body-style-fixed"[^>]* disabled/);
+  });
+
   it('shows the style and strength a shipped typeface is drawn in by default', async () => {
     const { agent } = await site({ settings: { headingFont: 'ET Book', bodyFont: 'ET Book' } });
     const html = await (await screen(agent)).text();
@@ -388,7 +405,7 @@ describe('saving the fonts (AC #3)', () => {
     const { agent, siteJson } = await site();
     assert.doesNotMatch(
       roleFieldset(await (await screen(agent)).text(), 'body'),
-      /font-body-style/,
+      /name="body_style"/,
     );
 
     const response = await save(agent, {
@@ -435,7 +452,7 @@ describe('saving the fonts (AC #3)', () => {
       },
     });
     const heading = roleFieldset(await (await screen(agent)).text(), 'heading');
-    assert.doesNotMatch(heading, /font-heading-style/);
+    assert.doesNotMatch(heading, /name="heading_style"/);
   });
 
   it('saves the theme default as no font', async () => {

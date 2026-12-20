@@ -161,7 +161,7 @@ export const COLOR_MODES = ['system', 'light', 'dark'] as const;
 export type ColorMode = (typeof COLOR_MODES)[number];
 
 /** How a font role is drawn. `mixed` is regular, with italic headings inside the text. */
-export const ROLE_STYLES = ['bold', 'regular', 'italic', 'mixed'] as const;
+export const ROLE_STYLES = ['regular', 'italic', 'bold', 'bold-italic', 'mixed'] as const;
 
 export type RoleStyle = (typeof ROLE_STYLES)[number];
 
