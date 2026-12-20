@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 
 import type { ResolvedConfig } from '../config.ts';
+import { holdOutbound } from '../dev-mode.ts';
 import { readFileIfPresentSync, writeFileAtomically } from '../files/atomic.ts';
 import { BLOGROLL_LIST, dataPath, FOLLOWING_LIST } from '../files/data-files.ts';
 import { systemNotificationTimers } from '../notifications/digest.ts';
@@ -12,6 +13,7 @@ import { messageOf } from '../util/errors.ts';
 import type { HostLookup } from '../util/public-address.ts';
 import { createSerialQueue } from '../util/queue.ts';
 import { decodeBody, readWithin, requestPublic } from '../webmention/fetch-public.ts';
+import { cloudCallback, registerWithCloud, RSSCLOUD_EXPIRY_MS } from './cloud.ts';
 import { opmlAlternate, parseOpml } from './opml.ts';
 import type { FollowedFeed } from './opml.ts';
 
@@ -24,6 +26,9 @@ const FOLLOWING_MAX_BYTES = 2_000_000;
 const ACCEPT = 'text/x-opml, application/xml;q=0.9, text/xml;q=0.8, text/html;q=0.1';
 
 const HTML_TYPE = /^\s*(?:text\/html|application\/xhtml\+xml)\s*(?:;|$)/i;
+
+/** The least time between two fetches an rssCloud notification asks for. */
+export const NOTIFIED_REFRESH_GAP_MS = 60_000;
 
 export interface SubscriptionList {
   readonly setting: typeof SITE.following_opml;
@@ -41,12 +46,24 @@ export interface FetchedList {
   readonly opmlUrl: string;
   readonly etag?: string;
   readonly lastModified?: string;
+  /** The rssCloud `pleaseNotify` address the list names, if it names one. */
+  readonly cloud?: string;
+}
+
+/** The last time the site asked a list's rssCloud server to notify it. */
+export interface CloudRegistration {
+  readonly server: string;
+  readonly resource: string;
+  readonly at: string;
+  readonly ok: boolean;
+  readonly reason?: string;
 }
 
 export interface FollowingRecord {
   readonly source: string;
   readonly list?: FetchedList;
   readonly failure?: { readonly at: string; readonly reason: string };
+  readonly cloud?: CloudRegistration;
 }
 
 const parsedUntilFileChanges = new Map<
@@ -87,6 +104,7 @@ export interface FollowingStatus {
   readonly fetchedAt?: string;
   readonly feedCount?: number;
   readonly failure?: FollowingRecord['failure'];
+  readonly cloud?: CloudRegistration;
 }
 
 export function followingStatus(
@@ -101,6 +119,7 @@ export function followingStatus(
       ? {}
       : { fetchedAt: record.list.fetchedAt, feedCount: record.list.feeds.length }),
     ...(record.failure === undefined ? {} : { failure: record.failure }),
+    ...(record.cloud === undefined ? {} : { cloud: record.cloud }),
   };
 }
 
@@ -115,6 +134,7 @@ type Fetched =
       readonly opmlUrl: string;
       readonly etag?: string;
       readonly lastModified?: string;
+      readonly cloud?: string;
     }
   | { readonly kind: 'unchanged' }
   | { readonly kind: 'failed'; readonly reason: string };
@@ -163,6 +183,7 @@ async function fetchFollowing(
     opmlUrl,
     ...(answer.etag === undefined ? {} : { etag: answer.etag }),
     ...(answer.lastModified === undefined ? {} : { lastModified: answer.lastModified }),
+    ...(parsed.cloud === undefined ? {} : { cloud: parsed.cloud }),
   };
 }
 
@@ -220,29 +241,46 @@ function afterFetch(
 ): FollowingRecord {
   const at = now.toISOString();
   const held = listFor(record, source);
+  const cloud = record?.source === source ? record.cloud : undefined;
+  const kept = cloud === undefined ? {} : { cloud };
   switch (fetched.kind) {
     case 'failed':
       return {
         source,
         ...(held === undefined ? {} : { list: held }),
         failure: { at, reason: fetched.reason },
+        ...kept,
       };
     case 'unchanged':
       return held === undefined
         ? { source, failure: { at, reason: 'it answered 304 to a request that held no list' } }
-        : { source, list: { ...held, fetchedAt: at } };
+        : { source, list: { ...held, fetchedAt: at }, ...kept };
     case 'list': {
       const { kind: _kind, ...fresh } = fetched;
       const same =
         held !== undefined && JSON.stringify(held.feeds) === JSON.stringify(fetched.feeds);
-      return { source, list: { ...fresh, fetchedAt: at, changedAt: same ? held.changedAt : at } };
+      return {
+        source,
+        list: { ...fresh, fetchedAt: at, changedAt: same ? held.changedAt : at },
+        ...kept,
+      };
     }
   }
 }
 
+function registrationDue(record: FollowingRecord, now: Date): boolean {
+  const { list, cloud } = record;
+  if (list?.cloud === undefined) return false;
+  if (cloud?.server !== list.cloud || cloud.resource !== list.opmlUrl || !cloud.ok) return true;
+  return now.getTime() - new Date(cloud.at).getTime() >= RSSCLOUD_EXPIRY_MS - FOLLOWING_REFRESH_MS;
+}
+
 export interface CreateFollowingServiceOptions {
   readonly list: SubscriptionList;
-  readonly config: Pick<ResolvedConfig, 'dataDir' | 'hostLookup' | 'now'>;
+  readonly config: Pick<
+    ResolvedConfig,
+    'baseUrl' | 'baseUrlSource' | 'dataDir' | 'hostLookup' | 'now'
+  >;
   readonly settings: Pick<SettingsRegistry, 'get'>;
   readonly timers?: NotificationTimers | undefined;
   readonly logger?: { warn(message: string): void } | undefined;
@@ -250,6 +288,13 @@ export interface CreateFollowingServiceOptions {
 
 export interface FollowingService {
   refresh(): Promise<FollowingRecord | undefined>;
+  /** Whether `url` is the address the list the setting names was fetched from. */
+  follows(url: string): Promise<boolean>;
+  /**
+   * An rssCloud server says `url` changed. When it is this list, fetch it
+   * again, at most once a minute however often the server says so.
+   */
+  notified(url: string): Promise<boolean>;
   start(): void;
   settingChanged(): void;
   stop(): void;
@@ -262,6 +307,8 @@ export function createFollowingService(options: CreateFollowingServiceOptions): 
   const logger = options.logger ?? console;
   const fetches = createSerialQueue();
   let handle: unknown;
+  let lastNotifiedFetch = Number.NEGATIVE_INFINITY;
+  let notifiedFetch: Promise<void> | undefined;
 
   async function refreshOnce(): Promise<FollowingRecord | undefined> {
     const source = await settings.get(which.setting);
@@ -276,7 +323,46 @@ export function createFollowingService(options: CreateFollowingServiceOptions): 
     if (next.failure !== undefined) {
       logger.warn(`The subscription list at ${source} was not fetched: ${next.failure.reason}`);
     }
-    return next;
+    return registrationDue(next, config.now()) ? await register(next) : next;
+  }
+
+  async function register(record: FollowingRecord): Promise<FollowingRecord> {
+    const { list } = record;
+    if (list?.cloud === undefined) return record;
+    const site = await settings.get(SITE.base_url);
+    const baseUrl = config.baseUrlSource !== 'default' || site === '' ? config.baseUrl : site;
+    const callback = cloudCallback(baseUrl);
+    if (callback === undefined) return record;
+    const effect = {
+      kind: 'rsscloud' as const,
+      what: `Ask ${list.cloud} to notify ${baseUrl} when ${list.opmlUrl} changes`,
+      to: [list.cloud],
+    };
+    if (await holdOutbound(settings, config, effect)) return record;
+    const answer = await registerWithCloud({
+      pleaseNotify: list.cloud,
+      resource: list.opmlUrl,
+      callback,
+      lookup: config.hostLookup,
+    });
+    const registered: FollowingRecord = {
+      ...record,
+      cloud: {
+        server: list.cloud,
+        resource: list.opmlUrl,
+        at: config.now().toISOString(),
+        ok: answer.ok,
+        ...(answer.ok ? {} : { reason: answer.reason }),
+      },
+    };
+    await writeFileAtomically(
+      dataPath(config.dataDir, which.file),
+      `${JSON.stringify(registered, null, 2)}\n`,
+    );
+    if (!answer.ok) {
+      logger.warn(`${list.cloud} would not notify the site of ${list.opmlUrl}: ${answer.reason}`);
+    }
+    return registered;
   }
 
   async function due(): Promise<boolean> {
@@ -290,6 +376,28 @@ export function createFollowingService(options: CreateFollowingServiceOptions): 
   }
 
   const service: FollowingService = {
+    async follows(url) {
+      const source = await settings.get(which.setting);
+      return url !== '' && servedFollowing(config.dataDir, which, source)?.opmlUrl === url;
+    },
+
+    async notified(url) {
+      if (!(await service.follows(url))) return false;
+      if (notifiedFetch !== undefined) return true;
+      const wait = Math.max(
+        0,
+        lastNotifiedFetch + NOTIFIED_REFRESH_GAP_MS - config.now().getTime(),
+      );
+      notifiedFetch = new Promise<void>((resolve) => {
+        setTimeout(resolve, wait).unref();
+      }).then(async () => {
+        notifiedFetch = undefined;
+        lastNotifiedFetch = config.now().getTime();
+        await service.refresh();
+      });
+      return true;
+    },
+
     refresh() {
       return fetches.run(refreshOnce).catch((thrown: unknown) => {
         logger.warn(`The subscription list could not be refreshed: ${messageOf(thrown)}`);
@@ -317,6 +425,7 @@ export function createFollowingService(options: CreateFollowingServiceOptions): 
     },
 
     async settled() {
+      await notifiedFetch;
       await fetches.settled();
     },
   };
@@ -327,6 +436,7 @@ function recordOf(raw: unknown): FollowingRecord | undefined {
   if (!isRecord(raw) || typeof raw['source'] !== 'string') return undefined;
   const list = listOf(raw['list']);
   const failure = raw['failure'];
+  const cloud = registrationOf(raw['cloud']);
   return {
     source: raw['source'],
     ...(list === undefined ? {} : { list }),
@@ -335,12 +445,27 @@ function recordOf(raw: unknown): FollowingRecord | undefined {
     typeof failure['reason'] === 'string'
       ? { failure: { at: failure['at'], reason: failure['reason'] } }
       : {}),
+    ...(cloud === undefined ? {} : { cloud }),
   };
+}
+
+function registrationOf(raw: unknown): CloudRegistration | undefined {
+  if (!isRecord(raw)) return undefined;
+  const { server, resource, at, ok, reason } = raw;
+  if (
+    typeof server !== 'string' ||
+    typeof resource !== 'string' ||
+    typeof at !== 'string' ||
+    typeof ok !== 'boolean'
+  ) {
+    return undefined;
+  }
+  return { server, resource, at, ok, ...(typeof reason === 'string' ? { reason } : {}) };
 }
 
 function listOf(raw: unknown): FetchedList | undefined {
   if (!isRecord(raw) || !Array.isArray(raw['feeds'])) return undefined;
-  const { fetchedAt, changedAt, opmlUrl, etag, lastModified } = raw;
+  const { fetchedAt, changedAt, opmlUrl, etag, lastModified, cloud } = raw;
   if (
     typeof fetchedAt !== 'string' ||
     typeof changedAt !== 'string' ||
@@ -355,6 +480,7 @@ function listOf(raw: unknown): FetchedList | undefined {
     opmlUrl,
     ...(typeof etag === 'string' ? { etag } : {}),
     ...(typeof lastModified === 'string' ? { lastModified } : {}),
+    ...(typeof cloud === 'string' ? { cloud } : {}),
   };
 }
 

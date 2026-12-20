@@ -34,6 +34,8 @@ const PAGE = readFileSync(path.join(import.meta.dirname, '__fixtures__', 'page.h
 interface Sent {
   readonly url: string;
   readonly headers: Headers;
+  readonly method: string;
+  readonly body: string;
 }
 
 type Answer = (sent: Sent) => Response;
@@ -44,7 +46,12 @@ const sent: Sent[] = [];
 const original = globalThis.fetch;
 globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
   const url = input instanceof Request ? input.url : String(input);
-  const request = { url, headers: new Headers(init?.headers) };
+  const request = {
+    url,
+    headers: new Headers(init?.headers),
+    method: init?.method ?? 'GET',
+    body: typeof init?.body === 'string' ? init.body : '',
+  };
   sent.push(request);
   const answer = answers.get(url);
   return Promise.resolve(
@@ -89,7 +96,13 @@ const fakeTimers = (): NotificationTimers & { tick(): void; everyMs: number | un
 
 async function siteFollowing(
   source: string,
-  options: { lookup?: HostLookup; now?: () => Date; timers?: NotificationTimers } = {},
+  options: {
+    lookup?: HostLookup;
+    now?: () => Date;
+    timers?: NotificationTimers;
+    baseUrl?: string;
+    devMode?: boolean;
+  } = {},
 ): Promise<{ service: FollowingService; dataDir: string }> {
   const contentDir = await box.dir('geekity-following-content-');
   const dataDir = await box.dir('geekity-following-data-');
@@ -104,14 +117,17 @@ async function siteFollowing(
       contentDir,
       dataDir,
       hostLookup: options.lookup ?? publicLookup,
+      baseUrl: options.baseUrl ?? 'https://blog.example',
       ...(options.now === undefined ? {} : { now: options.now }),
     },
     { env: {} },
   );
+  const settings = settingsOver({ contentDir, dataDir });
+  if (options.devMode === true) await settings.set('dev_mode', new Map([['on', true]]), 'cli');
   const service = createFollowingService({
     list: FOLLOWING,
     config,
-    settings: settingsOver({ contentDir, dataDir }),
+    settings,
     timers: options.timers ?? fakeTimers(),
     logger: { warn: () => undefined },
   });
@@ -336,5 +352,184 @@ describe('the following list', () => {
     const dataDir = await box.dir('geekity-following-damaged-');
     await writeFile(path.join(dataDir, 'following.json'), '{ nope', 'utf8');
     assert.equal(readFollowing(dataDir, FOLLOWING), undefined);
+  });
+});
+
+const PLEASE_NOTIFY = 'https://cloud.example/pleaseNotify';
+
+const CLOUDY = `<?xml version="1.0"?>
+<opml version="2.0" xmlns:source="https://source.scripting.com/">
+  <head><title>Blogroll</title><source:cloud>${PLEASE_NOTIFY}</source:cloud></head>
+  <body><outline type="rss" text="One" xmlUrl="https://one.example/feed"/></body>
+</opml>`;
+
+const granted: Answer = () => Response.json({ success: true, msg: 'Thanks for the registration.' });
+
+function registrations(): URLSearchParams[] {
+  return sent
+    .filter((request) => request.url === PLEASE_NOTIFY)
+    .map((request) => new URLSearchParams(request.body));
+}
+
+describe('a list that names an rssCloud server', () => {
+  it('asks the server to notify the site of changes to the list', async () => {
+    answers.set(SOURCE, opml(CLOUDY));
+    answers.set(PLEASE_NOTIFY, granted);
+    const now = new Date('2026-12-20T12:00:00Z');
+    const { service, dataDir } = await siteFollowing(SOURCE, { now: () => now });
+
+    await service.refresh();
+
+    const [form, ...more] = registrations();
+    assert.equal(more.length, 0);
+    assert.deepEqual(Object.fromEntries(form ?? []), {
+      domain: 'blog.example',
+      port: '443',
+      path: '/_geekity/rsscloud',
+      protocol: 'https-post',
+      url1: SOURCE,
+    });
+    assert.equal(sent.find((request) => request.url === PLEASE_NOTIFY)?.method, 'POST');
+    assert.deepEqual(readFollowing(dataDir, FOLLOWING)?.cloud, {
+      server: PLEASE_NOTIFY,
+      resource: SOURCE,
+      at: now.toISOString(),
+      ok: true,
+    });
+  });
+
+  it('asks again only once the registration is 19 hours old', async () => {
+    answers.set(SOURCE, opml(CLOUDY));
+    answers.set(PLEASE_NOTIFY, granted);
+    let now = new Date('2026-12-20T00:00:00Z');
+    const { service } = await siteFollowing(SOURCE, { now: () => now });
+
+    await service.refresh();
+    now = new Date('2026-12-20T18:59:00Z');
+    await service.refresh();
+    assert.equal(registrations().length, 1);
+
+    now = new Date('2026-12-20T19:00:00Z');
+    await service.refresh();
+    assert.equal(registrations().length, 2);
+  });
+
+  it('records a refusal and asks again at the next refresh', async () => {
+    answers.set(SOURCE, opml(CLOUDY));
+    answers.set(PLEASE_NOTIFY, () =>
+      Response.json({ success: false, msg: 'The subscription was cancelled.' }),
+    );
+    const { service, dataDir } = await siteFollowing(SOURCE);
+
+    await service.refresh();
+    const cloud = readFollowing(dataDir, FOLLOWING)?.cloud;
+    assert.equal(cloud?.ok, false);
+    assert.equal(cloud?.reason, 'The subscription was cancelled.');
+
+    answers.set(PLEASE_NOTIFY, granted);
+    await service.refresh();
+    assert.equal(registrations().length, 2);
+    assert.equal(readFollowing(dataDir, FOLLOWING)?.cloud?.ok, true);
+  });
+
+  it('reads an XML notifyResult', async () => {
+    answers.set(SOURCE, opml(CLOUDY));
+    answers.set(
+      PLEASE_NOTIFY,
+      () =>
+        new Response('<?xml version="1.0"?><notifyResult success="true" msg="Thanks"/>', {
+          headers: { 'content-type': 'text/xml' },
+        }),
+    );
+    const { service, dataDir } = await siteFollowing(SOURCE);
+
+    await service.refresh();
+
+    assert.equal(readFollowing(dataDir, FOLLOWING)?.cloud?.ok, true);
+  });
+
+  it('names port 80 and http-post for a site served over http', async () => {
+    answers.set(SOURCE, opml(CLOUDY));
+    answers.set(PLEASE_NOTIFY, granted);
+    const { service } = await siteFollowing(SOURCE, { baseUrl: 'http://blog.example' });
+
+    await service.refresh();
+
+    const form = registrations()[0];
+    assert.equal(form?.get('port'), '80');
+    assert.equal(form?.get('protocol'), 'http-post');
+  });
+
+  it('asks nothing for a site no server could reach, or while dev mode holds', async () => {
+    for (const options of [{ baseUrl: 'http://localhost:3000' }, { devMode: true }]) {
+      answers.set(SOURCE, opml(CLOUDY));
+      answers.set(PLEASE_NOTIFY, granted);
+      const { service, dataDir } = await siteFollowing(SOURCE, options);
+
+      await service.refresh();
+
+      assert.equal(registrations().length, 0);
+      assert.equal(readFollowing(dataDir, FOLLOWING)?.cloud, undefined);
+      assert.equal(readFollowing(dataDir, FOLLOWING)?.list?.cloud, PLEASE_NOTIFY);
+    }
+  });
+
+  it('asks nothing of a list that names no server', async () => {
+    answers.set(SOURCE, opml(FRESHRSS));
+    const { service } = await siteFollowing(SOURCE);
+
+    await service.refresh();
+
+    assert.equal(sent.length, 1);
+  });
+});
+
+describe('a notification that a list changed', () => {
+  it('fetches the list again when it names the list the site follows', async () => {
+    answers.set(SOURCE, opml(CLOUDY));
+    answers.set(PLEASE_NOTIFY, granted);
+    const { service } = await siteFollowing(SOURCE);
+    await service.refresh();
+    sent.length = 0;
+
+    assert.equal(await service.notified(SOURCE), true);
+    await service.settled();
+
+    assert.deepEqual(
+      sent.map((request) => request.url),
+      [SOURCE],
+    );
+  });
+
+  it('fetches nothing for any other address', async () => {
+    answers.set(SOURCE, opml(CLOUDY));
+    answers.set(PLEASE_NOTIFY, granted);
+    const { service } = await siteFollowing(SOURCE);
+    await service.refresh();
+    sent.length = 0;
+
+    assert.equal(await service.notified('https://elsewhere.example/list.opml'), false);
+    assert.equal(await service.follows(''), false);
+    await service.settled();
+
+    assert.equal(sent.length, 0);
+  });
+
+  it('fetches at most once a minute however many arrive', async () => {
+    answers.set(SOURCE, opml(CLOUDY));
+    answers.set(PLEASE_NOTIFY, granted);
+    let now = new Date('2026-12-20T12:00:00Z');
+    const { service } = await siteFollowing(SOURCE, { now: () => now });
+    await service.refresh();
+    sent.length = 0;
+
+    await Promise.all([service.notified(SOURCE), service.notified(SOURCE)]);
+    await service.settled();
+    assert.equal(sent.filter((request) => request.url === SOURCE).length, 1);
+
+    now = new Date('2026-12-20T12:01:00Z');
+    await service.notified(SOURCE);
+    await service.settled();
+    assert.equal(sent.filter((request) => request.url === SOURCE).length, 2);
   });
 });

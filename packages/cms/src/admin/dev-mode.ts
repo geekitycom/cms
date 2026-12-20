@@ -18,6 +18,7 @@ const KIND_LABELS: Record<HeldKind, string> = {
   activitypub: 'ActivityPub',
   webmention: 'Webmention',
   'feed-ping': 'rssCloud and WebSub ping',
+  rsscloud: 'rssCloud subscription',
   indexnow: 'IndexNow',
   mail: 'Email',
 };

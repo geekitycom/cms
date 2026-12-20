@@ -33,6 +33,13 @@
     {%- if list and list.failure %}
       <span class="block text-error">Last error, <time datetime="{{ list.failure.at }}">{{ list.failure.at | date('datetime') }}</time>: {{ list.failure.reason }}</span>
     {%- endif -%}
+    {%- if list and list.cloud %}
+      {%- if list.cloud.ok %}
+      <span class="block">Notified of changes by {{ list.cloud.server }} since <time datetime="{{ list.cloud.at }}">{{ list.cloud.at | date('datetime') }}</time>.</span>
+      {%- else %}
+      <span class="block text-error">{{ list.cloud.server }} would not notify the site of changes, <time datetime="{{ list.cloud.at }}">{{ list.cloud.at | date('datetime') }}</time>: {{ list.cloud.reason }}</span>
+      {%- endif -%}
+    {%- endif -%}
   </span>
 {% endmacro %}
 

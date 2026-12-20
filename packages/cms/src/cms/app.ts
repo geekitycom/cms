@@ -21,6 +21,7 @@ import { mountPluginRoutes, pluginLifecycle } from '../web/plugin-routes.ts';
 import { leavingWriteGate } from '../supervisor/supervision.ts';
 import type { Supervision } from '../supervisor/supervision.ts';
 import { compression } from '../web/compression.ts';
+import { mountRssCloudCallback } from '../web/rsscloud-routes.ts';
 import { geminiTraffic } from '../web/gemini-traffic.ts';
 import {
   maintenanceGate,
@@ -132,8 +133,6 @@ export function createApp(
   // And one on every redirect, whichever part of the CMS sent it.
   app.use('*', redirectBy);
 
-  // Before the maintenance gate, so a browser's preflight is answered even
-  // while the site turns readers away.
   app.use('*', crossOriginReads);
 
   // Maintenance mode turns away everything after it but the health
@@ -149,6 +148,7 @@ export function createApp(
   mountHealth(app);
 
   mountWellKnown(app);
+  mountRssCloudCallback(app);
 
   mountIndieAuthDiscovery(app);
   mountClientRegistration(app);
