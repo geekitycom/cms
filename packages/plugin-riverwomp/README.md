@@ -77,10 +77,12 @@ RiverWomp's stylesheet and module to the `<head>` of those pages alone:
 </river-blogroll>
 ```
 
-A reader sees the plain list until the feeds have loaded. The list stays for a
-reader without JavaScript, and when RiverWomp cannot load the feeds. The
-browser's console then says why. The Markdown and Gemini versions of the page
-always have the plain list.
+While the feeds load, RiverWomp's stylesheet hides the plain list for up to two
+seconds, so a reader does not see one list replace the other. The plain list
+shows if the feeds take longer, and stays when RiverWomp cannot load them. The
+browser's console then says why. A reader without JavaScript sees the plain
+list at once. The Markdown and Gemini versions of the page always have the
+plain list.
 
 A visitor's browser loads the stylesheet, the module and the feeds from the
 RiverWomp server, and keeps a WebSocket open to it for updates. The server
