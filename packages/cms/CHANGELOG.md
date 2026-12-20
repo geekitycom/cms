@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.75.0](https://github.com/geekitycom/cms/compare/v0.74.0...v0.75.0) (2026-12-20)
+
+
+### Features
+
+* **cms:** set the letter spacing of headings ([f149b2f](https://github.com/geekitycom/cms/commit/f149b2fd09da69d2aa7bdd3a0c4ee8f39d1dfcf4))
+* **cms:** set the letter spacing of headings ([ec3461c](https://github.com/geekitycom/cms/commit/ec3461cfbeb9c43092b6f378b6d0b0db916d518a))
+
+
+### Bug Fixes
+
+* **cms:** keep following the theme when only the font changes ([f6a2037](https://github.com/geekitycom/cms/commit/f6a2037f7d4533e20ad634d05f41d4ba20da958e))
+
 ## [0.74.0](https://github.com/geekitycom/cms/compare/v0.73.0...v0.74.0) (2026-12-20)
 
 
