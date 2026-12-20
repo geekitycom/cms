@@ -39,6 +39,20 @@
   }
 }
 
+/* A window with room beside the text for a footnote. The Tufte scheme moves
+   its column over to make that room, so it has it sooner. */
+@custom-variant sidenotes {
+  @media screen and (width >= 1280px) {
+    @slot;
+  }
+
+  @media screen and (width >= 1080px) {
+    [data-scheme='tufte'] & {
+      @slot;
+    }
+  }
+}
+
 :root {
   color-scheme: light dark;
 }
@@ -408,6 +422,62 @@
   }
 }
 
+:root[data-scheme='tufte'] {
+  --color-body: #fffff8;
+  --color-text: #111111;
+  --color-muted: #4a4a45;
+  --color-primary: #7f1d14;
+  --color-secondary: #3d4a57;
+  --color-rule: #dfdfd6;
+  --color-edge: #82827c;
+  --color-base: #f7f7ef;
+  --color-base-2: #f9f9f4;
+  --color-base-3: #ffffff;
+  --color-code-background: #f7f7ef;
+  --color-code-text: #111111;
+  --color-error: #840111;
+  --color-code-comment: #3f3f3f;
+  --color-code-tag: #3f3e3f;
+  --color-code-name: #6c2927;
+  --color-code-literal: #61320b;
+  --color-code-class: #4e3d02;
+  --color-code-string: #334408;
+  --color-code-support: #114646;
+  --color-code-function: #264061;
+  --color-code-keyword: #4f345b;
+  --color-code-meta: #513933;
+  --color-code-added-background: #d6f0d6;
+  --color-code-removed-background: #fedbda;
+
+  @variant dark {
+    --color-body: #151515;
+    --color-text: #dddddd;
+    --color-muted: #b4b4b0;
+    --color-primary: #eba79a;
+    --color-secondary: #aebfd0;
+    --color-rule: #2b2b2a;
+    --color-edge: #7a7a77;
+    --color-base: #1d1d1c;
+    --color-base-2: #1f1f1f;
+    --color-base-3: #262625;
+    --color-code-background: #1d1d1c;
+    --color-code-text: #dddddd;
+    --color-error: #ffaaa2;
+    --color-code-comment: #c2c2c2;
+    --color-code-tag: #c1c0c0;
+    --color-code-name: #fcaba4;
+    --color-code-literal: #edb48d;
+    --color-code-class: #d4bf86;
+    --color-code-string: #b1c88c;
+    --color-code-support: #96cac9;
+    --color-code-function: #a4c3eb;
+    --color-code-keyword: #d4b5e3;
+    --color-code-meta: #d8bab2;
+    --color-code-added-background: #213622;
+    --color-code-removed-background: #442727;
+  }
+}
+
 /* Tailwind's utilities, drawn from the tokens above rather than its own
    palette, which is cleared so a utility can only name a colour of this
    design. `inline` puts the `var()` in the utility, so the scheme the custom
@@ -574,6 +644,8 @@
 
   /* The page shell. One wrapper at the measure; nothing is full-bleed. */
   .global-wrapper {
+    --sidenote-width: 12.5rem;
+    --sidenote-gap: 2rem;
     @apply mx-auto max-w-2xl px-5 pt-8 pb-16 sm:px-6;
   }
 
@@ -811,6 +883,32 @@
 
   .footnote-item > p {
     @apply mt-0;
+  }
+
+  .footnote-item:is(:target, .is-referenced) {
+    @apply bg-accent/10 outline-4 outline-accent/10;
+  }
+
+  .has-sidenotes {
+    @variant sidenotes {
+      position: relative;
+    }
+  }
+
+  .has-sidenotes > .footnotes {
+    @variant sidenotes {
+      @apply m-0 border-0 p-0;
+    }
+  }
+
+  .has-sidenotes .footnote-item {
+    @variant sidenotes {
+      position: absolute;
+      inset-block-start: var(--sidenote-top);
+      inset-inline-start: calc(100% + var(--sidenote-gap));
+      inline-size: var(--sidenote-width);
+      @apply m-0 text-[0.8rem] leading-snug;
+    }
   }
 
   /* Syntax highlighting (TASK-86).
@@ -1738,6 +1836,53 @@
     width: 1px;
     height: 1px;
     overflow: hidden;
+  }
+
+  [data-scheme='tufte'] :is(h1, h2, h3, h4, h5, h6) {
+    @apply font-normal tracking-normal;
+  }
+
+  [data-scheme='tufte'] .header-link-home {
+    @apply font-normal italic;
+  }
+
+  [data-scheme='tufte'] :is(.e-content, .page-body) :is(h2, h3, h4, h5, h6) {
+    @apply italic;
+  }
+
+  [data-scheme='tufte'] .kicker,
+  [data-scheme='tufte'] .section-title,
+  [data-scheme='tufte'] .site-nav ul {
+    @apply font-body text-base tracking-wide normal-case;
+    font-variant-caps: all-small-caps;
+  }
+
+  [data-scheme='tufte'] :is(.e-content, .page-body) :is(p, li, dd, td, figcaption) a {
+    @apply text-inherit decoration-current/60 decoration-1 hover:text-accent hover:decoration-2;
+  }
+
+  [data-scheme='tufte'] :is(.e-content, .page-body) blockquote {
+    @apply border-s-0 ps-8 text-[length:inherit] text-ink;
+  }
+
+  [data-scheme='tufte'] :is(.e-content, .page-body) :is(img, video) {
+    @apply rounded-none;
+  }
+
+  [data-scheme='tufte'] .footnotes {
+    @apply font-body;
+  }
+
+  [data-scheme='tufte'] .global-wrapper {
+    --sidenote-width: 15rem;
+    --sidenote-gap: 3rem;
+  }
+
+  @media screen and (width >= 1080px) {
+    [data-scheme='tufte'] .global-wrapper {
+      max-inline-size: 58rem;
+      padding-inline-end: calc(1.5rem + var(--sidenote-gap) + var(--sidenote-width));
+    }
   }
 }
 

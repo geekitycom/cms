@@ -14,7 +14,8 @@
     },
     { "name": "plum", "label": "Plum", "themeColor": { "light": "#fbf3fa", "dark": "#1b121d" } },
     { "name": "ocean", "label": "Ocean", "themeColor": { "light": "#eef9fb", "dark": "#08191f" } },
-    { "name": "ink", "label": "Ink", "themeColor": { "light": "#ffffff", "dark": "#0d0d0d" } }
+    { "name": "ink", "label": "Ink", "themeColor": { "light": "#ffffff", "dark": "#0d0d0d" } },
+    { "name": "tufte", "label": "Tufte", "themeColor": { "light": "#fffff8", "dark": "#151515" } }
   ],
   "fonts": {
     "heading": {

@@ -156,8 +156,9 @@ The stylesheet sets:
   `body` font roles, with sans for small labels
 - one column at 42rem
 - warm paper with a rust primary and a blue secondary
-- six colour schemes (Paper, Slate, Forest, Plum, Ocean and Ink), each with a
-  light and a dark set of the same `--color-*` tokens
+- seven colour schemes (Paper, Slate, Forest, Plum, Ocean, Ink and Tufte), each
+  with a light and a dark set of the same `--color-*` tokens. Tufte also has
+  [a layout of its own](theme/page-shell.md#colour-schemes-and-modes)
 
 Choose the scheme and the mode on **Appearance > Look** in the admin. The screen
 shows each scheme of the theme in use as a card with its page, text, accent and

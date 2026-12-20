@@ -381,6 +381,9 @@
     {% if content and "language-" in content %}
     <script src="{{ "highlight.js" | asset }}" defer></script>
     {% endif %}
+    {% if content and "footnote-ref" in content %}
+    <script src="{{ "sidenotes.js" | asset }}" defer></script>
+    {% endif %}
     {% endblock %}
     {% if pageChallenge.provider == "hcaptcha" and not editorPreview %}
     <script src="{{ "hcaptcha.js" | asset }}" data-script="{{ pageChallenge.scriptUrl }}" defer></script>
