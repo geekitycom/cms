@@ -1,6 +1,6 @@
 import { showsBlogroll } from '../content/blogroll.ts';
-import { citationsOf, citesAnImage, previewShown } from '../content/citation.ts';
-import type { Citation, CitedPageReader } from '../content/citation.ts';
+import { citationsOf, citedQuote, citesAnImage, previewShown } from '../content/citation.ts';
+import type { Citation, CitedPageReader, CitingProperty } from '../content/citation.ts';
 import type { Document } from '../content/document.ts';
 import { postLabel, replyTarget } from '../content/post-type.ts';
 import { BLOGROLL, servedFollowing } from '../following/list.ts';
@@ -162,12 +162,16 @@ function citedContext(
   document: Document,
 ): CitedContext {
   const shown = previewShown(document.extra);
-  const contextOf = (target: string, property: string): Record<string, unknown> | undefined => {
+  const contextOf = (
+    target: string,
+    property: CitingProperty,
+  ): Record<string, unknown> | undefined => {
     const cited = citedContextIn(document, target, citedPage);
     if (cited === undefined) return undefined;
     const { picture, author, ...rest } = cited;
     const image = citesAnImage(cited);
     const alt = citedPictureAlt(property, cited, document);
+    const quote = citedQuote(property, cited);
     const { photo, ...named } = author ?? { name: '' };
     return {
       ...replyContextFor(rest),
@@ -179,6 +183,7 @@ function citedContext(
               ...(photo === undefined || !shown ? {} : { photo: citedPhotoContext(photo, config) }),
             },
           }),
+      ...(quote === undefined ? {} : { quote }),
       ...(image ? { image } : {}),
       ...(picture === undefined || !shown
         ? {}

@@ -12,11 +12,11 @@
   `context` is what the post's map under that key says of the target, as
   written by hand or read from the target after a save, only when the map
   says more than the URL: its `name` and `author`, printed through
-  autoescaping like a reply's context. A repost also quotes the `text`, a
-  short excerpt, under the line as a `p-content`; a like or a bookmark does
-  not. With a name, the name is the link; with only an author, "a post" is;
-  for a URL that is an image, "an image from" its host; with nothing, "a
-  page on" its host.
+  autoescaping like a reply's context. Its `quote`, a short
+  excerpt a repost has and a like or a bookmark does not, is printed under
+  the line as a `p-content`. With a name, the name is the link; with only an
+  author, "a post" is; for a URL that is an image, "an image from" its host;
+  with nothing, "a page on" its host.
 
   `context.picture` is the target's picture, copied into the site's uploads
   (TASK-252), absent when there is none or the post hid its previews. A
@@ -37,8 +37,8 @@
   {%- if picture.shownInFull %}
   <a class="cite-photo" href="{{ citation.url }}">{{ picture.imgHtml | safe }}</a>
   {%- endif %}
-  {%- if citedPage.text and citation.property == "repost-of" %}
-  <blockquote class="cite-quote p-content">{{ citedPage.text }}</blockquote>
+  {%- if citedPage.quote %}
+  <blockquote class="cite-quote p-content">{{ citedPage.quote }}</blockquote>
   {%- endif %}
 </div>
 {% endfor %}

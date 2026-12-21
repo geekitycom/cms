@@ -1008,6 +1008,9 @@ function citedContextOf(cite, property, data) {
       context.author.photo = { imgHtml: citedImgHtml(author.photo, 'u-photo cite-avatar', '') };
     }
   }
+  if (cite.text !== undefined && (property === 'in-reply-to' || property === 'repost-of')) {
+    context.quote = cite.text;
+  }
   if (image) context.image = true;
   if (photo !== undefined && shown) {
     const shownInFull = property === 'repost-of' && photo.kind === 'photo';

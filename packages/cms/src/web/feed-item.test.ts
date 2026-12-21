@@ -166,8 +166,8 @@ describe('a feed item', () => {
     }
   });
 
-  it('is at revision 16, so feeds cached before source:markdown carried the lead are refetched', () => {
-    assert.equal(FEED_ITEM_REVISION, 16);
+  it('is at revision 17, so feeds cached before they quoted a cited page are refetched', () => {
+    assert.equal(FEED_ITEM_REVISION, 17);
   });
 
   it('titles a titled repost, like or bookmark with no words (TASK-256)', () => {

@@ -23,7 +23,8 @@
   each a `verb`, a `url` and a `name`, as `reply-context.njk` and
   `citations.njk` name them, with an `author` or `site`, an event's
   `startDate` (in `startZone` when it has one), a `published` date, a
-  `location`, and a silo `copy`, each only when it is known. `review` is the
+  `location`, a `quote` of what a reply's target or a reposted page says, and a
+  silo `copy`, each only when it is known. `review` is the
   HTML's review with its words in plain text: `link`, `about`, `by`, `uid`
   and `details`. `location` is where the post was written, only as far as
   Settings > Privacy shares it, in the shape `location.njk` reads. `lang` is
@@ -60,6 +61,10 @@ Where: {{ ("Online at [" + (event.location.url | host | escapeMarkdown) + "](" +
 {% for cite in cites %}
 {{ cite.verb }} [{{ cite.name | escapeMarkdown }}]({{ cite.url | markdownUrl }}){{ (" by " + (cite.author | escapeMarkdown)) if cite.author }}{{ (" · " + (cite.site | escapeMarkdown)) if cite.site }}{{ (", " + (cite.startDate | date("readable", cite.startZone, lang))) if cite.startDate }}{{ (", " + (cite.published | date("readable", none, lang))) if cite.published }}{{ (", " + (cite.location | escapeMarkdown)) if cite.location }}
 
+{% if cite.quote %}
+{{ cite.quote | escapeMarkdown | quote }}
+
+{% endif %}
 {% if cite.copy %}
 Also in reply to [its copy on {{ cite.copy | host | escapeMarkdown }}]({{ cite.copy }})
 

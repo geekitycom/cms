@@ -10,9 +10,9 @@
 
   `replyContext` is what the post's `in-reply-to` map says of the target, as
   written by hand or read from the target after a save: its name, a short
-  excerpt, its author and its date, each only when the map has it. It is
-  somebody else's words, so every piece is printed through autoescaping and
-  none of it with `safe`. With a name, the name is the link; with only an
+  excerpt as `quote`, its author and its date, each only when the map has it.
+  It is somebody else's words, so every piece is printed through autoescaping
+  and none of it with `safe`. With a name, the name is the link; with only an
   author, "a post" is; with neither, "a page on" its host. Its date is written
   in `lang`, the language of the entry it sits in (TASK-189), so a listing
   sets `lang` from each entry as it sets `replyContext`.
@@ -47,8 +47,8 @@
     {%- endif -%}
     {%- if replyContext.location %}, <span class="p-location">{{ replyContext.location }}</span>{% endif -%}
   </p>
-  {% if replyContext.text %}
-  <blockquote class="cite-quote p-content">{{ replyContext.text }}</blockquote>
+  {% if replyContext.quote %}
+  <blockquote class="cite-quote p-content">{{ replyContext.quote }}</blockquote>
   {% endif %}
 </div>
 {% if replyContext.original %}

@@ -136,6 +136,7 @@ are present only when the site knows them from the cited page:
 | `startDate` | When the event it is starts, as a `Date`. Print it in `startZone` when that is present.  |
 | `published` | When it was published, on a page that is no event.                                       |
 | `location`  | Where the event takes place, as its page names it.                                       |
+| `quote`     | An excerpt of what it says, in plain text. Only on a reply, an RSVP or a repost.         |
 | `copy`      | The silo copy the post answers, when `url` is the original the copy was syndicated from. |
 
 `event.start` and `event.end` are `Date`s. The `date` filter prints them in

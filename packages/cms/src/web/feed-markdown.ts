@@ -71,12 +71,15 @@ function citeLines(
     (cite.startDate === undefined ? '' : `, ${day(cite.startDate, cite.startZone)}`) +
     (cite.published === undefined ? '' : `, ${day(cite.published)}`) +
     (cite.location === undefined ? '' : `, ${escapeMarkdown(cite.location)}`);
-  return cite.copy === undefined
-    ? [line]
-    : [
-        line,
-        `Also in reply to [its copy on ${escapeMarkdown(citedHost(cite.copy))}](${url(cite.copy)})`,
-      ];
+  return [
+    line,
+    ...(cite.quote === undefined ? [] : [`> ${escapeMarkdown(cite.quote)}`]),
+    ...(cite.copy === undefined
+      ? []
+      : [
+          `Also in reply to [its copy on ${escapeMarkdown(citedHost(cite.copy))}](${url(cite.copy)})`,
+        ]),
+  ];
 }
 
 function reviewLines(document: Document, url: (href: string) => string): string[] {
