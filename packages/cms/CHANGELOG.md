@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.76.0](https://github.com/geekitycom/cms/compare/v0.75.0...v0.76.0) (2026-12-21)
+
+
+### Features
+
+* **cms:** subscribe to a followed OPML list's rssCloud server ([b8e8bea](https://github.com/geekitycom/cms/commit/b8e8bea04286264c126c1dce66fa7153fe639d4e))
+* **cms:** subscribe to followed OPML lists' rssCloud servers and serve SocialSpec files to every reader ([26161c6](https://github.com/geekitycom/cms/commit/26161c6f78f6ac3e08c63f0d57539864517fc122))
+
+
+### Bug Fixes
+
+* **cms:** let browser readers revalidate SocialSpec files and serve HyperTexting's paths ([98493c9](https://github.com/geekitycom/cms/commit/98493c9f274011086b6d519c67ff92057050e07e))
+* **cms:** quote the cited page's excerpt under a repost ([25b244f](https://github.com/geekitycom/cms/commit/25b244f13dc53e60c1e12bc6a51b6bbd2ed50af0))
+
 ## [0.75.0](https://github.com/geekitycom/cms/compare/v0.74.0...v0.75.0) (2026-12-20)
 
 
