@@ -20,6 +20,7 @@ after(() => box.cleanup());
 
 const BASE = 'https://blog.example';
 const TARGET = 'https://them.example/2026/09/their-post/';
+const QUOTED = 'https://them.example/2026/09/their-words/';
 
 function post(slug: string, day: string, frontMatter: string[], body: string): string {
   return [
@@ -49,6 +50,17 @@ const FILES: Record<string, string> = {
     '12',
     ['title: A good read', `bookmark-of: ${TARGET}`],
     'Worth coming back to.',
+  ),
+  ...Object.fromEntries(
+    CASES.map(({ property, slug }) => [
+      `posts/2026-09-08-${slug}-with-words.md`,
+      post(
+        `${slug}-with-words`,
+        '08',
+        [property + ':', `  url: ${QUOTED}`, '  name: Their post', '  text: What they said & why.'],
+        '',
+      ),
+    ]),
   ),
   'posts/2026-09-09-not-a-like.md': post('not-a-like', '09', ['like-of: their post'], 'Hm.'),
 };
@@ -109,6 +121,25 @@ describe('a like, a repost and a bookmark on their own pages', () => {
       assert.deepEqual(cited(entry, property), [TARGET]);
       assert.match(html, new RegExp(`<div class="[^"]*\\bu-${property} h-cite\\b`));
       assert.match(html, new RegExp(`${type}\\b`), 'the page says what kind of post it is');
+    });
+  }
+
+  it('quotes the excerpt of the page a repost cites', async () => {
+    const url = `${BASE}/2026/09/reposted-with-words/`;
+    const html = await get('/2026/09/reposted-with-words/');
+    const [entry] = entries(html, url);
+
+    const cite = entry?.properties['repost-of']?.[0] as Item | undefined;
+    assert.deepEqual(cite?.properties['content'], ['What they said & why.']);
+    assert.match(
+      html,
+      /<blockquote class="cite-quote p-content">What they said &amp; why\.<\/blockquote>/,
+    );
+  });
+
+  for (const slug of ['liked-with-words', 'bookmarked-with-words', 'reposted']) {
+    it(`quotes nothing on /2026/09/${slug}/`, async () => {
+      assert.doesNotMatch(await get(`/2026/09/${slug}/`), /cite-quote/);
     });
   }
 
