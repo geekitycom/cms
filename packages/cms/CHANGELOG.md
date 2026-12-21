@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.77.0](https://github.com/geekitycom/cms/compare/v0.76.0...v0.77.0) (2026-12-21)
+
+
+### Features
+
+* **cms:** serve a chosen page as the site's about.md ([80e068b](https://github.com/geekitycom/cms/commit/80e068b83de9a00acab4d1028cf16080fb34638c))
+* **cms:** serve a chosen page as the site's about.md ([eb6ddd5](https://github.com/geekitycom/cms/commit/eb6ddd5c1c35971d7623bc631ed81dcb749d2f2e))
+
+
+### Bug Fixes
+
+* **cms:** list newest posts as plain links on a Gemini front page ([b44de7f](https://github.com/geekitycom/cms/commit/b44de7f18f4b75d799dd9bce1796551bb2a781a9))
+* **cms:** list newest posts as plain links on a Gemini front page ([efe3d0c](https://github.com/geekitycom/cms/commit/efe3d0cdd7fcd1498398a5dbed53f1ef06e88045))
+* **cms:** quote the cited excerpt in feeds, Markdown and Gemini ([a84e489](https://github.com/geekitycom/cms/commit/a84e48957db7303cafcda722e106d5dd455be649))
+* **cms:** quote the cited excerpt in feeds, Markdown and Gemini ([ae90680](https://github.com/geekitycom/cms/commit/ae906804dafb653442af746f912076d2e26dbe7b))
+
 ## [0.76.0](https://github.com/geekitycom/cms/compare/v0.75.0...v0.76.0) (2026-12-21)
 
 
