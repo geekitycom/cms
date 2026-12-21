@@ -104,7 +104,7 @@ export function frontPages(
   };
 }
 
-function publicPage(store: DocumentLookup & IndexClock, slug: string): Document | undefined {
+export function publicPage(store: DocumentLookup & IndexClock, slug: string): Document | undefined {
   if (slug === '') return undefined;
   const found = store.getBySlug(slug);
   if (found?.type !== 'page') return undefined;

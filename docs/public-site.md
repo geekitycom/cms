@@ -30,7 +30,7 @@ Booting mounts the public site on the app. The routes are:
 | `/{key}.txt`                            | The IndexNow key, while the site has IndexNow on. See [IndexNow](#indexnow).                                                             |
 | `/.well-known/security.txt`             | Where to report a vulnerability; a 404 until a security contact is set. See [security.txt](security.md#securitytxt-and-change-password). |
 | `/.well-known/change-password`          | A redirect to the signed-in user's change-password form, or to the login form.                                                           |
-| `/.well-known/about.md`                 | The site author's profile as Markdown. See [SocialSpec profile](#socialspec-profile).                                                    |
+| `/.well-known/about.md`                 | The About page or the author's profile, as Markdown. See [SocialSpec profile](#socialspec-profile).                                      |
 | `/.well-known/contact.vcf`              | The same profile as a vCard 3.0, with no email address in it.                                                                            |
 | `/.well-known/hypertexting/about.md`    | The same as `/.well-known/about.md`, for HyperTexting 0.28.0. The same goes for `contact.vcf`.                                           |
 | `/.well-known/following.opml`           | The feeds the site follows, as flat OPML. See [FollowSpec following list](#followspec-following-list).                                   |
@@ -903,14 +903,23 @@ when `content/llms.txt` exists, and no page advertises it.
 ## SocialSpec profile
 
 [SocialSpec](https://socialspec.org) builds a social profile from files at
-fixed paths. The site serves two of them, generated from the site author's
-profile on each request:
+fixed paths. The site serves two of them, made on each request from the site
+author's profile and, for the first, the About page:
 
 - `/.well-known/about.md` follows [AboutSpec](https://aboutspec.org). It is
   `text/markdown; charset=utf-8`, with the site's tagline as the `summary`
   front matter, a `### About {name}` heading, the avatar as an image, the job
   title and location, the bio, and a list of links. The links are the site,
   each profile link and, when a page has the contact form on, that page.
+
+  When the [About page](settings.md#about-page) setting names a published page,
+  the file is that page instead: its title as a `#` heading, unless its text
+  opens with one, then its text, a `---` divider, the avatar and the same list
+  of links.
+  The `summary` is the page's description, else the bio as one line, else the
+  tagline. Links and images in the text become absolute URLs, and a link to a
+  heading becomes a link to that heading on the page's own URL.
+
 - `/.well-known/contact.vcf` follows [ContactSpec](https://contactspec.org).
   It is a vCard 3.0 as `text/vcard; charset=utf-8`, the version Apple
   Contacts imports best. It has `N`, `FN`, `TITLE`, `NOTE` (the bio as plain text) and the site as

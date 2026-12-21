@@ -23,7 +23,6 @@ import { settingsPagePath } from './settings-page.ts';
 import type { SettingsPage } from './settings-page.ts';
 import { ADMIN_TEMPLATES } from './templates.ts';
 
-/** One page the homepage or the posts page may be. */
 export interface PageChoice {
   /** What the setting stores. */
   slug: string;
@@ -31,7 +30,6 @@ export interface PageChoice {
   title: string;
 }
 
-/** The published pages, by label, as the two picks offer them. */
 export function pageChoices(c: Context<GeekityEnv>): PageChoice[] {
   const now = c.var.store.now();
 
@@ -45,7 +43,7 @@ export function pageChoices(c: Context<GeekityEnv>): PageChoice[] {
 /**
  * The Reading settings page.
  *
- * The two picks are a select each rather than a text field, so what a site can
+ * The page picks are a select each rather than a text field, so what a site can
  * choose is what it actually has. A pick whose page has since been drafted,
  * trashed or deleted is not on the list any more: the setting keeps the slug —
  * putting the page back puts the front page back — and the page says which one
@@ -60,6 +58,7 @@ export const READING_SETTINGS: SettingsPage = {
   fields: [
     'homepage',
     'posts_page',
+    'about_page',
     'posts_per_page',
     'notify_server',
     'following_opml',
@@ -86,6 +85,7 @@ export const READING_SETTINGS: SettingsPage = {
       pageChoices: choices,
       homepageMissing: missing(settings.homepage),
       postsPageMissing: missing(settings.posts_page),
+      aboutPageMissing: missing(settings.about_page),
       following: followingStatus(c.var.config.dataDir, FOLLOWING, settings.following_opml),
       blogroll: followingStatus(c.var.config.dataDir, BLOGROLL, settings.blogroll_opml),
       refreshListUrl: REFRESH_LIST_PATH,

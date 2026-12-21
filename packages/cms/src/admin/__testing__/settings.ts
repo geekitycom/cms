@@ -35,6 +35,7 @@ export const SETTINGS_PAGE_FORMS: Record<string, Record<string, string>> = {
   reading: {
     homepage: '',
     posts_page: '',
+    about_page: '',
     posts_per_page: '10',
     notify_server: 'https://rpc.rsscloud.io',
     following_opml: '',

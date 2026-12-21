@@ -161,6 +161,141 @@ describe('/.well-known/about.md', () => {
   });
 });
 
+const ABOUT_PAGE = `---
+title: About *Me*
+permalink: /me/
+description: A programmer in Wisconsin.
+---
+
+I work on [engines](/tags/engines/), see [the CV](cv/) or [below](#more).
+
+![At work](/uploads/2026/09/work.jpg)
+
+<a href="#more">More</a> <img src="/uploads/2026/09/desk.jpg">
+
+## More
+
+[Elsewhere](https://elsewhere.example/)
+`;
+
+function siteWithAboutPage(
+  page: string,
+  { user = ADA, settings = {} }: { user?: TestUser; settings?: Record<string, unknown> } = {},
+): Promise<Cms> {
+  return sharedSite({
+    siteJson: {
+      title: 'Engines',
+      tagline: 'Notes: on engines',
+      author: 'ada',
+      aboutPage: 'me',
+      ...settings,
+    },
+    users: [user],
+    files: { 'pages/me.md': page },
+  });
+}
+
+describe('/.well-known/about.md with an About page chosen', () => {
+  it('is the page’s own text, then the avatar and the profile links, every URL absolute', async () => {
+    const cms = await siteWithAboutPage(ABOUT_PAGE);
+    const { response, body } = await get(cms, '/.well-known/about.md');
+
+    assert.equal(response.headers.get('content-type'), 'text/markdown; charset=utf-8');
+    assert.equal(
+      body,
+      `---
+summary: A programmer in Wisconsin.
+---
+
+# About \\*Me\\*
+
+I work on [engines](https://blog.example/tags/engines/), see [the CV](https://blog.example/me/cv/) or [below](https://blog.example/me/#more).
+
+![At work](https://blog.example/uploads/2026/09/work.jpg)
+
+<a href="https://blog.example/me/#more">More</a> <img src="https://blog.example/uploads/2026/09/desk.jpg">
+
+## More
+
+[Elsewhere](https://elsewhere.example/)
+
+---
+
+![Ada Lovelace](https://blog.example/uploads/2026/09/ada.png)
+
+- [Website](https://blog.example/)
+- [Mastodon](https://example.social/@ada)
+- [Notes](https://blog.example/notes/)
+`,
+    );
+
+    const theirs = await get(cms, '/.well-known/hypertexting/about.md');
+    assert.equal(theirs.body, body);
+  });
+
+  it('resolves links against / when the page is the homepage too', async () => {
+    const cms = await siteWithAboutPage(ABOUT_PAGE, { settings: { homepage: 'me' } });
+    const { body } = await get(cms, '/.well-known/about.md');
+
+    assert.match(body, /\[the CV\]\(https:\/\/blog\.example\/cv\/\)/);
+  });
+
+  it('keeps the profile links out of a list the page ends with', async () => {
+    const { avatar: _, ...profile } = ADA.profile ?? {};
+    const cms = await siteWithAboutPage(
+      '---\ntitle: About\npermalink: /me/\n---\n\n- One\n- Two\n',
+      { user: { ...ADA, profile } },
+    );
+    const { body } = await get(cms, '/.well-known/about.md');
+
+    assert.match(body, /^- Two\n\n---\n\n- \[Website\]/m);
+  });
+
+  it('writes no second heading over a page that opens with its own', async () => {
+    const cms = await siteWithAboutPage('---\ntitle: About\npermalink: /me/\n---\n\n# Hello\n');
+    const { body } = await get(cms, '/.well-known/about.md');
+
+    assert.deepEqual(body.match(/^# .*$/gm), ['# Hello']);
+  });
+
+  it('summarises a page with no description by the bio, then by the tagline', async () => {
+    const page = '---\ntitle: About\npermalink: /me/\n---\n\nHello.\n';
+    const withBio = await get(await siteWithAboutPage(page), '/.well-known/about.md');
+    assert.match(withBio.body, /^---\nsummary: Writes about engines, numbers; and poetry\.\n---\n/);
+
+    const { bio: _, ...profile } = ADA.profile ?? {};
+    const withoutBio = await get(
+      await siteWithAboutPage(page, { user: { ...ADA, profile } }),
+      '/.well-known/about.md',
+    );
+    assert.match(withoutBio.body, /^---\nsummary: 'Notes: on engines'\n---\n/);
+  });
+
+  for (const [state, frontMatter] of [
+    ['a draft', 'draft: true'],
+    ['scheduled', 'date: 2999-01-01T00:00:00Z'],
+    ['private', 'visibility: private'],
+  ] as const) {
+    it(`is the generated profile when the page is ${state}`, async () => {
+      const cms = await siteWithAboutPage(
+        `---\ntitle: About\npermalink: /me/\n${frontMatter}\n---\n\nNot for readers.\n`,
+      );
+      const { response, body } = await get(cms, '/.well-known/about.md');
+
+      assert.equal(response.status, 200);
+      assert.match(body, /^### About Ada Lovelace$/m);
+      assert.doesNotMatch(body, /Not for readers/);
+    });
+  }
+
+  it('is the generated profile when no page has the slug', async () => {
+    const cms = await siteWithAboutPage(ABOUT_PAGE, { settings: { aboutPage: 'gone' } });
+    const { body } = await get(cms, '/.well-known/about.md');
+
+    assert.match(body, /^### About Ada Lovelace$/m);
+  });
+});
+
 describe('/.well-known/contact.vcf', () => {
   it('is a vCard 3.0 of the site author for Apple Contacts, with no email address', async () => {
     const { response, body } = await get(await siteOfAda(), '/.well-known/contact.vcf');
