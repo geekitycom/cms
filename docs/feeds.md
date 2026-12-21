@@ -206,7 +206,9 @@ reader that understands Markdown should render from it, not from
 
 1. A line for each page the post answers or cites, as the page's own Markdown
    prints it: the verb, the linked name, the author or site, and the date. An
-   RSVP's line says what its author will do, such as `Going to`.
+   RSVP's line says what its author will do, such as `Going to`. When a
+   reply, an RSVP or a repost has an excerpt of the cited page, it follows the
+   line as a blockquote.
 2. For a review, `Review of` the linked item with its kind, year, creator and
    identifier, then its details, then `Rated 4 out of 5`.
 3. The post's photos as Markdown images with their alt text.

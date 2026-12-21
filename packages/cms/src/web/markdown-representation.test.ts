@@ -783,7 +783,7 @@ describe('what kind of post a post is (TASK-474)', () => {
       [
         'home-reply',
         'Me too.',
-        'In reply to [Post one](/2026/09/one/index.md) by Ada Lovelace, 1 September 2026',
+        'In reply to [Post one](/2026/09/one/index.md) by Ada Lovelace, 1 September 2026\n\n> The first.',
       ],
     ];
     for (const [slug, body, line] of expected) {

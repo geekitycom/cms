@@ -1,4 +1,11 @@
-import { CITATION_VERBS, citationsOf, citedPageName, previewShown } from '../content/citation.ts';
+import {
+  CITATION_VERBS,
+  citationsOf,
+  citedPageName,
+  citedQuote,
+  previewShown,
+} from '../content/citation.ts';
+import type { CitingProperty } from '../content/citation.ts';
 import type { Document } from '../content/document.ts';
 import { enclosureOf } from '../content/enclosure.ts';
 import type { Enclosure } from '../content/enclosure.ts';
@@ -187,7 +194,7 @@ export interface FeedItem {
  * a comment is not a {@link FeedItem}, and their validator has a label of its
  * own in `commentsFeedResponse`.
  */
-export const FEED_ITEM_REVISION = 16;
+export const FEED_ITEM_REVISION = 17;
 
 /** Where one item's comments are, counted. */
 export interface FeedItemComments {
@@ -296,7 +303,7 @@ export function feedItem(document: Document, context: FeedItemContext): FeedItem
   return item;
 }
 
-const CITATION_LINE_VERBS: Readonly<Record<string, string>> = {
+const CITATION_LINE_VERBS: Readonly<Record<CitingProperty, string>> = {
   'in-reply-to': 'In reply to',
   ...CITATION_VERBS,
 };
@@ -308,7 +315,7 @@ function citationLines(
 ): string {
   const answered = replyTarget(document);
   const cited = [
-    ...(answered === undefined ? [] : [{ property: 'in-reply-to', url: answered }]),
+    ...(answered === undefined ? [] : [{ property: 'in-reply-to' as const, url: answered }]),
     ...citationsOf(document.extra),
   ];
   return cited
@@ -325,15 +332,21 @@ function citationLines(
             ? ` · ${escapeXml(context.site)}`
             : '';
       const rsvp = property === 'in-reply-to' ? rsvpOf(document.extra) : undefined;
-      const verb = rsvp === undefined ? (CITATION_LINE_VERBS[property] ?? '') : RSVP_PHRASES[rsvp];
+      const verb = rsvp === undefined ? CITATION_LINE_VERBS[property] : RSVP_PHRASES[rsvp];
       const line = `<p class="cite-line">${verb} <a href="${href}">${escapeXml(name)}</a>${credit}</p>\n`;
-      if (context?.picture === undefined || !previewShown(document.extra)) return line;
+      const quote = citedQuote(property, context);
+      const quoted =
+        quote === undefined
+          ? ''
+          : `<blockquote class="cite-quote"><p>${escapeXml(quote)}</p></blockquote>\n`;
+      if (context?.picture === undefined || !previewShown(document.extra)) return line + quoted;
       const { picture } = context;
       const alt = citedPictureAlt(property, context, document);
       return (
         line +
         `<p><a href="${href}"><img src="${escapeXml(absoluteUrl(picture.src, baseUrl))}"` +
-        ` alt="${escapeXml(alt)}"${sizeAttributes(picture)}></a></p>\n`
+        ` alt="${escapeXml(alt)}"${sizeAttributes(picture)}></a></p>\n` +
+        quoted
       );
     })
     .join('');

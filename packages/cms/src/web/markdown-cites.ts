@@ -1,4 +1,5 @@
-import { CITATION_VERBS, citationsOf, citedPageName } from '../content/citation.ts';
+import { CITATION_VERBS, citationsOf, citedPageName, citedQuote } from '../content/citation.ts';
+import type { CitingProperty } from '../content/citation.ts';
 import type { Document } from '../content/document.ts';
 import { replyTarget } from '../content/post-type.ts';
 import { RSVP_PHRASES, rsvpOf } from '../content/rsvp.ts';
@@ -11,21 +12,22 @@ export function markdownCites(
   document: Document,
   citedPage: ((url: string) => ReplyContext | undefined) | undefined,
 ): MarkdownCite[] {
-  const cite = (verb: string, target: string): MarkdownCite =>
-    markdownCite(verb, target, citedContextIn(document, target, citedPage));
+  const cite = (property: CitingProperty, verb: string, target: string): MarkdownCite =>
+    markdownCite(property, verb, target, citedContextIn(document, target, citedPage));
   const target = replyTarget(document);
   const rsvp = rsvpOf(document.extra);
   return [
     ...(target === undefined
       ? []
-      : [cite(rsvp === undefined ? 'In reply to' : RSVP_PHRASES[rsvp], target)]),
+      : [cite('in-reply-to', rsvp === undefined ? 'In reply to' : RSVP_PHRASES[rsvp], target)]),
     ...citationsOf(document.extra).map((citation) =>
-      cite(CITATION_VERBS[citation.property], citation.url),
+      cite(citation.property, CITATION_VERBS[citation.property], citation.url),
     ),
   ];
 }
 
 function markdownCite(
+  property: CitingProperty,
   verb: string,
   target: string,
   context: ReplyContext | undefined,
@@ -37,6 +39,7 @@ function markdownCite(
     author !== undefined &&
     author !== '' &&
     name.trim().toLowerCase().endsWith(` by ${author.toLowerCase()}`);
+  const quote = citedQuote(property, context);
   const { startDate, startZone, published } = replyContextFor(context ?? { url });
   return {
     verb,
@@ -50,6 +53,7 @@ function markdownCite(
         ? { published }
         : {}),
     ...(context?.location === undefined ? {} : { location: context.location }),
+    ...(quote === undefined ? {} : { quote }),
     ...(context?.original === undefined ? {} : { copy: target }),
   };
 }

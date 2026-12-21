@@ -52,6 +52,15 @@ export function citedPageName(url: string, context: CitedPage | undefined): stri
   return `${image ? 'an image from' : 'a page on'} ${citedHost(url)}`;
 }
 
+const QUOTING_PROPERTIES: readonly CitingProperty[] = ['in-reply-to', 'repost-of'];
+
+export function citedQuote(
+  property: CitingProperty,
+  context: { readonly text?: string } | undefined,
+): string | undefined {
+  return QUOTING_PROPERTIES.includes(property) ? context?.text : undefined;
+}
+
 export const CITATION_VERBS: Readonly<Record<CitationProperty, string>> = {
   'repost-of': 'Reposted',
   'like-of': 'Liked',
@@ -62,6 +71,8 @@ export const CITATION_VERBS: Readonly<Record<CitationProperty, string>> = {
 export const CITATION_PROPERTIES = ['repost-of', 'like-of', 'bookmark-of'] as const;
 
 export type CitationProperty = (typeof CITATION_PROPERTIES)[number];
+
+export type CitingProperty = CitationProperty | 'in-reply-to';
 
 /** Who wrote a cited page. A bare name in the file reads as `{ name }`. */
 export interface CiteAuthor {

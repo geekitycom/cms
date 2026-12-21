@@ -86,6 +86,8 @@ export interface MarkdownCite {
   readonly published?: Date | undefined;
   /** Where an event takes place. */
   readonly location?: string | undefined;
+  /** What it says, in plain text, when the post quotes it. */
+  readonly quote?: string | undefined;
   /** The silo copy the post also answers, when `url` is the original. */
   readonly copy?: string | undefined;
 }

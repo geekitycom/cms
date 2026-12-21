@@ -356,6 +356,12 @@ its oEmbed title, or its `og:title` or `<title>`.
 - A title that is only a site suffix, such as "- YouTube", does not count as a
   title.
 
+A repost prints the target's excerpt under the line, as a
+`blockquote.cite-quote.p-content`. A like and a bookmark print no excerpt.
+When the target has no `h-entry`, the excerpt is usually its meta description,
+which often describes the whole site. The feeds, the Markdown pages and the Gemini
+pages quote the same excerpts as the HTML page.
+
 When the target has no name, the link text is one of these:
 
 - "a comment", for a comment on this site (`replyContext.comment`, TASK-326).
