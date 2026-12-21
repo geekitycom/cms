@@ -1,5 +1,6 @@
 {
   "fields": {
+    "about_page": "about_page",
     "address_hash_retention_days": "address_hash_retention_days",
     "ai_crawlers": "ai_crawlers",
     "author": "author",
@@ -59,6 +60,7 @@
   "files": {
     "missing": {
       "settings": {
+        "about_page": "",
         "address_hash_retention_days": 0,
         "ai_crawlers": "allow",
         "author": "",
@@ -133,6 +135,7 @@
         "wiki_base": "wiki"
       },
       "form": {
+        "about_page": "",
         "address_hash_retention_days": "0",
         "ai_crawlers": "allow",
         "author": "",
@@ -193,6 +196,7 @@
     },
     "not json": {
       "settings": {
+        "about_page": "",
         "address_hash_retention_days": 0,
         "ai_crawlers": "allow",
         "author": "",
@@ -267,6 +271,7 @@
         "wiki_base": "wiki"
       },
       "form": {
+        "about_page": "",
         "address_hash_retention_days": "0",
         "ai_crawlers": "allow",
         "author": "",
@@ -327,6 +332,7 @@
     },
     "not an object": {
       "settings": {
+        "about_page": "",
         "address_hash_retention_days": 0,
         "ai_crawlers": "allow",
         "author": "",
@@ -401,6 +407,7 @@
         "wiki_base": "wiki"
       },
       "form": {
+        "about_page": "",
         "address_hash_retention_days": "0",
         "ai_crawlers": "allow",
         "author": "",
@@ -461,6 +468,7 @@
     },
     "empty": {
       "settings": {
+        "about_page": "",
         "address_hash_retention_days": 0,
         "ai_crawlers": "allow",
         "author": "",
@@ -535,6 +543,7 @@
         "wiki_base": "wiki"
       },
       "form": {
+        "about_page": "",
         "address_hash_retention_days": "0",
         "ai_crawlers": "allow",
         "author": "",
@@ -595,6 +604,7 @@
     },
     "every key": {
       "settings": {
+        "about_page": "about",
         "address_hash_retention_days": 60,
         "ai_crawlers": "block-all",
         "author": "ada",
@@ -693,6 +703,7 @@
         "wiki_base": "notes"
       },
       "form": {
+        "about_page": "about",
         "address_hash_retention_days": "60",
         "ai_crawlers": "block-all",
         "author": "ada",
@@ -749,10 +760,11 @@
         "webmentions_send": "",
         "wiki_base": "notes"
       },
-      "rewritten": "{\n  \"feedSize\": 20,\n  \"title\": \"A Blog\",\n  \"tagline\": \"about things\",\n  \"url\": \"https://blog.example\",\n  \"postsPerPage\": 7,\n  \"timezone\": \"Europe/London\",\n  \"language\": \"en-GB\",\n  \"locale\": \"en-US\",\n  \"homepage\": \"home\",\n  \"postsPage\": \"blog\",\n  \"author\": \"ada\",\n  \"theme\": \"midnight\",\n  \"icon\": \"/uploads/2026/10/icon.png\",\n  \"license\": \"https://license.example/terms\",\n  \"licenseName\": \"My License\",\n  \"tagBase\": \"topics\",\n  \"categoryBase\": \"sections\",\n  \"wikiBase\": \"notes\",\n  \"comments\": false,\n  \"commentsOnPosts\": false,\n  \"commentsOnPages\": true,\n  \"commentsCloseAfterDays\": 30,\n  \"commentEmailRetentionDays\": 90,\n  \"addressHashRetentionDays\": 60,\n  \"contactMessageRetentionDays\": 365,\n  \"webmentionsSend\": false,\n  \"webmentionsReceive\": false,\n  \"fediverseReplies\": \"hold\",\n  \"notifyServer\": \"https://rpc.example/RPC2\",\n  \"followingOpml\": \"https://public.example/index.opml?format=opml\",\n  \"blogrollOpml\": \"https://public.example/blogroll.opml\",\n  \"feedUpdatePeriod\": \"daily\",\n  \"feedUpdateFrequency\": 2,\n  \"aiCrawlers\": \"block-all\",\n  \"contentSignalSearch\": \"yes\",\n  \"contentSignalAiInput\": \"no\",\n  \"contentSignalAiTrain\": \"no\",\n  \"robotsRules\": [\n    \"User-agent: BadBot\",\n    \"Disallow: /\"\n  ],\n  \"llmsTxt\": false,\n  \"headerIcon\": true,\n  \"pageTitlesAlone\": true,\n  \"indexNow\": true,\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"mailProvider\": \"smtp\",\n  \"mailFromName\": \"The Blog\",\n  \"mailFromAddress\": \"blog@blog.example\",\n  \"mailReplyTo\": \"hello@blog.example\",\n  \"dailyDigestTime\": \"18:30\",\n  \"contactEmail\": \"me@blog.example\",\n  \"securityContacts\": [\n    \"mailto:security@blog.example\",\n    \"https://blog.example/security\",\n    \"tel:+1-555-0100\"\n  ],\n  \"securityPolicy\": \"https://blog.example/policy\",\n  \"securityLanguages\": \"en, fr\",\n  \"relays\": [\n    \"https://relay.example/inbox\"\n  ],\n  \"locationSharing\": \"place\",\n  \"menus\": {\n    \"main\": [\n      {\n        \"label\": \"Home\",\n        \"url\": \"/\"\n      }\n    ],\n    \"footer\": [\n      {\n        \"label\": \"Me\",\n        \"url\": \"https://me.example/\",\n        \"rel\": \"me\"\n      }\n    ]\n  },\n  \"taxonomyRedirects\": [\n    {\n      \"taxonomy\": \"tag\",\n      \"from\": \"old\",\n      \"to\": \"new\"\n    }\n  ],\n  \"clientsWithoutPkce\": [\n    \"https://app.example/\"\n  ],\n  \"custom\": {\n    \"kept\": true\n  },\n  \"gemini\": false,\n  \"colorMode\": \"system\",\n  \"headingStyle\": \"default\",\n  \"headingSpacing\": \"default\",\n  \"labelStyle\": \"default\",\n  \"textStrength\": \"default\"\n}\n"
+      "rewritten": "{\n  \"feedSize\": 20,\n  \"title\": \"A Blog\",\n  \"tagline\": \"about things\",\n  \"url\": \"https://blog.example\",\n  \"postsPerPage\": 7,\n  \"timezone\": \"Europe/London\",\n  \"language\": \"en-GB\",\n  \"locale\": \"en-US\",\n  \"homepage\": \"home\",\n  \"postsPage\": \"blog\",\n  \"aboutPage\": \"about\",\n  \"author\": \"ada\",\n  \"theme\": \"midnight\",\n  \"icon\": \"/uploads/2026/10/icon.png\",\n  \"license\": \"https://license.example/terms\",\n  \"licenseName\": \"My License\",\n  \"tagBase\": \"topics\",\n  \"categoryBase\": \"sections\",\n  \"wikiBase\": \"notes\",\n  \"comments\": false,\n  \"commentsOnPosts\": false,\n  \"commentsOnPages\": true,\n  \"commentsCloseAfterDays\": 30,\n  \"commentEmailRetentionDays\": 90,\n  \"addressHashRetentionDays\": 60,\n  \"contactMessageRetentionDays\": 365,\n  \"webmentionsSend\": false,\n  \"webmentionsReceive\": false,\n  \"fediverseReplies\": \"hold\",\n  \"notifyServer\": \"https://rpc.example/RPC2\",\n  \"followingOpml\": \"https://public.example/index.opml?format=opml\",\n  \"blogrollOpml\": \"https://public.example/blogroll.opml\",\n  \"feedUpdatePeriod\": \"daily\",\n  \"feedUpdateFrequency\": 2,\n  \"aiCrawlers\": \"block-all\",\n  \"contentSignalSearch\": \"yes\",\n  \"contentSignalAiInput\": \"no\",\n  \"contentSignalAiTrain\": \"no\",\n  \"robotsRules\": [\n    \"User-agent: BadBot\",\n    \"Disallow: /\"\n  ],\n  \"llmsTxt\": false,\n  \"headerIcon\": true,\n  \"pageTitlesAlone\": true,\n  \"indexNow\": true,\n  \"indexNowKey\": \"abcdef0123456789\",\n  \"mailProvider\": \"smtp\",\n  \"mailFromName\": \"The Blog\",\n  \"mailFromAddress\": \"blog@blog.example\",\n  \"mailReplyTo\": \"hello@blog.example\",\n  \"dailyDigestTime\": \"18:30\",\n  \"contactEmail\": \"me@blog.example\",\n  \"securityContacts\": [\n    \"mailto:security@blog.example\",\n    \"https://blog.example/security\",\n    \"tel:+1-555-0100\"\n  ],\n  \"securityPolicy\": \"https://blog.example/policy\",\n  \"securityLanguages\": \"en, fr\",\n  \"relays\": [\n    \"https://relay.example/inbox\"\n  ],\n  \"locationSharing\": \"place\",\n  \"menus\": {\n    \"main\": [\n      {\n        \"label\": \"Home\",\n        \"url\": \"/\"\n      }\n    ],\n    \"footer\": [\n      {\n        \"label\": \"Me\",\n        \"url\": \"https://me.example/\",\n        \"rel\": \"me\"\n      }\n    ]\n  },\n  \"taxonomyRedirects\": [\n    {\n      \"taxonomy\": \"tag\",\n      \"from\": \"old\",\n      \"to\": \"new\"\n    }\n  ],\n  \"clientsWithoutPkce\": [\n    \"https://app.example/\"\n  ],\n  \"custom\": {\n    \"kept\": true\n  },\n  \"gemini\": false,\n  \"colorMode\": \"system\",\n  \"headingStyle\": \"default\",\n  \"headingSpacing\": \"default\",\n  \"labelStyle\": \"default\",\n  \"textStrength\": \"default\"\n}\n"
     },
     "empty strings": {
       "settings": {
+        "about_page": "",
         "address_hash_retention_days": 0,
         "ai_crawlers": "allow",
         "author": "",
@@ -827,6 +839,7 @@
         "wiki_base": "wiki"
       },
       "form": {
+        "about_page": "",
         "address_hash_retention_days": "0",
         "ai_crawlers": "allow",
         "author": "",
@@ -887,6 +900,7 @@
     },
     "a creative commons license, with a stale name": {
       "settings": {
+        "about_page": "",
         "address_hash_retention_days": 0,
         "ai_crawlers": "allow",
         "author": "",
@@ -961,6 +975,7 @@
         "wiki_base": "wiki"
       },
       "form": {
+        "about_page": "",
         "address_hash_retention_days": "0",
         "ai_crawlers": "allow",
         "author": "",
@@ -1021,6 +1036,7 @@
     },
     "a license nobody can read": {
       "settings": {
+        "about_page": "",
         "address_hash_retention_days": 0,
         "ai_crawlers": "allow",
         "author": "",
@@ -1095,6 +1111,7 @@
         "wiki_base": "wiki"
       },
       "form": {
+        "about_page": "",
         "address_hash_retention_days": "0",
         "ai_crawlers": "allow",
         "author": "",
@@ -1155,6 +1172,7 @@
     },
     "hand edits of the wrong type": {
       "settings": {
+        "about_page": "",
         "address_hash_retention_days": 0,
         "ai_crawlers": "allow",
         "author": "",
@@ -1229,6 +1247,7 @@
         "wiki_base": "wiki"
       },
       "form": {
+        "about_page": "",
         "address_hash_retention_days": "0",
         "ai_crawlers": "allow",
         "author": "",
@@ -1289,6 +1308,7 @@
     },
     "legacy keys and an old key order": {
       "settings": {
+        "about_page": "",
         "address_hash_retention_days": 0,
         "ai_crawlers": "allow",
         "author": "",
@@ -1363,6 +1383,7 @@
         "wiki_base": "wiki"
       },
       "form": {
+        "about_page": "",
         "address_hash_retention_days": "0",
         "ai_crawlers": "allow",
         "author": "",
@@ -1425,6 +1446,7 @@
   "forms": {
     "defaults": {
       "settings": {
+        "about_page": "",
         "address_hash_retention_days": 0,
         "ai_crawlers": "allow",
         "author": "",
@@ -1488,6 +1510,7 @@
     },
     "every field": {
       "settings": {
+        "about_page": "about",
         "address_hash_retention_days": 60,
         "ai_crawlers": "block-all",
         "author": "ada",
@@ -1559,6 +1582,7 @@
     },
     "a creative commons license, with stale custom fields": {
       "settings": {
+        "about_page": "",
         "address_hash_retention_days": 0,
         "ai_crawlers": "allow",
         "author": "",
@@ -1622,6 +1646,7 @@
     },
     "a posts page without a homepage": {
       "settings": {
+        "about_page": "",
         "address_hash_retention_days": 0,
         "ai_crawlers": "allow",
         "author": "",
@@ -1685,6 +1710,7 @@
     },
     "choices nobody offered": {
       "settings": {
+        "about_page": "",
         "address_hash_retention_days": 0,
         "ai_crawlers": "allow",
         "author": "",
@@ -1750,6 +1776,7 @@
   "problems": {
     "good": {},
     "bad": {
+      "about_page": "An about page is the slug of one of the site's pages, such as about.",
       "address_hash_retention_days": "Keep it for a whole number of days, or 0 to keep it forever.",
       "ai_crawlers": "An AI-crawler policy is one of allow, block-training, block-all.",
       "base_url": "The base URL has to be an absolute http:// or https:// URL.",

@@ -620,6 +620,13 @@ export const SITE = declareNamespace({
       description: 'The slug of the page that carries the post listing beside a homepage.',
       check: (_value, after) => frontPage(after),
     },
+    about_page: {
+      fileKey: 'aboutPage',
+      type: optionalText,
+      default: '',
+      description:
+        'The slug of the page served as /.well-known/about.md. Empty serves the author profile.',
+    },
     theme: {
       type: optionalText,
       default: PACKAGED_THEME,

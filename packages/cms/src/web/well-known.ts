@@ -8,7 +8,7 @@ import { effectiveBaseUrl } from '../site/settings.ts';
 import type { SiteSettings } from '../site/settings.ts';
 import {
   ABOUT_MD_PATH,
-  aboutMarkdown,
+  aboutFile,
   CONTACT_VCF_PATH,
   contactPhoto,
   contactVcard,
@@ -82,9 +82,7 @@ export function mountWellKnown(app: Hono<GeekityEnv>): void {
   });
 
   for (const path of [ABOUT_MD_PATH, HYPERTEXTING_ABOUT_MD_PATH]) {
-    app.get(path, (c) =>
-      profileFileResponse(c, aboutMarkdown(siteProfileOf(c)), CONTENT_TYPES.markdown),
-    );
+    app.get(path, (c) => profileFileResponse(c, aboutFile(c), CONTENT_TYPES.markdown));
   }
   for (const path of [CONTACT_VCF_PATH, HYPERTEXTING_CONTACT_VCF_PATH]) {
     app.get(path, async (c) => {

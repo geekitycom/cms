@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import type { Context } from 'hono';
 
 import { contactOpen } from '../contact/form.ts';
+import { readAltTexts } from '../content/alt-text.ts';
+import type { Document } from '../content/document.ts';
 import { rewriteMarkdownLinks } from '../content/markdown-links.ts';
 import { isServed } from '../content/served.ts';
 import { parseIconSetting } from '../images/icon-setting.ts';
@@ -10,12 +12,14 @@ import { findImageVariant, generateImageVariants } from '../images/variants.ts';
 import type { ImageConfig } from '../images/variants.ts';
 import { siteAuthorContext } from '../site/authors.ts';
 import { effectiveBaseUrl } from '../site/settings.ts';
+import { rewriteAttributes } from '../util/html-attributes.ts';
 import { absoluteUrl } from '../util/url.ts';
 import type { GeekityEnv } from './env.ts';
+import { feedMarkdown } from './feed-markdown.ts';
 import { escapeMarkdown, linkList, markdownFile, oneLine } from './markdown-page.ts';
 import { contentEtag, isNotModified } from './negotiate.ts';
 import { conditionalHeaders } from './request.ts';
-import { siteView } from './site-view.ts';
+import { publicPage, servedPath, siteView } from './site-view.ts';
 
 /** AboutSpec's Markdown profile, one of the files a SocialSpec reader fetches. */
 export const ABOUT_MD_PATH = '/.well-known/about.md';
@@ -85,12 +89,61 @@ export function siteProfileOf(c: Context<GeekityEnv>): SiteProfile {
   };
 }
 
-export function aboutMarkdown(profile: SiteProfile): string {
-  const name = escapeMarkdown(profile.name);
+export function aboutFile(c: Context<GeekityEnv>): string {
+  const profile = siteProfileOf(c);
+  const page = publicPage(siteView(c).store, c.var.siteAtRequestStart.about_page);
+  return page === undefined ? generatedAboutMarkdown(profile) : aboutPageMarkdown(c, page, profile);
+}
+
+function aboutPageMarkdown(c: Context<GeekityEnv>, page: Document, profile: SiteProfile): string {
+  const baseUrl = effectiveBaseUrl(c.var.config, c.var.siteAtRequestStart);
+  const url = absoluteUrl(servedPath(page, siteView(c).pages.home), baseUrl);
+  const context = {
+    site: c.var.renderer.site(),
+    baseUrl,
+    altTexts: readAltTexts(c.var.config.contentDir),
+  };
+  const onPage = (href: string): string | undefined =>
+    href.startsWith('#') ? url + href : undefined;
+  const text = rewriteMarkdownLinks(feedMarkdown(page, context, url), onPage, {
+    rewriteHtml: (html) =>
+      rewriteAttributes(html, (name, value) => (name === 'href' ? onPage(value) : undefined)),
+  });
+  const title = oneLine(page.title);
+  const summary = [page.description, profile.bioPlainText, profile.summary]
+    .map((candidate) => oneLine(candidate ?? ''))
+    .find((candidate) => candidate !== '');
+
+  return profileMarkdown(summary, [
+    title === '' || /^#[ \t]/.test(text.trimStart()) ? '' : `# ${escapeMarkdown(title)}`,
+    text,
+    '---',
+    avatarImage(profile),
+    profileLinks(profile),
+  ]);
+}
+
+function generatedAboutMarkdown(profile: SiteProfile): string {
   const role = [profile.jobTitle, profile.location]
     .filter((part) => part !== undefined)
     .map(escapeMarkdown)
     .join(' · ');
+  return profileMarkdown(profile.summary, [
+    `### About ${escapeMarkdown(profile.name)}`,
+    avatarImage(profile),
+    role,
+    profile.bioMarkdown ?? '',
+    profileLinks(profile),
+  ]);
+}
+
+function avatarImage(profile: SiteProfile): string {
+  return profile.avatar === undefined
+    ? ''
+    : `![${escapeMarkdown(profile.name)}](${profile.avatar})`;
+}
+
+function profileLinks(profile: SiteProfile): string {
   const links = [
     { label: 'Website', url: profile.url },
     ...profile.links.map((link) => ({ label: link.label, url: link.href })),
@@ -98,14 +151,11 @@ export function aboutMarkdown(profile: SiteProfile): string {
       ? []
       : [{ label: 'Contact', url: profile.contactFormUrl }]),
   ];
-  const blocks = [
-    `### About ${name}`,
-    profile.avatar === undefined ? '' : `![${name}](${profile.avatar})`,
-    role,
-    profile.bioMarkdown ?? '',
-    linkList(links, (url) => url),
-  ];
-  if (profile.summary !== undefined) return markdownFile({ summary: profile.summary }, blocks);
+  return linkList(links, (url) => url);
+}
+
+function profileMarkdown(summary: string | undefined, blocks: readonly string[]): string {
+  if (summary !== undefined) return markdownFile({ summary }, blocks);
   return `${blocks
     .map((block) => block.trim())
     .filter((block) => block !== '')

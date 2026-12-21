@@ -8,6 +8,7 @@
 {% block settingsProblems %}
   {{ field.problem('settings-homepage', problems.homepage) }}
   {{ field.problem('settings-posts-page', problems.posts_page) }}
+  {{ field.problem('settings-about-page', problems.about_page) }}
   {{ field.problem('settings-posts-per-page', problems.posts_per_page) }}
   {{ field.problem('settings-notify-server', problems.notify_server) }}
   {{ field.problem('settings-following-opml', problems.following_opml) }}
@@ -86,6 +87,28 @@
     <option value="">&mdash; None &mdash;</option>
     {% for page in pageChoices %}
       <option value="{{ page.slug }}"{% if page.slug == form.posts_page %} selected{% endif %}>{{ page.title }}</option>
+    {% endfor %}
+  {% endcall %}
+
+  {% set aboutPageGone %}
+    {% if aboutPageMissing %}
+      <p>
+        The about page was <code>{{ form.about_page }}</code>, which is no longer published,
+        so the site is serving the author's profile.
+      </p>
+    {% endif %}
+  {% endset %}
+  {% set aboutPageHint %}
+    The page served as Markdown at
+    <a href="/.well-known/about.md"><code>/.well-known/about.md</code></a>, where social
+    readers look for who you are, with your picture and profile links after it. The page's
+    own URL stays as it is. Without one, the file is made from the author's profile.
+  {% endset %}
+  {% call field.select('settings-about-page', fields.about_page, 'About page',
+       error=problems.about_page, errorHtml=aboutPageGone, hintHtml=aboutPageHint) %}
+    <option value="">The author's profile</option>
+    {% for page in pageChoices %}
+      <option value="{{ page.slug }}"{% if page.slug == form.about_page %} selected{% endif %}>{{ page.title }}</option>
     {% endfor %}
   {% endcall %}
 

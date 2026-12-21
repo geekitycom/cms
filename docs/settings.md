@@ -6,7 +6,7 @@ has seven pages under the Settings menu:
 | Page              | What it holds                                                                                                                                                                                                                                                            |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **General**       | Title, tagline, author, base URL, time zone, language, the locale for dates and counts when it differs from the language, site icon, whether the header shows it, and license.                                                                                           |
-| **Reading**       | What the homepage displays, posts per page, how many items a feed holds, the notify server the feeds advertise, and the OPML list of the feeds the site follows.                                                                                                         |
+| **Reading**       | What the homepage displays, the About page, posts per page, how many items a feed holds, the notify server the feeds advertise, and the OPML list of the feeds the site follows.                                                                                         |
 | **Permalinks**    | The tag and category archive bases, the wiki base, and the archive redirects already recorded.                                                                                                                                                                           |
 | **Discussion**    | Comments, which types take them by default, and when they close, webmentions sent and received, which fediverse replies wait for review, the Akismet key, the hCaptcha site key and secret, and how long commenter emails, address hashes and contact messages are kept. |
 | **Email**         | How the site sends mail, where a message written to the site goes, and the security contact.                                                                                                                                                                             |
@@ -63,6 +63,7 @@ The file holds these keys:
 - `title`, `tagline`, `url`
 - `author` (a username, when the site has one author)
 - `postsPerPage`, `homepage`, `postsPage`
+- `aboutPage` (when set, see [About page](#about-page))
 - `timezone`, `language`, `locale` (when set), `icon` (when set), `headerIcon`,
   `pageTitlesAlone`
 - `license` and `licenseName` (when a license is chosen, see [License](#license))
@@ -97,8 +98,7 @@ also takes its default, so a hand-edited `site.json` cannot take the site down.
 A missing `notifyServer` means `https://rpc.rsscloud.io`. An empty
 `notifyServer` turns real-time notification off.
 
-`homepage` and `postsPage` are the only keys written only when they have a
-value:
+`homepage` and `postsPage` are written only when they have a value:
 
 - `homepage` is the slug of the page served at `/`.
 - `postsPage` is the slug of the page whose own URL carries the post listing.
@@ -239,6 +239,18 @@ See [Relays][relays].
 [rsscloud]: https://rpc.rsscloud.io/docs
 [websub]: https://www.w3.org/TR/websub/
 [notify]: feeds.md#real-time-notification
+
+## About page
+
+**About page** on the Reading page chooses which of the site's pages is served
+as `/.well-known/about.md`, the file a social reader fetches to say who the
+author is. The setting is `site.about_page`, the page's slug. It is empty by
+default, and the file is then made from the author's profile.
+
+The page keeps its own URL. If it is drafted, scheduled, trashed or deleted,
+the site serves the author's profile and keeps the choice. Publishing the page
+again restores it. See
+[SocialSpec profile](public-site.md#socialspec-profile).
 
 ## Following list
 

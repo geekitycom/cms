@@ -167,6 +167,56 @@ describe('what the homepage displays', () => {
   });
 });
 
+describe('the About page', () => {
+  it('is none until a published page is picked, and stores the pick as a slug', async () => {
+    const contentDir = await withPages('about', 'news');
+    const cms = await box.site({ contentDir });
+    const agent = await signedIn(cms);
+
+    const select = async (): Promise<string> => {
+      const html = await (await agent.get('/admin/settings/reading')).text();
+      return /<select[^>]*name="about_page"[\s\S]*?<\/select>/.exec(html)?.[0] ?? '';
+    };
+    assert.match(await select(), /<option value="">The author.s profile<\/option>/);
+    assert.match(await select(), /<option value="news"/);
+
+    assert.equal((await saveSettings(agent, 'reading', { about_page: 'about' })).status, 303);
+    assert.equal((await siteJson(contentDir))['aboutPage'], 'about');
+    assert.match(await select(), /<option value="about" selected>/);
+
+    await saveSettings(agent, 'reading', { about_page: '' });
+    assert.equal('aboutPage' in (await siteJson(contentDir)), false);
+  });
+
+  it('keeps a pick whose page stopped being published, and says so', async () => {
+    const contentDir = await withPages('about');
+    const cms = await box.site({ contentDir });
+    const agent = await signedIn(cms);
+    await saveSettings(agent, 'reading', { about_page: 'about' });
+
+    await writeFile(
+      path.join(contentDir, 'pages', 'about.md'),
+      '---\ntitle: about\npermalink: /about/\ndraft: true\n---\n\nThe about page.\n',
+      'utf8',
+    );
+    await cms.sync();
+
+    const html = await (await agent.get('/admin/settings/reading')).text();
+    assert.match(html, /The about page was <code>about<\/code>, which is no longer published/);
+    assert.equal((await siteSettingsIn(contentDir)).about_page, 'about');
+  });
+
+  it('refuses a value that is no slug', async () => {
+    const contentDir = await withPages('about');
+    const cms = await box.site({ contentDir });
+    const agent = await signedIn(cms);
+
+    const response = await saveSettings(agent, 'reading', { about_page: 'a page' });
+    assert.equal(response.status, 400);
+    assert.match(await response.text(), /An about page is the slug/);
+  });
+});
+
 describe('posts per page', () => {
   it('decides how the home page paginates (AC #3)', async () => {
     const cms = await box.site({ contentDir: await withPosts(4) });

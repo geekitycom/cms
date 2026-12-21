@@ -23,6 +23,7 @@ const STABLE_SITE_JSON_KEYS = [
   'postsPerPage',
   'homepage',
   'postsPage',
+  'aboutPage',
   'author',
   'theme',
   'icon',

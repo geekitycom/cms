@@ -302,6 +302,10 @@ const SETTING_ROWS: SettingRows = {
         : undefined,
   },
 
+  about_page: text('about_page', 'about_page', {
+    check: (form) => slugProblem(form.about_page, 'An about page'),
+  }),
+
   posts_per_page: {
     field: 'posts_per_page',
     submitted: (form) => Number(form.posts_per_page),
