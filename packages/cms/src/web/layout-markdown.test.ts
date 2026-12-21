@@ -71,12 +71,14 @@ async function writeTree(root: string, files: Record<string, string>): Promise<v
 async function site(
   theme: Record<string, string> | undefined,
   siteData: Record<string, unknown> = {},
+  content: Record<string, string> = {},
 ): Promise<Cms> {
   const contentDir = await box.dir('geekity-layout-md-content-');
   const dataDir = await box.dir('geekity-layout-md-data-');
   const themesDir = await box.dir('geekity-layout-md-themes-');
   await writeTree(contentDir, {
     ...CONTENT,
+    ...content,
     '_data/site.json': JSON.stringify({
       title: 'Field Notes',
       author: 'ada',
@@ -299,6 +301,47 @@ describe('a static front page’s Markdown with the author’s card and the newe
         ].join('\n'),
       ),
       gemtext,
+    );
+  });
+});
+
+describe('newestPosts on a front page, when a post has a description', () => {
+  it('lists the description in the Markdown and leaves it out of the gemtext, which keeps plain link lines', async () => {
+    const description =
+      'A summary that runs on well past the short note a line of links may carry beside each one.';
+    const cms = await sharedSite(
+      {
+        'layouts/front-page.md.njk': [
+          '{% set postList = newestPosts(2) %}',
+          '{% include "partials/markdown-post-list.md.njk" %}',
+          '- [All posts]({{ "/blog/" | markdownUrl }})',
+          '',
+        ].join('\n'),
+      },
+      { homepage: 'about' },
+      { 'posts/2026-09-04-four.md': post('four', '04', [`description: ${description}`], 'Four.') },
+    );
+
+    assert.equal(
+      await afterFrontMatter(cms, '/index.md'),
+      [
+        '',
+        `- [2026-09-04 Post four](/2026/09/four/index.md): ${description}`,
+        '- [2026-09-03 Post three](/2026/09/three/index.md)',
+        '- [All posts](/blog/index.md)',
+        '',
+      ].join('\n'),
+    );
+    assert.equal(
+      await text(cms, '/index.gmi'),
+      [
+        '=> /2026/09/four/index.gmi 2026-09-04 Post four',
+        '=> /2026/09/three/index.gmi 2026-09-03 Post three',
+        '=> /blog/index.gmi All posts',
+        '',
+        '=> /index.gmi Home',
+        '',
+      ].join('\n'),
     );
   });
 });

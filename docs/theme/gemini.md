@@ -168,8 +168,9 @@ gets the keys listed under [Status pages](markdown.md#status-pages). The
 filters are the same as well: `escapeMarkdown`, `nest`, `quote`, `fileSize`
 and `markdownUrl`, plus `geminiUrl`.
 
-A listing's `archiveMonths` have no `description` on a Gemini page, so a
-list of them converts to gemfeed lines, `=> url YYYY-MM-DD title`.
+The posts in `archiveMonths` and the entries `newestPosts(count)` returns
+have no `description` on a Gemini page, so a list of them converts to gemfeed
+lines, `=> url YYYY-MM-DD title`.
 
 ## A broken template
 

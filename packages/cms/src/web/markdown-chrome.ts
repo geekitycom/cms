@@ -62,7 +62,7 @@ export function createMarkdownChrome(
       menus: navigationMenus({ site, url: chrome.url }),
       navigation: navigationLinks(site),
       ...(soloAuthor === undefined ? {} : { soloAuthor }),
-      ...(frontPage === undefined ? {} : contexts.newestPostsContext(frontPage)),
+      ...(frontPage === undefined ? {} : contexts.newestPostsContext(frontPage, format)),
       ...markdownArchiveContext(
         deps,
         document === undefined ? undefined : contexts.archiveOf(document),
