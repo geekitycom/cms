@@ -21,6 +21,7 @@ import type { ArchiveMonth } from './archive.ts';
 import { citedPhotoContext, citedPictureContext, documentContext } from './context.ts';
 import type { DocumentContext, NeighbourContext } from './context.ts';
 import { representationHref } from './negotiate.ts';
+import type { TextFormat } from './negotiate.ts';
 import type { RenderDeps } from './render.ts';
 import { requestSite } from './render-scope.ts';
 
@@ -37,7 +38,7 @@ export interface BlogrollSite {
 export interface PageContexts {
   citedBy(document: Document): CitedContext;
   entryContext(document: Document, people: readonly User[], loading: ImageLoading): DocumentContext;
-  newestPostsContext(page: Document): Record<string, unknown>;
+  newestPostsContext(page: Document, format?: TextFormat): Record<string, unknown>;
   archiveOf(document: Document): ArchiveMonth[] | undefined;
   archiveContext(document: Document): Record<string, unknown>;
   blogrollOf(document: Document): BlogrollSite[] | undefined;
@@ -65,7 +66,7 @@ export function createPageContexts(deps: RenderDeps): PageContexts {
     return { ...context, ...citedContext(deps, document) };
   }
 
-  function newestPostsContext(page: Document): Record<string, unknown> {
+  function newestPostsContext(page: Document, format?: TextFormat): Record<string, unknown> {
     const source = options.newestPosts;
     if (source === undefined) return {};
 
@@ -78,9 +79,10 @@ export function createPageContexts(deps: RenderDeps): PageContexts {
           );
         }
         const people = users();
-        return source(count).map((document, index) =>
-          entryContext(document, people, { lead: !pageLeads && index === 0 }),
-        );
+        return source(count).map((document, index) => {
+          const entry = entryContext(document, people, { lead: !pageLeads && index === 0 });
+          return format === 'gemini' ? { ...entry, description: undefined } : entry;
+        });
       },
     };
   }
