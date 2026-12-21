@@ -52,6 +52,29 @@ describe('parseOpml', () => {
     });
   });
 
+  it('reads the rssCloud server a list names in its head with source:cloud', () => {
+    const list = `<opml version="2.0" xmlns:source="https://source.scripting.com/"><head>
+      <title>Blogroll</title>
+      <source:cloud> https://rpc.rsscloud.io/pleaseNotify </source:cloud>
+    </head><body>
+      <outline text="One" xmlUrl="https://one.example/feed"/>
+    </body></opml>`;
+    const parsed = parseOpml(list);
+    assert.ok(parsed.ok);
+    assert.equal(parsed.cloud, 'https://rpc.rsscloud.io/pleaseNotify');
+  });
+
+  it('ignores a source:cloud that is not a web address or not in the head', () => {
+    for (const list of [
+      `<opml version="2.0"><head><source:cloud>mailto:a@b.example</source:cloud></head><body/></opml>`,
+      `<opml version="2.0"><head/><body><source:cloud>https://c.example/pleaseNotify</source:cloud></body></opml>`,
+    ]) {
+      const parsed = parseOpml(list);
+      assert.ok(parsed.ok);
+      assert.equal(parsed.cloud, undefined);
+    }
+  });
+
   it('joins nested folders, drops repeats and non-web addresses, and falls back for a missing name', () => {
     assert.deepEqual(parseOpml(fixture('nested.opml')), {
       ok: true,

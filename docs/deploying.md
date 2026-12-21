@@ -736,7 +736,8 @@ mode is on, the site sends none of these:
   caused the change: the watcher, the admin, the scheduler, `geekity resend` or
   a cited page's context written into a post.
 - No webmention. Endpoint discovery is skipped too.
-- No rssCloud or WebSub ping.
+- No rssCloud or WebSub ping, and no request to an rssCloud server to be told
+  when a followed list changes.
 - No IndexNow submission.
 - No email.
 

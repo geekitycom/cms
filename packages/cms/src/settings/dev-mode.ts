@@ -7,7 +7,8 @@ import { boolean } from './kinds.ts';
 import { presenceMeansOn } from './presence.ts';
 import type { ChangedBy, SettingChange, SettingsRegistry } from './types.ts';
 
-export type HeldKind = 'activitypub' | 'webmention' | 'feed-ping' | 'indexnow' | 'mail';
+export type HeldKind =
+  'activitypub' | 'webmention' | 'feed-ping' | 'rsscloud' | 'indexnow' | 'mail';
 
 export interface OutboundEffect {
   readonly kind: HeldKind;

@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { createAccessLog } from '../access-log.ts';
 import { publicAdminBar } from '../admin/admin-bar.ts';
 import { baselineSecurityHeaders, mountAdmin } from '../admin/index.ts';
+import { crossOriginReads } from '../web/cors.ts';
 import { createWriteGate } from '../drain.ts';
 import type { WriteGate } from '../drain.ts';
 import type { GeekityEnv } from '../web/env.ts';
@@ -20,6 +21,7 @@ import { mountPluginRoutes, pluginLifecycle } from '../web/plugin-routes.ts';
 import { leavingWriteGate } from '../supervisor/supervision.ts';
 import type { Supervision } from '../supervisor/supervision.ts';
 import { compression } from '../web/compression.ts';
+import { mountRssCloudCallback } from '../web/rsscloud-routes.ts';
 import { geminiTraffic } from '../web/gemini-traffic.ts';
 import {
   maintenanceGate,
@@ -131,6 +133,8 @@ export function createApp(
   // And one on every redirect, whichever part of the CMS sent it.
   app.use('*', redirectBy);
 
+  app.use('*', crossOriginReads);
+
   // Maintenance mode turns away everything after it but the health
   // checks, the admin and the theme's files, so it goes in front of all of
   // them: federation's inboxes included.
@@ -144,6 +148,7 @@ export function createApp(
   mountHealth(app);
 
   mountWellKnown(app);
+  mountRssCloudCallback(app);
 
   mountIndieAuthDiscovery(app);
   mountClientRegistration(app);

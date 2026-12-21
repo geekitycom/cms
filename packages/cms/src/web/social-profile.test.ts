@@ -411,12 +411,91 @@ describe('both profile files', () => {
     });
   }
 
+  for (const [vendored, standard] of [
+    ['/.well-known/hypertexting/about.md', '/.well-known/about.md'],
+    ['/.well-known/hypertexting/contact.vcf', '/.well-known/contact.vcf'],
+  ] as const) {
+    it(`${vendored} answers what ${standard} answers, for HyperTexting 0.28.0`, async () => {
+      const cms = await siteOfAda();
+      const theirs = await get(cms, vendored);
+      const ours = await get(cms, standard);
+
+      assert.equal(theirs.response.status, 200);
+      assert.equal(theirs.body, ours.body);
+      assert.equal(
+        theirs.response.headers.get('content-type'),
+        ours.response.headers.get('content-type'),
+      );
+      assert.equal(theirs.response.headers.get('etag'), ours.response.headers.get('etag'));
+      assert.equal(theirs.response.headers.get('access-control-allow-origin'), '*');
+    });
+  }
+
   it('give the two files different ETags', async () => {
     const cms = await siteOfAda();
     const about = await get(cms, '/.well-known/about.md');
     const card = await get(cms, '/.well-known/contact.vcf');
 
     assert.notEqual(about.response.headers.get('etag'), card.response.headers.get('etag'));
+  });
+});
+
+describe('cross-origin readers', () => {
+  const READABLE = [
+    '/.well-known/about.md',
+    '/.well-known/contact.vcf',
+    '/feed/',
+    '/feed/json/',
+    '/feed.xml',
+  ];
+
+  for (const pathname of READABLE) {
+    it(`may send If-None-Match to ${pathname} after a preflight`, async () => {
+      const cms = await siteOfAda();
+
+      const preflight = await cms.app.request(pathname, {
+        method: 'OPTIONS',
+        headers: {
+          origin: 'https://reader.example',
+          'access-control-request-method': 'GET',
+          'access-control-request-headers': 'if-none-match',
+        },
+      });
+
+      assert.equal(preflight.status, 204);
+      assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
+      assert.match(preflight.headers.get('access-control-allow-methods') ?? '', /\bGET\b/);
+      assert.match(
+        preflight.headers.get('access-control-allow-headers') ?? '',
+        /\bIf-None-Match\b/i,
+      );
+    });
+
+    it(`may read the validators of ${pathname}`, async () => {
+      const cms = await siteOfAda();
+      const { response } = await get(cms, pathname);
+
+      assert.match(response.headers.get('access-control-expose-headers') ?? '', /\bETag\b/);
+    });
+  }
+
+  it('get no preflight answer for a method that changes something', async () => {
+    const cms = await siteOfAda();
+
+    const preflight = await cms.app.request('/.well-known/about.md', {
+      method: 'OPTIONS',
+      headers: { origin: 'https://reader.example', 'access-control-request-method': 'POST' },
+    });
+
+    assert.equal(preflight.headers.get('access-control-allow-origin'), null);
+  });
+
+  it('may not read a page that is not shared with every origin', async () => {
+    const cms = await siteOfAda();
+    const { response } = await get(cms, '/');
+
+    assert.equal(response.headers.get('access-control-allow-origin'), null);
+    assert.equal(response.headers.get('access-control-expose-headers'), null);
   });
 });
 

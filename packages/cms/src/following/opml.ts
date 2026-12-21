@@ -14,7 +14,12 @@ export interface FollowedFeed {
 }
 
 export type ParsedOpml =
-  | { readonly ok: true; readonly feeds: readonly FollowedFeed[] }
+  | {
+      readonly ok: true;
+      readonly feeds: readonly FollowedFeed[];
+      /** The rssCloud `pleaseNotify` address the head's `<source:cloud>` names. */
+      readonly cloud?: string;
+    }
   | { readonly ok: false; readonly problem: string };
 
 export function parseOpml(xml: string): ParsedOpml {
@@ -24,6 +29,7 @@ export function parseOpml(xml: string): ParsedOpml {
   const feeds: FollowedFeed[] = [];
   const seen = new Set<string>();
   let sawBody = false;
+  let cloudText: string | undefined;
   let problem: string | undefined;
 
   parser.onerror = (error) => {
@@ -36,6 +42,7 @@ export function parseOpml(xml: string): ParsedOpml {
       problem ??= `the root element is <${tag.name}>, not <opml>`;
     if (name === 'body' && open.length === 1 && open[0] === 'opml') sawBody = true;
     open.push(name);
+    if (name === 'source:cloud' && open.length === 3 && open[1] === 'head') cloudText ??= '';
     if (name !== 'outline' || !inBody(open)) return;
 
     const attributes = tag.attributes as Record<string, string | undefined>;
@@ -60,6 +67,11 @@ export function parseOpml(xml: string): ParsedOpml {
       ...(path.length === 0 ? {} : { category: `/${path.join('/')}` }),
     });
   };
+  const readCloud = (text: string): void => {
+    if (open.at(-1) === 'source:cloud' && open.length === 3) cloudText += text;
+  };
+  parser.ontext = readCloud;
+  parser.oncdata = readCloud;
   parser.onclosetag = () => {
     if (open.pop() === 'outline' && inBody(open)) folders.pop();
   };
@@ -71,7 +83,8 @@ export function parseOpml(xml: string): ParsedOpml {
   }
   if (problem !== undefined) return { ok: false, problem };
   if (!sawBody) return { ok: false, problem: 'the OPML has no <body>' };
-  return { ok: true, feeds };
+  const cloud = optionalWebAddress(cloudText);
+  return { ok: true, feeds, ...(cloud === undefined ? {} : { cloud }) };
 }
 
 function inBody(open: readonly string[]): boolean {

@@ -12,6 +12,8 @@ import {
   CONTACT_VCF_PATH,
   contactPhoto,
   contactVcard,
+  HYPERTEXTING_ABOUT_MD_PATH,
+  HYPERTEXTING_CONTACT_VCF_PATH,
   profileFileResponse,
   siteProfileOf,
 } from './social-profile.ts';
@@ -79,14 +81,18 @@ export function mountWellKnown(app: Hono<GeekityEnv>): void {
     return c.body(body, 200, { 'content-type': 'text/plain; charset=utf-8' });
   });
 
-  app.get(ABOUT_MD_PATH, (c) =>
-    profileFileResponse(c, aboutMarkdown(siteProfileOf(c)), CONTENT_TYPES.markdown),
-  );
-  app.get(CONTACT_VCF_PATH, async (c) => {
-    const profile = siteProfileOf(c);
-    const photo = await contactPhoto(c.var.config, profile.avatarPath);
-    return profileFileResponse(c, contactVcard(profile, photo), 'text/vcard; charset=utf-8');
-  });
+  for (const path of [ABOUT_MD_PATH, HYPERTEXTING_ABOUT_MD_PATH]) {
+    app.get(path, (c) =>
+      profileFileResponse(c, aboutMarkdown(siteProfileOf(c)), CONTENT_TYPES.markdown),
+    );
+  }
+  for (const path of [CONTACT_VCF_PATH, HYPERTEXTING_CONTACT_VCF_PATH]) {
+    app.get(path, async (c) => {
+      const profile = siteProfileOf(c);
+      const photo = await contactPhoto(c.var.config, profile.avatarPath);
+      return profileFileResponse(c, contactVcard(profile, photo), 'text/vcard; charset=utf-8');
+    });
+  }
 
   app.get(FOLLOWING_OPML_PATH, (c) => {
     const { following_opml, title } = c.var.siteAtRequestStart;

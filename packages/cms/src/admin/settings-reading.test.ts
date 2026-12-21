@@ -579,6 +579,12 @@ for (const { setting, key, file, refusal } of [
             opmlUrl: SOURCE,
           },
           failure: { at: '2026-11-16T22:00:00.000Z', reason: `${SOURCE} answered 503` },
+          cloud: {
+            server: 'https://cloud.example/pleaseNotify',
+            resource: SOURCE,
+            at: '2026-11-16T20:00:01.000Z',
+            ok: true,
+          },
         }),
         'utf8',
       );
@@ -590,6 +596,10 @@ for (const { setting, key, file, refusal } of [
       assert.match(
         html,
         /Last error, <time datetime="2026-11-16T22:00:00.000Z">[^<]+<\/time>: https:\/\/public\.example\/index\.opml answered 503/,
+      );
+      assert.match(
+        html,
+        /Notified of changes by https:\/\/cloud\.example\/pleaseNotify since <time datetime="2026-11-16T20:00:01.000Z">/,
       );
     });
   });

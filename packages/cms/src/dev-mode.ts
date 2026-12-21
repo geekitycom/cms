@@ -5,7 +5,7 @@ import type { SettingsRegistry } from './settings/types.ts';
 
 // A held effect is dropped, never queued, so going live replays nothing.
 export async function holdOutbound(
-  settings: SettingsRegistry,
+  settings: Pick<SettingsRegistry, 'get'>,
   config: { readonly dataDir: string; readonly now: Clock },
   effect: OutboundEffect,
 ): Promise<boolean> {

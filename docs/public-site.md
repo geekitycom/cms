@@ -32,12 +32,14 @@ Booting mounts the public site on the app. The routes are:
 | `/.well-known/change-password`          | A redirect to the signed-in user's change-password form, or to the login form.                                                           |
 | `/.well-known/about.md`                 | The site author's profile as Markdown. See [SocialSpec profile](#socialspec-profile).                                                    |
 | `/.well-known/contact.vcf`              | The same profile as a vCard 3.0, with no email address in it.                                                                            |
+| `/.well-known/hypertexting/about.md`    | The same as `/.well-known/about.md`, for HyperTexting 0.28.0. The same goes for `contact.vcf`.                                           |
 | `/.well-known/following.opml`           | The feeds the site follows, as flat OPML. See [FollowSpec following list](#followspec-following-list).                                   |
 | `/.well-known/toc.opml`                 | Every page and post the site lists, as an outline. See [Table of contents](#table-of-contents).                                          |
 | `/feed.xml`, `/feed.json`               | A 301 to `/feed/` and to `/feed/json/`, the feed addresses SocialSpec suggests.                                                          |
 | `/_geekity/comments`                    | `POST` only. Where the comment form under a post submits.                                                                                |
 | `/_geekity/contact`                     | `POST` only. Where the contact form on a page submits.                                                                                   |
 | `/_geekity/webmention`                  | `POST` only. Where a webmention is sent; advertised on every document.                                                                   |
+| `/_geekity/rsscloud`                    | Where an rssCloud server confirms and sends change notifications for a followed list. See [Change notifications](#change-notifications). |
 | `/_geekity/moderate`                    | Where an approve, spam or delete link from a notification lands. `GET` shows a button; `POST` acts.                                      |
 | `/_geekity/unsubscribe`                 | Where the unsubscribe link in a reply notice lands. Same two steps.                                                                      |
 | `/theme/…`                              | The theme's own files, from its `static/` directory, cacheable and validated.                                                            |
@@ -947,6 +949,20 @@ Both files send `Access-Control-Allow-Origin: *`, so a reader in a browser
 can fetch them. Each has an ETag over its body, and a request with a matching
 `If-None-Match` gets `304 Not Modified`.
 
+A browser sends a preflight `OPTIONS` request before a cross-origin request
+that sets `If-None-Match`. The site answers a preflight for `GET` or `HEAD` on
+any path with `204`, allowing the `Accept`, `Accept-Language`,
+`If-Modified-Since` and `If-None-Match` headers. The preflight only lets the
+request go out. The script can read the answer only when that answer sends
+`Access-Control-Allow-Origin: *`, as these files and the feeds do. Each such
+answer also sends `Access-Control-Expose-Headers: ETag, Last-Modified, Link`,
+so the script can read the validators and the feed's hub.
+
+The same two files are also served at `/.well-known/hypertexting/about.md` and
+`/.well-known/hypertexting/contact.vcf`. HyperTexting 0.28.0, the App Store
+build of the reader since October 2026, looks only there. Its later builds use
+the standard paths.
+
 SocialSpec also suggests a feed at `/feed.xml` or `/feed.json`. Both redirect
 with `301` to the feeds the site already serves, `/feed/` (RSS 2.0) and
 `/feed/json/` (JSON Feed).
@@ -975,6 +991,35 @@ text/xml;q=0.8, text/html;q=0.1`.
   The settings page shows the error.
 
 The stored list is in `data/following.json`, so it survives a restart.
+
+### Change notifications
+
+A list can name an [rssCloud](https://www.rssboard.org/rsscloud-interface)
+server in its head as `<source:cloud>`, the address of the server's
+`pleaseNotify`. When the following list or the blogroll names one, the site
+asks that server to tell it when the list changes, so a change arrives within
+seconds and not at the next six-hourly fetch. The six-hourly fetch goes on
+either way.
+
+- After a fetch, the site POSTs a form to the `pleaseNotify` address with
+  `domain`, `port` and `protocol` from the site's base URL, the path
+  `/_geekity/rsscloud`, and the list's address as `url1`. A site served over
+  https names port 443 and `https-post`, and over http, port 80 and
+  `http-post`.
+- Because the form names a domain, the server checks it first: it requests
+  `/_geekity/rsscloud?url=…&challenge=…`. The site answers with the challenge
+  only when `url` is the address of the following list or the blogroll the
+  settings name, and with 404 otherwise.
+- The site asks again 19 hours after the server agreed, so the six-hourly fetch
+  renews it before servers forget a subscriber at 25 hours, or at the next fetch when the server refused.
+  The Reading settings page shows the last answer under each list.
+- A notification is a POST to `/_geekity/rsscloud` with the changed address
+  as `url`. When it names a list the site follows, the site fetches that list
+  again, at most once a minute. Any other address is acknowledged with 200
+  and ignored.
+- The site asks nothing while [dev mode](deploying.md#dev-mode) holds outbound traffic,
+  or when its base URL is `localhost`, a `.local` name or a private address,
+  which no server could reach.
 
 A reader may read only the outlines at the top of the body, so the file is
 flat. It is OPML 2.0, `text/x-opml; charset=utf-8`:

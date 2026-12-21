@@ -12,6 +12,7 @@
 
 import type { Context, MiddlewareHandler } from 'hono';
 
+import { setResponseHeader } from './web/response-header.ts';
 import type { GeekityEnv } from './web/env.ts';
 import { WritesRefusedError } from './files/atomic.ts';
 
@@ -139,13 +140,7 @@ function sentOn(c: Context<GeekityEnv>): Response {
 }
 
 function closeConnection(c: Context<GeekityEnv>): void {
-  try {
-    c.res.headers.set('Connection', 'close');
-  } catch {
-    // A response passed through from `fetch` has immutable headers.
-    c.res = new Response(c.res.body, c.res);
-    c.res.headers.set('Connection', 'close');
-  }
+  setResponseHeader(c, 'Connection', 'close');
 }
 
 function isRefusedWrite(error: Error): boolean {
