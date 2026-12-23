@@ -82,7 +82,7 @@
     "markdown-it-footnote": "^4.0.0",
     "nodemailer": "^10.6.6",
     "nunjucks": "^3.2.4",
-    "sax": "^1.6.1",
+    "sax": "^2.0.0",
     "semver": "^7.8.6",
     "sharp": "^0.35.6",
     "turndown": "^7.2.5",
