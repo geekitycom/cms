@@ -168,9 +168,6 @@ listed below.
   <section class="e-content">
     <p>The rendered body.</p>
     <p class="entry-meta">
-      <a class="u-syndication small" href="https://news.indieweb.org/en"
-        >IndieNews</a
-      >
       <a href="/2026/09/hello/" class="u-url"
         ><time class="small dt-published" datetime="2026-09-02T09:00:00.000Z"
           >Published 2 September 2026</time
@@ -186,6 +183,10 @@ listed below.
         <a class="u-syndication" href="https://news.indieweb.org/en/…"
           >news.indieweb.org</a
         ></span
+      >
+      <span aria-hidden="true">·</span>
+      <a class="u-syndication small" href="https://news.indieweb.org/en"
+        >IndieNews</a
       >
     </p>
   </section>
@@ -217,11 +218,12 @@ the `e-content`, gets them with the post.
 - A `dt-updated` follows it, after a middle dot, only when the update happened
   on a different day in the site's timezone. A typo fixed an hour later does
   not count.
-- The line opens with a `u-syndication` link to each syndication target the
-  post selects (`syndicateTo`, TASK-155). IndieNews and Bridgy Publish look for
-  these links on the page.
-- The line ends with the post's copies elsewhere (`syndication`), after
+- The post's copies elsewhere (`syndication`) follow the dates, after
   **Also on**.
+- The line ends with a `u-syndication` link to each syndication target the
+  post selects (`syndicateTo`, TASK-155). IndieNews and Bridgy Publish look for
+  these links on the page. They come after the copies because IndieNews reads
+  the last link to its own site as the target.
 
 A page prints neither kind of syndication link. Its line is a `p.page-meta`,
 not a `p.entry-meta`. It comes after everything the page shows,

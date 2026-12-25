@@ -77,13 +77,6 @@
     {% include "partials/rsvp.njk" %}
     {{ content | safe }}
     <p class="entry-meta">
-      {#- The line opens with a link to each syndication target the post
-          selects (TASK-155). It is inside the h-entry and marked
-          `u-syndication`, the markup IndieNews documents, and a target that
-          is sent a webmention checks the page for it. -#}
-      {%- for target in syndicateTo %}
-      <a class="u-syndication small" href="{{ target.url }}">{{ target.name }}</a>
-      {%- endfor %}
       {%- if date %}
       <a href="{{ entryUrl | url }}" class="u-url"><time class="small dt-published" datetime="{{ date | date("iso") }}">Published {{ date | date("readable", none, lang) }}</time></a>
       {%- endif %}
@@ -106,6 +99,13 @@
       {%- if location %}
       {% if date or updated or original or syndication.length %} <span aria-hidden="true">·</span> {% endif %}<span class="small">{% include "partials/location.njk" %}</span>
       {%- endif -%}
+      {#- A link to each syndication target the post selects, which the target
+          looks for when it is sent a webmention. After the copies, since
+          IndieNews takes the last `u-syndication` on its own host as the
+          target and refuses a post whose last one is its copy. -#}
+      {%- if syndicateTo.length %}
+      {% if date or updated or original or syndication.length or location %} <span aria-hidden="true">·</span> {% endif %}{% for target in syndicateTo %}<a class="u-syndication small" href="{{ target.url }}">{{ target.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+      {%- endif %}
     </p>
   </section>
 
