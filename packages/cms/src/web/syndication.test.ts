@@ -102,6 +102,17 @@ describe('a post’s copies on its page (TASK-155 AC #6, #7)', () => {
     );
   });
 
+  it('links the target after the copy, since IndieNews keeps the last link to itself', async () => {
+    const links = [
+      ...entry(await page('tagged')).matchAll(/class="u-syndication[^"]*" href="([^"]+)"/g),
+    ];
+
+    assert.deepEqual(
+      links.map((link) => link[1]),
+      [INDIENEWS_COPY, INDIENEWS],
+    );
+  });
+
   it('prints a copy listed by hand the same way, and drops one that is no web URL', async () => {
     const html = entry(await page('by-hand'));
 
