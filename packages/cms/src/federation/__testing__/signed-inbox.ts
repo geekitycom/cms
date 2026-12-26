@@ -187,6 +187,13 @@ export async function serve(box: Site): Promise<void> {
   assert.ok(port > 0);
 }
 
+/** Serve the site and wait until it has decided every reply and quote that waited for its start. */
+export async function serveDecided(box: Site): Promise<void> {
+  await serve(box);
+  // Decisions are made one at a time, so this one is made after those of the start.
+  await deliver(box, MAL, activity(MAL, 'Delete', { id: noteId(MAL, 0), type: 'Tombstone' }));
+}
+
 /** Deliver one activity to the user's inbox, signed by `from`; the status it was answered with. */
 export async function send(box: Site, from: Peer, activity: Json): Promise<number> {
   const request = new Request(`${ACTOR}inbox/`, {

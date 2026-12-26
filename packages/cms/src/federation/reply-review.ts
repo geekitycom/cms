@@ -118,8 +118,11 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
   const queue = createSerialQueue();
   let stopped = false;
 
-  /** What each note answers or quotes that {@link queueEdit} left undecided. */
-  const withoutPost = new Map<string, string>();
+  /**
+   * What the undecided notes answer or quote whose post is not in the index. A
+   * start fills it again, because it decides every undecided note.
+   */
+  const withoutPost = new Set<string>();
 
   function hasShownReply(actorId: string, except: string): boolean {
     const answered = new Map<string, boolean>();
@@ -171,6 +174,9 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
    *
    * One that cannot be stored stays undecided, and so does all that answers it.
    * The first such failure is thrown once the rest are done.
+   *
+   * A reply can be visited before the one it answers, so what depends on how
+   * that one is decided is read from `placed` once every reply is in it.
    */
   async function settle(targets: Iterable<string>): Promise<void> {
     const reached = new Set(targets);
@@ -184,20 +190,30 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       visited += 1;
       if (visited % TARGETS_BETWEEN_PAUSES === 0) await setImmediate();
       const post = placed.get(target)?.post ?? conversation.documentOf(target);
-      if (post === undefined) continue;
+      if (post === undefined) {
+        if (
+          isPartOfSite(admin, config.baseUrl, target) &&
+          admin.listUndecidedRepliesTo([target]).length > 0
+        ) {
+          withoutPost.add(target);
+        }
+        continue;
+      }
       const undecided = ownedReplies(admin, admin.listUndecidedRepliesTo([target]));
       if (undecided.length === 0) continue;
 
-      const { heldAs, underHeld = false } = placed.get(target) ?? {};
-      const parent = heldAs ?? parentOf(admin, config.baseUrl, target);
+      const parent = parentOf(admin, config.baseUrl, target);
       for (const { activity, reply } of undecided) {
+        // An older log can have two lines for one note.
+        if (placed.has(reply.id)) continue;
         const shows = verdicts.get(reply.actorId) ?? (await showsAtOnce(reply.actorId, reply.id));
         verdicts.set(reply.actorId, shows);
-        decided.push({ activity, reply, post, parent, shows, underHeld });
-        placed.set(
-          reply.id,
-          shows ? { post, underHeld } : { post, underHeld: true, heldAs: repliesKey(reply.id) },
-        );
+        decided.push({ activity, reply, post, parent, shows });
+        placed.set(reply.id, {
+          post,
+          answers: target,
+          ...(shows ? {} : { heldAs: repliesKey(reply.id) }),
+        });
         reached.add(reply.id);
       }
     }
@@ -208,11 +224,12 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
         .map(({ reply, post, parent }) => ({
           reply,
           comment: commentOf(reply, post, 'reply'),
-          inReplyTo: parent,
+          inReplyTo: placed.get(reply.inReplyTo)?.heldAs ?? parent,
         })),
     );
     const shown = decided.filter(
-      ({ shows, underHeld, post }) => shows && !(underHeld && failedPosts.has(post.permalink)),
+      ({ reply, shows, post }) =>
+        shows && !(failedPosts.has(post.permalink) && isUnderHeld(placed, reply.inReplyTo)),
     );
     await showReplies(
       records,
@@ -243,7 +260,10 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       const held = admin.getComment(repliesKey(quote.id));
       if (held?.origin === quote.id && held.actor === quote.actorId) continue;
       const post = conversation.documentOf(quote.quoted);
-      if (post === undefined) continue;
+      if (post === undefined) {
+        withoutPost.add(quote.quoted);
+        continue;
+      }
       if (await showsAtOnce(quote.actorId, quote.id)) shown.push(quote);
       else
         waiting.push({ reply: quote, comment: commentOf(quote, post, 'mention'), inReplyTo: null });
@@ -349,10 +369,22 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     if (approved?.shown === true) await queueEdit(note, approved, content);
   }
 
+  /** Whether the site's approval of a quote stands. A reply needs none, and a stored quote had one. */
+  function isApproved(note: Note, words: NoteWords): boolean {
+    return (
+      words.kind === 'reply' ||
+      words.comment !== undefined ||
+      readAllQuoteAuthorizations(config.contentDir).some(
+        ({ quote, actor }) => quote === note.id && actor === note.actor,
+      )
+    );
+  }
+
   /**
-   * Let an edit of a note on a page wait. When the post is not in the index
-   * there is no queue to put it in, so the note itself takes the new words and
-   * is undecided until its post is back.
+   * Let an edit of a note the rule has shown wait. When the post is not in the
+   * index, or the site has not approved the quote, the note is on no page and
+   * there is nothing to put beside its new words. The note itself then takes
+   * them, and is undecided until the post or the approval is here.
    */
   async function queueEdit(note: Note, words: NoteWords, content: CommentContent): Promise<void> {
     const id = editKey(note.id, content.html);
@@ -360,9 +392,9 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     const permalink =
       words.comment?.permalink ?? conversation.documentOf(words.about ?? '')?.permalink;
     await dropEdits(records, note.id, note.actor);
-    if (permalink === undefined) {
+    if (permalink === undefined || !isApproved(note, words)) {
       await rewordNote(records, note, content.html, 'waiting');
-      if (words.about !== undefined) withoutPost.set(note.id, words.about);
+      if (permalink === undefined && words.about !== undefined) withoutPost.add(words.about);
       return;
     }
     const edit = await addComment(records, {
@@ -473,17 +505,16 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       const { baseUrl, contentDir } = config;
       await settleInBackground(async () => {
         const back = [...withoutPost].filter(
-          ([, about]) => conversation.documentOf(about) !== undefined,
+          (about) => conversation.documentOf(about) !== undefined,
         );
         await settle([
           absoluteUrl(document.permalink, baseUrl),
           ...objectIdsOf(readObjectIds(contentDir), postObjectId(document, baseUrl)),
-          ...back.map(([, about]) => about),
+          ...back,
         ]);
         if (back.length === 0) return;
-        const notes = new Map(back);
-        await settleQuotes((id) => notes.has(id));
-        for (const id of notes.keys()) withoutPost.delete(id);
+        await settleQuotes(() => true);
+        for (const about of back) withoutPost.delete(about);
       });
     },
 
@@ -560,15 +591,27 @@ interface Note {
 /** Where a reply decided by the same settling belongs, for the replies to it. */
 interface Place {
   readonly post: Document;
+  readonly answers: string;
   /** The id of the comment it is to be stored as, when it is held. */
   readonly heldAs?: string;
-  /** Whether it, or one it answers, is held by the same settling. */
-  readonly underHeld: boolean;
 }
 
-interface DecidedReply extends Pick<Place, 'post' | 'underHeld'> {
+/** Whether this note, or one it answers, is held by the same settling. */
+function isUnderHeld(placed: ReadonlyMap<string, Place>, noteId: string): boolean {
+  const passed = new Set<Place>();
+  let place = placed.get(noteId);
+  while (place !== undefined && !passed.has(place)) {
+    if (place.heldAs !== undefined) return true;
+    passed.add(place);
+    place = placed.get(place.answers);
+  }
+  return false;
+}
+
+interface DecidedReply extends Pick<Place, 'post'> {
   readonly activity: InboxActivity;
   readonly reply: Reply;
+  /** What it answers, when that was decided before this settling. */
   readonly parent: string | null;
   readonly shows: boolean;
 }
@@ -642,6 +685,17 @@ function parentOf(admin: AdminStore, baseUrl: string, target: Reply['inReplyTo']
     .listActivitiesAbout([target])
     .some((activity) => replyFrom(activity)?.id === target);
   return logged ? target : null;
+}
+
+/**
+ * Whether a URL is one of this site's, or names a reply or a comment here. Only
+ * then can a post that arrives later be what it belongs to: an object id a post
+ * brings from another site is looked up when that post arrives.
+ */
+function isPartOfSite(admin: AdminStore, baseUrl: string, target: string): boolean {
+  return (
+    new URL(target).origin === new URL(baseUrl).origin || parentOf(admin, baseUrl, target) !== null
+  );
 }
 
 function isNews(activity: InboxActivity): boolean {

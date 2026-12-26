@@ -79,6 +79,8 @@ async function moderationLanding(c: Context<GeekityEnv>, act: boolean): Promise<
     return refuse(c, 'This link is no longer valid. Sign in to the Comments screen instead.');
   }
 
+  if (admin.isTokenSpent(token)) return done(c, USED);
+
   const action: ModerationAction = claim.action;
   const comment = admin.getComment(claim.subject);
 
@@ -117,7 +119,7 @@ async function moderationLanding(c: Context<GeekityEnv>, act: boolean): Promise<
   // forwarded link is a link that has already been used.
   const expiry = notificationTokenExpiry(config.dataDir, token);
   if (expiry === undefined || !admin.spendToken(token, expiry, config.now())) {
-    return done(c, 'That link has already been used. Sign in to the Comments screen instead.');
+    return done(c, USED);
   }
   // A good moment to sweep: this is the one handler that writes such a row.
   admin.pruneSpentTokens(config.now());
@@ -181,6 +183,8 @@ async function unsubscribeLanding(c: Context<GeekityEnv>, act: boolean): Promise
   await addCommentOptOut(config.dataDir, claim.subject);
   return done(c, `${claim.subject} will not be emailed about replies again.`);
 }
+
+const USED = 'That link has already been used. Sign in to the Comments screen instead.';
 
 const CHANGED = 'This comment has changed since you were asked about it.';
 

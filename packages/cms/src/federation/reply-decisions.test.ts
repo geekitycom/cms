@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
@@ -30,12 +30,13 @@ import {
   restart,
   send,
   serve,
+  serveDecided,
   serveNote,
   setRule,
   site,
   useSignedInbox,
 } from './__testing__/signed-inbox.ts';
-import type { Site } from './__testing__/signed-inbox.ts';
+import type { Peer, Site } from './__testing__/signed-inbox.ts';
 
 useSignedInbox();
 
@@ -378,6 +379,22 @@ describe('what a decision costs', () => {
     assert.equal(await cost(200), await cost(2));
   });
 
+  it('is the same for a changed post however many replies wait for something elsewhere', async () => {
+    const cost = async (count: number): Promise<number> => {
+      const elsewhere = Array.from({ length: count }, (_, n) => ({
+        from: EVE,
+        n: n + 1,
+        text: 'To somebody else.',
+        to: `https://other.example/notes/${String(n)}`,
+      }));
+      const box = await withWaiting(await site('hold'), elsewhere);
+      await serveDecided(box);
+      await addPost(box.contentDir, 'one-more.md', postFile('One more', NOT_YET));
+      return await reads(box, () => box.cms.sync());
+    };
+    assert.equal(await cost(60), await cost(2));
+  });
+
   /** Shown replies to the post, and as many that wait: to the post, or one to each of those. */
   async function withBacklog(
     rule: 'show' | 'hold',
@@ -480,4 +497,105 @@ describe('what a decision costs', () => {
     assert.deepEqual(pending(first), ['Cannot be stored.', 'The second.']);
     assert.equal(logged(first, noteId(ADA, 3))[0]?.review, 'shown');
   });
+});
+
+/** A site whose log holds these notes, each waiting, in this order. */
+async function withWaiting(
+  first: Site,
+  notes: readonly { from: Peer; n?: number; text: string; to?: string }[],
+): Promise<Site> {
+  return await restart(first, async () => {
+    const file = inboxFile(first.contentDir, '2026-09-20T11:00:00.000Z');
+    await mkdir(path.dirname(file), { recursive: true });
+    const lines = notes.map(({ from, n = 1, text, to = POST }) =>
+      JSON.stringify({
+        receivedAt: '2026-09-20T11:00:00.000Z',
+        review: 'waiting',
+        actor: from.id,
+        ...activity(from, 'Create', note(from, n, text, { inReplyTo: to })),
+      }),
+    );
+    await appendFile(file, `${lines.join('\n')}\n`);
+  });
+}
+
+describe('a note with two lines in an older log', () => {
+  const twice = [
+    { from: EVE, text: 'Said once.' },
+    { from: EVE, text: 'Said once.' },
+  ];
+
+  it('is held once with one notice, and stays approved after a restart', async () => {
+    const box = await withWaiting(await site('hold'), twice);
+    await serveDecided(box);
+    assert.equal(comments(box).length, 1);
+    assert.equal(box.provider.sent.length, 1);
+
+    assert.equal(await moderate(box, 'approve', 'Said once.'), 200);
+    assert.ok((await page(box)).includes('Said once.'));
+    assert.ok((await page(await restart(box))).includes('Said once.'), 'after a restart');
+  });
+
+  it('is announced once when the rule shows it', async () => {
+    const box = await withWaiting(await site('show'), twice);
+    await serveDecided(box);
+    assert.ok((await page(box)).includes('Said once.'));
+    assert.equal(box.provider.sent.length, 1);
+  });
+});
+
+describe('a chain of replies decided together', () => {
+  const FIRST_HOST: Peer = { id: 'https://aaa.example/users/amy', key: 1 };
+  const LAST_HOST: Peer = { id: 'https://zzz.example/users/zed', key: 1 };
+
+  const orders = {
+    'before the site': [FIRST_HOST, { ...FIRST_HOST, id: 'https://aab.example/users/abe' }],
+    'after the site': [LAST_HOST, { ...LAST_HOST, id: 'https://zza.example/users/zoe' }],
+    'on both sides, the parent first': [FIRST_HOST, LAST_HOST],
+    'on both sides, the parent last': [LAST_HOST, FIRST_HOST],
+  } as const;
+
+  for (const [where, [top, middle]] of Object.entries(orders)) {
+    const chain = [
+      { from: top, text: 'The parent.' },
+      { from: middle, text: 'The child.', to: noteId(top, 1) },
+      { from: ADA, text: 'The grandchild.', to: noteId(middle, 1) },
+    ];
+
+    it(`names each parent by its comment, on hosts that sort ${where}`, async () => {
+      const box = await withWaiting(await site('hold'), chain);
+      await serveDecided(box);
+      const held = new Map(comments(box).map((one) => [one.content.markdown, one]));
+      assert.equal(held.get('The parent.')?.inReplyTo, null);
+      assert.equal(held.get('The child.')?.inReplyTo, held.get('The parent.')?.id);
+      assert.equal(held.get('The grandchild.')?.inReplyTo, held.get('The child.')?.id);
+
+      for (const { text } of chain) assert.equal(await moderate(box, 'approve', text), 200);
+      const html = await page(box);
+      for (const { text } of chain) assert.ok(html.includes(text), text);
+    });
+
+    it(`does not show the end when the start could not be stored, on hosts that sort ${where}`, async () => {
+      const first = await site('known');
+      await follow(first, ADA);
+      await follow(first, EVE);
+      const box = await withWaiting(first, [
+        { from: top, text: 'The parent.' },
+        { from: EVE, text: 'The child.', to: noteId(top, 1) },
+        { from: ADA, text: 'The grandchild.', to: noteId(EVE, 1) },
+      ]);
+      const file = commentsFile(box.contentDir, PERMALINK);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, '{ not json');
+      await serveDecided(box);
+      for (const from of [EVE, ADA]) {
+        assert.equal(logged(box, noteId(from, 1))[0]?.review, 'waiting', from.id);
+      }
+      await rm(file);
+      const again = await restart(box);
+      await serveDecided(again);
+      assert.deepEqual(pending(again), ['The parent.']);
+      assert.equal(logged(again, noteId(ADA, 1))[0]?.review, 'shown');
+    });
+  }
 });

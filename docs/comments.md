@@ -389,7 +389,14 @@ nothing, under any rule. An edit with other words is taken as usual.
 An edit can arrive while the post is not in the index, for example because it
 was changed to a draft. Under `hold`, the note then takes the new words and
 waits. When the post is back, the note is off its page and in the queue with
-the new words until a moderator approves it.
+the new words until a moderator approves it. This also holds when the server
+restarts in between, and for a reply or quote that first arrives while the post
+is away.
+
+A quote with no [approval](federation.md#quote-posts) is on no page. Under
+`hold`, an edit of one puts the new words in the note, and nothing goes in the
+queue. If the site approves the quote later, the note waits in the queue with
+those words.
 
 A reply that shows under the rule has no stored comment, so its words are in the
 inbox log. When such a reply takes an edit, the server writes the new words into
@@ -545,6 +552,9 @@ picture, it is not approved:
 - The page behind the link says that the comment has changed, and shows the new
   words with an Approve button for them. The link is not used up.
 - The Comments screen says the same above the list, which has the new words.
+
+A link that was used offers no button. Its page says that it was used, whatever
+the comment says now.
 
 Spam and delete act whatever the comment says now.
 

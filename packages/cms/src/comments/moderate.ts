@@ -40,9 +40,14 @@ export type SaidComment = Pick<CommentRecord, 'kind' | 'author' | 'content'>;
  * A digest of what a comment says. An offer to approve a comment carries it, so
  * the approval counts for those words alone. It is not shortened, because the
  * author chooses both the words before an edit and the words after it.
+ *
+ * The file keeps half a surrogate pair, and the index, which is UTF-8, replaces
+ * it. The digest is of the text as UTF-8 has it, so it is the same for both.
  */
 export function saidDigest({ kind, author, content }: SaidComment): string {
-  const said = [kind, author.name, author.url, author.avatar, content.html];
+  const said = [kind, author.name, author.url, author.avatar, content.html].map((text) =>
+    text === null ? null : Buffer.from(text).toString(),
+  );
   return createHash('sha256').update(JSON.stringify(said)).digest('base64url');
 }
 

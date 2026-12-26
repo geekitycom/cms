@@ -486,16 +486,21 @@ export async function addComment(
   return stored;
 }
 
-/** Record several comments on one post as {@link addComment} records one, in one write. */
+/**
+ * Record several comments on one post as {@link addComment} records one, in one
+ * write. Of two with the same key, the first is recorded and returned.
+ */
 export async function addComments(
   records: CommentRecords,
   permalink: string,
   comments: readonly Omit<NewComment, 'permalink'>[],
 ): Promise<PostComment[]> {
-  const stored = comments.map((comment) => ({
-    ...commentRecordOf({ ...comment, permalink }),
-    permalink,
-  }));
+  const byId = new Map<string, PostComment>();
+  for (const comment of comments) {
+    const one = { ...commentRecordOf({ ...comment, permalink }), permalink };
+    if (!byId.has(one.id)) byId.set(one.id, one);
+  }
+  const stored = [...byId.values()];
   await appendComments(records, permalink, stored);
   return stored;
 }

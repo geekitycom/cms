@@ -265,7 +265,9 @@ describe('spent one-click tokens (TASK-55)', () => {
     const admin = await store();
     const expires = new Date('2026-09-11T12:00:00Z').toISOString();
 
+    assert.equal(admin.isTokenSpent('a-signed-token'), false);
     assert.equal(admin.spendToken('a-signed-token', expires), true);
+    assert.equal(admin.isTokenSpent('a-signed-token'), true);
     assert.equal(admin.spendToken('a-signed-token', expires), false);
   });
 

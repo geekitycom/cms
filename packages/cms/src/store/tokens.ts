@@ -80,6 +80,8 @@ export interface TokenStore {
    * stops meaning anything, and is only there so the row can be swept.
    */
   spendToken(token: string, expiresAt: string, now?: Date): boolean;
+  /** Whether {@link TokenStore.spendToken} has spent this token. Spends nothing. */
+  isTokenSpent(token: string): boolean;
   /** Delete every spent token that has expired. Returns how many went. */
   pruneSpentTokens(now?: Date): number;
 }
@@ -100,6 +102,7 @@ export function openTokenStore(db: DatabaseSync, clock: Clock): TokenStore {
     spendToken: db.prepare(`
       INSERT OR IGNORE INTO spent_tokens (token_hash, spent_at, expires_at) VALUES (?, ?, ?)
     `),
+    spentToken: db.prepare('SELECT 1 FROM spent_tokens WHERE token_hash = ?'),
     pruneSpentTokens: db.prepare('DELETE FROM spent_tokens WHERE expires_at <= ?'),
   };
   return {
@@ -160,6 +163,10 @@ export function openTokenStore(db: DatabaseSync, clock: Clock): TokenStore {
       // same link arriving together must not both find nothing and both act.
       const written = statements.spendToken.run(hashToken(token), now.toISOString(), expiresAt);
       return Number(written.changes) > 0;
+    },
+
+    isTokenSpent(token) {
+      return statements.spentToken.get(hashToken(token)) !== undefined;
     },
 
     pruneSpentTokens(now = clock()) {

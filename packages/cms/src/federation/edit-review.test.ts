@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, it, mock } from 'node:test';
 
@@ -30,6 +30,7 @@ import {
   requestQuote,
   restart,
   serve,
+  serveDecided,
   setRule,
   site,
   useSignedInbox,
@@ -416,22 +417,153 @@ for (const [name, kind] of Object.entries(KINDS)) {
   });
 }
 
-describe('an edit of a reply to a reply, when the post is not in the index', () => {
-  it('waits once the post is back', async () => {
+for (const restarted of [false, true]) {
+  const when = restarted ? ', also when the site restarted before that' : '';
+  describe(`a note on a post that is not in the index${when}`, () => {
+    /** Take the post away, run `meanwhile`, and put it back. */
+    async function whileAway(box: Site, meanwhile: (box: Site) => Promise<void>): Promise<Site> {
+      const file = path.join(box.contentDir, 'posts/2026-09-19-hello-world.md');
+      const away = path.join(box.dataDir, 'away.md');
+      await rename(file, away);
+      await box.cms.sync();
+      await meanwhile(box);
+      let back = box;
+      if (restarted) {
+        back = await restart(box);
+        await serveDecided(back);
+      }
+      await rename(away, file);
+      await back.cms.sync();
+      return back;
+    }
+
+    async function assertWaits(box: Site): Promise<void> {
+      assert.deepEqual(waitingWords(box), [NEW]);
+      for (const output of await outputs(box)) assert.ok(!output.includes(NEW), output);
+      const [held] = waiting(box);
+      assert.ok(held !== undefined);
+      assert.equal((await decide(box, held.id, 'approve', saidDigest(held))).kind, 'moved');
+      assert.ok((await page(box)).includes(NEW));
+    }
+
+    it('waits once the post is back, as an edited reply to a reply', async () => {
+      const first = await site('show');
+      const extra = { inReplyTo: noteId(EVE, 1) };
+      await reply(first, EVE, 1, 'The parent.');
+      await reply(first, ADA, 1, FIRST, extra);
+      await setRule(first.contentDir, 'hold');
+      const box = await restart(first);
+      await assertWaits(await whileAway(box, (away) => edit(away, ADA, 1, NEW, extra)));
+    });
+
+    it('keeps the approved replies to it once it is approved again', async () => {
+      const first = await site('show');
+      await reply(first, EVE, 1, FIRST);
+      await setRule(first.contentDir, 'hold');
+      const box = await restart(first);
+      await reply(box, ADA, 1, 'The answer.', { inReplyTo: noteId(EVE, 1) });
+      await moderate(box, 'approve', 'The answer.');
+      assert.ok((await page(box)).includes('The answer.'));
+
+      const back = await whileAway(box, (away) => edit(away, EVE, 1, NEW));
+      await assertWaits(back);
+      assert.ok((await page(back)).includes('The answer.'));
+    });
+
+    it('waits once the post is back, as an edited quote', async () => {
+      const box = await shownFromLog(KINDS['quote'] ?? REPLY);
+      await assertWaits(await whileAway(box, (away) => edit(away, ADA, 1, NEW, QUOTED)));
+    });
+
+    it('waits once the post is back, as a reply to a reply that first arrived then', async () => {
+      const box = await site('hold');
+      await reply(box, EVE, 1, 'The parent.');
+      await moderate(box, 'approve', 'The parent.');
+      const extra = { inReplyTo: noteId(EVE, 1) };
+      await assertWaits(await whileAway(box, (away) => reply(away, ADA, 1, NEW, extra)));
+    });
+
+    it('waits once the post is back, as a quote that first arrived then', async () => {
+      const box = await site('hold');
+      await requestQuote(box, ADA, 1);
+      await assertWaits(await whileAway(box, (away) => quote(away, ADA, 1, NEW)));
+    });
+  });
+}
+
+describe('an edit of a quote the site has not approved, when every reply waits', () => {
+  it('is in no queue and no notice, and waits with its new words once the site approves', async () => {
     const first = await site('show');
-    await reply(first, EVE, 1, 'The parent.');
-    await reply(first, ADA, 1, FIRST, { inReplyTo: noteId(EVE, 1) });
+    await quote(first, ADA, 1, FIRST);
     await setRule(first.contentDir, 'hold');
     const box = await restart(first);
-    const file = path.join(box.contentDir, 'posts/2026-09-19-hello-world.md');
-    const post = await readFile(file, 'utf8');
-    await rm(file);
-    await box.cms.sync();
-    await edit(box, ADA, 1, NEW, { inReplyTo: noteId(EVE, 1) });
-    await writeFile(file, post);
-    await box.cms.sync();
+    await edit(box, ADA, 1, NEW, QUOTED);
+    assert.deepEqual(waitingWords(box), []);
+    assert.ok(!notices(box).some((text) => text.includes(NEW)));
+
+    await requestQuote(box, ADA, 1);
     assert.deepEqual(waitingWords(box), [NEW]);
     assert.ok(!(await page(box)).includes(NEW));
+    assert.ok(!notices(box).some((text) => /on the page now/i.test(text)));
+    await moderate(box, 'approve', NEW);
+    await assertSays(box, NEW, FIRST);
+  });
+});
+
+describe('a reply with half a surrogate pair', () => {
+  it('is approved in its words, by a link and by the button of the queue, also after a restart', async () => {
+    const box = await site('hold');
+    await reply(box, ADA, 1, 'Half \ud83d here.');
+    assert.equal(await moderate(box, 'approve', 'Half'), 200);
+    assert.ok((await page(box)).includes('Half'));
+
+    await reply(box, EVE, 1, 'Another \ud83d here.');
+    const again = await restart(box);
+    const [held] = waiting(again);
+    assert.ok(held !== undefined);
+    assert.equal((await decide(again, held.id, 'approve', saidDigest(held))).kind, 'moved');
+  });
+
+  it('is approved when it is in the author’s name', async () => {
+    const box = await site('hold');
+    const { id } = await addComment(recordsOf(box), {
+      permalink: PERMALINK,
+      source: 'webmention',
+      kind: 'reply',
+      status: 'pending',
+      author: { name: 'Bob \ud83d', url: null, email: null, avatar: null },
+      content: { markdown: FIRST, html: `<p>${FIRST}</p>` },
+      submitted: '2026-09-20T11:00:00Z',
+      addressHash: null,
+      inReplyTo: null,
+      url: 'https://bob.example/reply',
+      notify: false,
+    });
+    const held = box.cms.admin.getComment(id);
+    assert.ok(held !== undefined);
+    assert.equal((await decide(box, id, 'approve', saidDigest(held))).kind, 'moved');
+  });
+});
+
+describe('an approve link that was used', () => {
+  it('offers no button once the comment says something else', async () => {
+    const box = await site('hold');
+    await reply(box, ADA, 1, FIRST);
+    const link = approveLink(box, FIRST);
+    const before = await get(box, link);
+    assert.equal((await press(box, before)).status, 200);
+    const [held] = comments(box);
+    assert.ok(held !== undefined);
+    await updateComment(recordsOf(box), held.id, {
+      status: 'pending',
+      content: { markdown: NEW, html: `<p>${NEW}</p>` },
+    });
+
+    for (const html of [(await press(box, before)).html, await get(box, link)]) {
+      assert.match(html, /already been used/);
+      assert.ok(!html.includes('<button'), html);
+    }
+    assert.deepEqual(waitingWords(box), [NEW]);
   });
 });
 
