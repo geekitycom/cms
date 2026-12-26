@@ -92,6 +92,12 @@ describe('parseOpml', () => {
     });
   });
 
+  it('reads a list with a blank line before its XML declaration', () => {
+    const list = `\n<?xml version="1.0"?>${fixture('nested.opml').replace(/^<\?xml[^>]*\?>/, '')}`;
+
+    assert.deepEqual(parseOpml(list), parseOpml(fixture('nested.opml')));
+  });
+
   it('refuses XML that is not well formed', () => {
     const parsed = parseOpml('<opml version="2.0"><body><outline text="x"></body></opml>');
     assert.equal(parsed.ok, false);

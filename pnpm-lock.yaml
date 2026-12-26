@@ -275,8 +275,8 @@ importers:
         specifier: ^3.2.4
         version: 3.2.4
       sax:
-        specifier: ^1.6.1
-        version: 1.6.1
+        specifier: ^2.0.0
+        version: 2.0.0
       semver:
         specifier: ^7.8.6
         version: 7.8.6
@@ -326,9 +326,6 @@ importers:
       '@types/nunjucks':
         specifier: ^3.2.7
         version: 3.2.7
-      '@types/sax':
-        specifier: ^1.2.7
-        version: 1.2.7
       '@types/semver':
         specifier: ^7.8.0
         version: 7.8.0
@@ -491,8 +488,8 @@ importers:
         specifier: ^9.0.0
         version: 9.0.0
       sax:
-        specifier: ^1.6.1
-        version: 1.6.1
+        specifier: ^2.0.0
+        version: 2.0.0
       turndown:
         specifier: ^7.2.5
         version: 7.2.5
@@ -518,9 +515,6 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
-      '@types/sax':
-        specifier: ^1.2.7
-        version: 1.2.7
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -1867,9 +1861,6 @@ packages:
 
   '@types/nunjucks@3.2.7':
     resolution: {integrity: sha512-bc52b1jgw38HJUzeaGhS84oPBjfW6m9IZoVT2EGzML7F+/Eh/FxVsAGgPEZZCIBUFx43ED4zS7qPVeNlG+8aBA==}
-
-  '@types/sax@1.2.7':
-    resolution: {integrity: sha512-rO73L89PJxeYM3s3pPPjiPgVVcymqU490g0YO5n5By0k2Erzj6tay/4lr1CHAAU4JyOWd1rpQ8bCf6cZfHU96A==}
 
   '@types/semver@7.8.0':
     resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
@@ -3374,6 +3365,10 @@ packages:
   sax@1.6.1:
     resolution: {integrity: sha512-42tBVwLWnaQvW5zc4HbZrTuWccECCZfBi92FDuwtqxasH+JbPB3/FOKb1m222K42R4WxuxzzMsTswfzgtSu64Q==}
     engines: {node: '>=11.0.0'}
+
+  sax@2.0.0:
+    resolution: {integrity: sha512-/uNnF3CshqWeVUk22AKAqN8GSYZL0zUX8dO1IB3GaR+cBHQjCMf41GoQWXX0HIKvUK4AxLhcsY6EYxOVxSzIfg==}
+    engines: {node: '>=22'}
 
   section-matter@1.0.0:
     resolution: {integrity: sha512-vfD3pmTzGpufjScBh50YHKzEu2lxBWhVEHsNGoEXmCmn2hKGfeNLYMzCJpe8cD7gqX7TJluOVpBkAequ6dgMmA==}
@@ -5345,10 +5340,6 @@ snapshots:
 
   '@types/nunjucks@3.2.7': {}
 
-  '@types/sax@1.2.7':
-    dependencies:
-      '@types/node': 26.6.12
-
   '@types/semver@7.8.0': {}
 
   '@types/unist@3.0.3': {}
@@ -6770,6 +6761,8 @@ snapshots:
   safer-buffer@2.1.2: {}
 
   sax@1.6.1: {}
+
+  sax@2.0.0: {}
 
   section-matter@1.0.0:
     dependencies:

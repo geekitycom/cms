@@ -315,7 +315,7 @@ function parseXml(xml: string): XmlElement {
   };
 
   try {
-    parser.write(xml).close();
+    parser.write(xml.trimStart()).close();
   } catch (error) {
     failure = error instanceof Error ? error.message.split('\n')[0] : String(error);
   }
