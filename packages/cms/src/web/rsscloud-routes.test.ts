@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { watch } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
@@ -8,7 +7,6 @@ import { sandbox } from '../admin/__testing__/harness.ts';
 import { FOLLOWING as FOLLOWING_LIST, readFollowing } from '../following/list.ts';
 import type { FollowingRecord } from '../following/list.ts';
 import type { Cms } from '../index.ts';
-import { nextEvent } from '../__testing__/wait.ts';
 
 const box = sandbox();
 after(() => box.cleanup());
@@ -89,18 +87,12 @@ describe('the rssCloud callback', () => {
 
   it('fetches the followed list again when told it changed', async () => {
     const cms = await site(both);
-    const rewritten = nextEvent('the following list being fetched again', (done) => {
-      const watcher = watch(cms.config.dataDir, (_event, name) => {
-        if (name === 'following.json') done();
-      });
-      return () => {
-        watcher.close();
-      };
-    });
 
     const response = await notify(cms, FOLLOWING);
 
     assert.equal(response.status, 200);
-    await rewritten;
+    await cms.close();
+    const held = readFollowing(cms.config.dataDir, FOLLOWING_LIST);
+    assert.notEqual(held?.failure, undefined, 'the offline fetch was tried and recorded');
   });
 });
