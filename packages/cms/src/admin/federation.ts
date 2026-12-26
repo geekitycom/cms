@@ -2,7 +2,7 @@ import type { Hono } from 'hono';
 
 import type { Document } from '../content/document.ts';
 import { isTrashedPath } from '../content/store.ts';
-import { isWebUrl } from '../content/enclosure.ts';
+import { firstWebUrl, isWebUrl } from '../content/enclosure.ts';
 import type { CatalogReader, DocumentLookup, IndexClock } from '../content/store.ts';
 import { postLabel } from '../content/post-type.ts';
 import type { CitedPageReader } from '../content/citation.ts';
@@ -27,7 +27,7 @@ import { accountOf, authorHref, userForAuthor } from '../content/authors.ts';
 import { ACTOR_PATH, federationOrigin } from '../federation/paths.ts';
 import { nonEmptyStringOrNull } from '../util/forms.ts';
 import { profileContext } from '../site/authors.ts';
-import { publicDocumentAt } from '../content/permalinks.ts';
+import { permalinkOfObjectId, publicDocumentAt } from '../content/permalinks.ts';
 import { postObjectId } from '../content/guids.ts';
 import {
   currentObjectId,
@@ -575,7 +575,8 @@ export interface InboxRow {
   readonly receivedAt: string;
   /**
    * Where the remote thing lives: the reply itself, or the activity that
-   * carried the like or the boost. `null` when it arrived without an id.
+   * carried the like or the boost. `null` when it arrived without an `http` or
+   * `https` address.
    */
   readonly remoteUrl: string | null;
   /** The site's own post it was about, when it was about one. */
@@ -657,7 +658,9 @@ export function inboxRows(
       receivedAt: activity.receivedAt,
       // A reply is a thing of its own with a page of its own; a like or a
       // boost is only ever the activity that announced it.
-      remoteUrl: object === null ? activity.activityId : (object.url ?? object.id),
+      remoteUrl:
+        (object === null ? firstWebUrl(activity.activityId) : firstWebUrl(object.url, object.id)) ??
+        null,
       post: context.post(object === null ? activity.objectId : (quote?.quoted ?? object.inReplyTo)),
       via: viaOf(activity),
       decision: context.decisions.get(activity.id) ?? null,
@@ -718,25 +721,17 @@ export function localPosts(
   threadOf: (url: string) => Document | undefined = () => undefined,
 ): (objectId: string | null) => LocalPost | null {
   const site = baseUrl === '' ? 'http://localhost' : baseUrl;
-  const origin = new URL(site).origin;
+  const { origin } = new URL(site);
 
   return (objectId) => {
-    if (objectId === null) return null;
-
-    let url: URL;
-    try {
-      url = new URL(objectId);
-    } catch {
-      return null;
-    }
+    if (objectId === null || !URL.canParse(objectId)) return null;
 
     const natural = naturalObjectId(objectId);
+    const permalink = permalinkOfObjectId(natural, site);
     const own =
-      url.origin === origin && isObjectIdOf(objectIds, natural, objectId)
+      new URL(objectId).origin === origin && isObjectIdOf(objectIds, natural, objectId)
         ? (store.getByStoredObjectId(natural) ??
-          (new URL(natural).search === ''
-            ? publicDocumentAt(store, decodeURIComponent(url.pathname))
-            : undefined))
+          (permalink === undefined ? undefined : publicDocumentAt(store, permalink)))
         : undefined;
     const document = own ?? threadOf(objectId);
     if (document === undefined || document.type !== 'post') return null;

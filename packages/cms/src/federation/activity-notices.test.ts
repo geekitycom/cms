@@ -212,7 +212,7 @@ function undo(from: Peer, object: Like | Announce | Follow): Undo {
 const QUOTE = `${ADA.id}/statuses/99`;
 const REQUEST = `${ADA.id}/quote_requests/1`;
 
-function quoteRequest(id = REQUEST): Record<string, unknown> {
+function quoteRequest(id = REQUEST, url = `${REMOTE_ORIGIN}/@ada/99`): Record<string, unknown> {
   return {
     '@context': [
       'https://www.w3.org/ns/activitystreams',
@@ -228,7 +228,7 @@ function quoteRequest(id = REQUEST): Record<string, unknown> {
       attributedTo: ADA.id,
       to: ['https://www.w3.org/ns/activitystreams#Public'],
       content: '<p>This is <b>worth</b> reading.</p>',
-      url: `${REMOTE_ORIGIN}/@ada/99`,
+      url,
     },
   };
 }
@@ -370,6 +370,19 @@ describe('quotes', () => {
     assert.match(message.subject, /Ada Lovelace quoted “Hello world”/);
     assert.match(message.text, /This is worth reading\./);
     assert.ok(message.text.includes(`${REMOTE_ORIGIN}/@ada/99`), message.text);
+  });
+
+  it('link the quote by its id when its url is of another scheme', async () => {
+    const box = await site();
+    await choose(box, 'quotes', 'immediately');
+
+    await deliver(box, ADA, quoteRequest(REQUEST, 'example-app:open'));
+
+    const { text, html = '' } = onlyMessage(box.provider);
+    assert.doesNotMatch(text, /example-app:/);
+    assert.doesNotMatch(html, /example-app:/);
+    assert.ok(text.includes(QUOTE), text);
+    assert.ok(html.includes(`href="${QUOTE}"`), html);
   });
 
   it('leave the digest when the request is undone', async () => {

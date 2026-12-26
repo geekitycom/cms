@@ -271,6 +271,19 @@ describe('the recent interactions widget (TASK-447)', () => {
     assert.doesNotMatch(words, /Imported Reply/);
   });
 
+  it('leaves out a like of an address on this site with an invalid escape', async () => {
+    const { cms, agent } = await site();
+    cms.admin.logInboxActivity(activity('Like', '2026-10-12T12:00:00.000Z'));
+    cms.admin.logInboxActivity(
+      activity('Like', '2026-10-13T12:00:00.000Z', {
+        actorId: 'https://remote.example/users/cal',
+        objectId: 'https://blog.example/2026/10/%E0%A4%A/',
+      }),
+    );
+
+    assert.deepEqual(who(await card(agent)), ['@ada@remote.example']);
+  });
+
   it('says so on a site nobody has interacted with yet', async () => {
     const { agent } = await site();
 

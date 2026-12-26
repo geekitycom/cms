@@ -139,6 +139,13 @@ export function isWebUrl(value: string): boolean {
   }
 }
 
+/** The first of `candidates` that is an absolute `http` or `https` URL, so the first safe to link to. */
+export function firstWebUrl(
+  ...candidates: readonly (string | null | undefined)[]
+): string | undefined {
+  return candidates.find((value): value is string => typeof value === 'string' && isWebUrl(value));
+}
+
 /** Whether a value is a site-relative URL under `/uploads/` that cannot climb out of it. */
 export function isUploadUrl(value: string): boolean {
   return (
