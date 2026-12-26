@@ -61,7 +61,6 @@ async function releaseSite(): Promise<Cms> {
   await addComment(
     { admin: cms.admin, contentDir, dataDir: cms.config.dataDir },
     {
-      slug: 'release-one',
       permalink: PERMALINK,
       source: 'comment',
       kind: 'reply',

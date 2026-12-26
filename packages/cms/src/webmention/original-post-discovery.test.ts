@@ -348,7 +348,7 @@ async function receive(cms: Cms, source: string, target: string): Promise<Respon
 }
 
 async function approveAll(cms: Cms): Promise<void> {
-  for (const comment of cms.admin.listCommentsFor('hello-world')) {
+  for (const comment of cms.admin.listCommentsFor('/2026/09/hello-world/')) {
     await updateComment(
       { admin: cms.admin, contentDir: cms.config.contentDir, dataDir: cms.config.dataDir },
       comment.id,
@@ -368,7 +368,7 @@ describe('a response to one of this site’s syndicated copies (TASK-197)', () =
     assert.equal(response.status, 202);
     await approveAll(cms);
 
-    const comments = cms.admin.listCommentsFor('hello-world');
+    const comments = cms.admin.listCommentsFor('/2026/09/hello-world/');
     assert.deepEqual(
       comments.map((one) => [one.source, one.kind]),
       [['webmention', 'reply']],

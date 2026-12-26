@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 import { databaseFile } from '../cache.ts';
+import { isServing } from '../supervisor/control.ts';
 
 /**
  * SQLite in WAL mode keeps a shared-memory file that every connection takes a
@@ -32,6 +33,15 @@ export function databaseInUse(dataDir: string): boolean {
   } finally {
     db.close();
   }
+}
+
+/**
+ * Whether another process has the site. `geekity serve` answers before its
+ * worker has opened the database, so the database alone does not tell. A
+ * crashed process does neither.
+ */
+export async function siteInUse(dataDir: string): Promise<boolean> {
+  return databaseInUse(dataDir) || (await isServing(dataDir));
 }
 
 const SQLITE_BUSY = 5;

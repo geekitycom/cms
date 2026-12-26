@@ -2,7 +2,7 @@ import type { DocumentLookup } from '../store.ts';
 import { SERVED_CLAUSE } from './clauses.ts';
 import { nowKey, cachedStatement } from './database.ts';
 import type { IndexDatabase, Row } from './database.ts';
-import { hydrate } from './documents.ts';
+import { hydrate, hydrateAll } from './documents.ts';
 
 export const BY_PERMALINK_SQL =
   'SELECT * FROM documents WHERE permalink = ? ORDER BY trashed, path DESC LIMIT 1';
@@ -22,7 +22,7 @@ export const BY_FORMER_PERMALINK_SQL = `
 
 const BY_STORED_OBJECT_ID_SQL = `SELECT * FROM documents WHERE json_extract(activitypub, '$.id') = ? ORDER BY trashed LIMIT 1`;
 
-const BY_SLUG_SQL = `SELECT * FROM documents WHERE slug = ? ORDER BY date_sort DESC, path DESC LIMIT 1`;
+const BY_SLUG_SQL = `SELECT * FROM documents WHERE slug = ? ORDER BY date_sort DESC, path DESC`;
 
 export function documentLookup(index: IndexDatabase): DocumentLookup {
   const one = (sql: string, ...params: string[]) =>
@@ -33,6 +33,7 @@ export function documentLookup(index: IndexDatabase): DocumentLookup {
     getByStoredObjectId: (objectId) =>
       objectId === '' ? undefined : one(BY_STORED_OBJECT_ID_SQL, objectId),
     getByFormerPermalink: (permalink) => one(BY_FORMER_PERMALINK_SQL, permalink, nowKey(index)),
-    getBySlug: (slug) => one(BY_SLUG_SQL, slug),
+    getBySlug: (slug) => one(`${BY_SLUG_SQL} LIMIT 1`, slug),
+    listBySlug: (slug) => hydrateAll(index, cachedStatement(index, BY_SLUG_SQL).all(slug) as Row[]),
   };
 }

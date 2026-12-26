@@ -11,6 +11,6 @@ export function siteRecords(config: Pick<ResolvedConfig, 'contentDir' | 'dataDir
   return {
     users: () => listUsers(config.dataDir),
     syndicationTargets: () => syndicationTargets(),
-    hasComments: (slug) => existsSync(commentsFile(config.contentDir, slug)),
+    hasComments: (permalink) => existsSync(commentsFile(config.contentDir, permalink)),
   };
 }

@@ -29,7 +29,7 @@ export function postEngagement(sources: EngagementSources, since: string): PostE
   const posts = new Map<string, PostEngagement>();
 
   const add = (document: Document, kind: Kind, count: number): void => {
-    const known = posts.get(document.slug) ?? {
+    const known = posts.get(document.permalink) ?? {
       slug: document.slug,
       title: postLabel(document, cited),
       path: document.permalink,
@@ -41,19 +41,25 @@ export function postEngagement(sources: EngagementSources, since: string): PostE
       comments: 0,
       total: 0,
     };
-    posts.set(document.slug, { ...known, [kind]: known[kind] + count, total: known.total + count });
+    posts.set(document.permalink, {
+      ...known,
+      [kind]: known[kind] + count,
+      total: known.total + count,
+    });
   };
 
   const post = localPosts(store, sources.baseUrl, sources.objectIds, cited, sources.threadOf);
   for (const { kind, about, count } of admin.countInteractionsSince(since)) {
     const found = post(about);
-    const document = found === null ? undefined : store.getBySlug(found.slug);
+    const document = found === null ? undefined : store.getByPermalink(found.permalink);
     if (document !== undefined) add(document, INBOX_KINDS[kind], count);
   }
-  for (const { slug, source, count } of admin.countApprovedCommentsExceptImportedFediverseSince(
-    since,
-  )) {
-    const document = store.getBySlug(slug);
+  for (const {
+    permalink,
+    source,
+    count,
+  } of admin.countApprovedCommentsExceptImportedFediverseSince(since)) {
+    const document = store.getByPermalink(permalink);
     if (document?.type !== 'post') continue;
     add(document, source === 'webmention' ? 'webmentions' : 'comments', count);
   }

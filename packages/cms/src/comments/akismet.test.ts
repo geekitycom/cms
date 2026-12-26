@@ -197,7 +197,6 @@ describe('verifying the key in effect', () => {
 
 /** The comment every checker test below is asked about. */
 const COMMENT: Omit<PostComment, 'id'> = {
-  slug: 'hello-world',
   permalink: '/2026/09/hello-world/',
   source: 'comment',
   kind: 'reply',

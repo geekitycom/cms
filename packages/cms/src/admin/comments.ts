@@ -231,7 +231,7 @@ export function mountCommentsScreen(
       return c.redirect(back, 303);
     }
 
-    const document = c.var.store.getBySlug(parent.slug);
+    const document = c.var.store.getByPermalink(parent.permalink);
     if (document === undefined) {
       flash(c, 'error', 'The post that comment is on is not here any more.');
       return c.redirect(back, 303);
@@ -287,7 +287,7 @@ function recordsOf(c: Context<GeekityEnv>): CommentRecords {
 
 /** One stored comment as the screen shows it. */
 function commentRow(c: Context<GeekityEnv>, comment: PostComment): CommentRow {
-  const document = c.var.store.getBySlug(comment.slug);
+  const document = c.var.store.getByPermalink(comment.permalink);
   const timezone = c.var.siteAtRequestStart.timezone;
 
   return {
@@ -305,7 +305,7 @@ function commentRow(c: Context<GeekityEnv>, comment: PostComment): CommentRow {
     removed: removedNote(comment.redacted),
     post:
       document === undefined
-        ? comment.slug
+        ? comment.permalink
         : postLabel(document, (url) => c.var.replyContexts.held(url, c.var.siteAtRequestStart)),
     postUrl: comment.permalink === '' ? null : comment.permalink,
     editUrl:

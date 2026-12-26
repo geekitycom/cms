@@ -254,7 +254,7 @@ function readFileIfPresent(file: string): string | undefined {
 
 /** The comments the file holds, which is what a comment really is. */
 function stored(box: Site) {
-  return readComments(box.cms.config, 'hello-world');
+  return readComments(box.cms.config, '/2026/09/hello-world/');
 }
 
 describe('a user who has asked for a digest (AC #2)', () => {

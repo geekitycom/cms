@@ -3,14 +3,14 @@ import path from 'node:path';
 
 import { COMMENT_PAGE_PREFIX, commentPageHref, repliesKey, isKey } from '../content/guids.ts';
 import { readFileIfPresentSync, writeFileAtomicallySync } from '../files/atomic.ts';
+import { COMMENT_EMAILS, dataPath } from '../files/data-files.ts';
 import { messageOf } from '../util/errors.ts';
 import { nonEmptyStringOrNull } from '../util/forms.ts';
 import { isRecord } from '../util/guards.ts';
 import {
   COMMENT_EMAILS_FILE_MODE,
-  commentEmailsFile,
-  commentSlugs,
-  commentsFile,
+  commentFileNames,
+  commentsDirectory,
   contactsIn,
   contactsJson,
 } from './records.ts';
@@ -42,8 +42,8 @@ export function migrateCommentEmails(
 ): CommentEmailMigrationReport {
   let files = 0;
 
-  for (const slug of commentSlugs(records.contentDir)) {
-    const file = commentsFile(records.contentDir, slug);
+  for (const name of commentFileNames(records.contentDir)) {
+    const file = path.join(commentsDirectory(records.contentDir), name);
     let parsed: unknown;
     try {
       parsed = JSON.parse(readFileIfPresentSync(file) ?? '');
@@ -71,7 +71,7 @@ export function migrateCommentEmails(
     });
     if (!stripped) continue;
 
-    const privateFile = commentEmailsFile(records.dataDir, slug);
+    const privateFile = dataPath(records.dataDir, COMMENT_EMAILS, name);
     const contacts = contactsOrSkip(privateFile);
     if (contacts === undefined) continue;
     for (const [id, contact] of found) if (!contacts.has(id)) contacts.set(id, contact);
@@ -114,13 +114,13 @@ export function migrateCommentKeys(
 ): CommentKeyMigrationReport {
   const keys = new Map<string, string>();
   const held: {
-    slug: string;
+    name: string;
     file: string;
     parsed: Record<string, unknown>;
     entries: unknown[];
   }[] = [];
-  for (const slug of commentSlugs(records.contentDir)) {
-    const file = commentsFile(records.contentDir, slug);
+  for (const name of commentFileNames(records.contentDir)) {
+    const file = path.join(commentsDirectory(records.contentDir), name);
     let parsed: unknown;
     try {
       parsed = JSON.parse(readFileIfPresentSync(file) ?? '');
@@ -132,13 +132,13 @@ export function migrateCommentKeys(
       const id = isRecord(entry) ? entry['id'] : undefined;
       if (typeof id === 'string' && id !== '' && !isKey(id)) keys.set(id, repliesKey(id));
     }
-    held.push({ slug, file, parsed, entries: parsed['comments'] });
+    held.push({ name, file, parsed, entries: parsed['comments'] });
   }
 
   const renamed = renamer(keys);
   if (keys.size > 0) rewriteDocuments(records.contentDir, renamed);
 
-  for (const { slug, file, parsed, entries } of held) {
+  for (const { name, file, parsed, entries } of held) {
     const rekeyed = entries.map((entry: unknown) => {
       if (!isRecord(entry)) return entry;
       const id = entry['id'];
@@ -153,7 +153,7 @@ export function migrateCommentKeys(
     });
     const changed = JSON.stringify(rekeyed) !== JSON.stringify(entries);
 
-    const privateFile = commentEmailsFile(records.dataDir, slug);
+    const privateFile = dataPath(records.dataDir, COMMENT_EMAILS, name);
     const contacts = contactsOrSkip(privateFile);
     if (contacts === undefined) continue;
     const keyed = new Map<string, CommentContact>();

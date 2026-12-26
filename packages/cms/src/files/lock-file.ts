@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { isAlive } from '../util/process-alive.ts';
 
-const STALE_LOCK_MS = 10_000;
+export const STALE_LOCK_MS = 10_000;
 const LOCK_RETRY_MS = 5;
 
 export function lockFileFor(file: string): string {

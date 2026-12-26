@@ -193,7 +193,7 @@ describe('the WordPress import into a running site in dev mode (TASK-291 #8)', (
       await imported;
 
       assert.equal(
-        cms.admin.listCommentsFor('announced').length,
+        cms.admin.listCommentsFor('/2024/03/announced/').length,
         6,
         'the comments are on the post',
       );

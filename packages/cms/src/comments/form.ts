@@ -16,7 +16,7 @@ export interface CommentFormContext {
   action: string;
   /** The name each field is submitted under. */
   fields: typeof COMMENT_FIELDS;
-  /** Which post is being commented on, as the hidden field carries it. */
+  /** The permalink of the post being commented on, as the hidden field carries it. */
   post: string;
   /**
    * When this form was rendered, in epoch milliseconds, as the hidden field
@@ -159,7 +159,7 @@ export function refilledCommentForm(
   return {
     action: COMMENT_POST_PATH,
     fields: COMMENT_FIELDS,
-    post: document.slug,
+    post: document.permalink,
     loaded: String(now.getTime()),
     values,
     problems,

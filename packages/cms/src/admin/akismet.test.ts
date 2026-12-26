@@ -302,7 +302,6 @@ describe('the Akismet key on the settings screen', () => {
     await addComment(
       { admin: cms.admin, contentDir, dataDir: cms.config.dataDir },
       {
-        slug: 'hello-world',
         permalink: '/2026/09/hello-world/',
         source: 'comment',
         kind: 'reply',
@@ -321,7 +320,6 @@ describe('the Akismet key on the settings screen', () => {
     // key saved a moment ago is the one it uses.
     const verdict = await cms.config.commentChecker?.check({
       comment: {
-        slug: 'hello-world',
         permalink: '/2026/09/hello-world/',
         source: 'comment',
         kind: 'reply',
@@ -356,7 +354,6 @@ describe('the corrections the moderation screen sends', () => {
     const written = await addComment(
       { admin: cms.admin, contentDir: cms.config.contentDir, dataDir: cms.config.dataDir },
       {
-        slug: 'hello-world',
         permalink: '/2026/09/hello-world/',
         source: 'comment',
         kind: 'reply',

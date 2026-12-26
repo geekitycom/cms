@@ -59,7 +59,7 @@ export function commentReplyTarget(options: {
   }
 
   const parent = options.admin.getComment(options.id);
-  if (parent === undefined || parent.slug !== options.document.slug) return {};
+  if (parent === undefined || parent.permalink !== options.document.permalink) return {};
   if (parent.status !== 'approved') return {};
 
   return { commentReplyTo: parent.id, commentReplyingTo: parent.author.name };

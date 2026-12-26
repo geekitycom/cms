@@ -76,6 +76,7 @@ export const inboxSearch = defineTool({
               description: 'The site post it was about, or that its note replies to.',
               properties: {
                 slug: { type: 'string' },
+                permalink: { type: 'string' },
                 title: { type: 'string' },
                 editUrl: { type: 'string' },
                 inThread: {
@@ -84,7 +85,7 @@ export const inboxSearch = defineTool({
                     'Whether it named a reply in the post’s thread rather than the post.',
                 },
               },
-              required: ['slug', 'title', 'editUrl', 'inThread'],
+              required: ['slug', 'permalink', 'title', 'editUrl', 'inThread'],
             }),
             activity: { ...ANY_OBJECT, description: 'The activity as received, with includeJson.' },
           },

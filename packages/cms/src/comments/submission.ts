@@ -46,7 +46,7 @@ export {
 
 /** The fields the comment form submits. */
 export const COMMENT_FIELDS = {
-  /** The post being commented on, as its slug. */
+  /** The post being commented on. The form sends its permalink. */
   post: 'post',
   /** The commenter's name. Required. */
   name: 'name',
@@ -266,14 +266,13 @@ export async function submitComment(options: SubmitCommentOptions): Promise<Comm
     avatar: null,
   };
   const proposed: ProposedComment = {
-    slug: document.slug,
     permalink: document.permalink,
     source: 'comment',
     kind: 'reply',
     author,
     content: { markdown, html: renderCommentMarkdown(markdown) },
     submitted: now.toISOString(),
-    inReplyTo: parentOf(form.inReplyTo, document.slug, records),
+    inReplyTo: parentOf(form.inReplyTo, document.permalink, records),
     // A comment written here lives here: only a webmention has a page of its
     // own somewhere else.
     url: null,
@@ -313,12 +312,12 @@ export async function submitComment(options: SubmitCommentOptions): Promise<Comm
  * than stored: threading a reply under something on another page would put it
  * somewhere nobody can see it, and an id somebody made up is not a parent.
  */
-function parentOf(submitted: string, slug: string, records: CommentRecords): string | null {
+function parentOf(submitted: string, permalink: string, records: CommentRecords): string | null {
   const id = submitted.trim();
   if (id === '') return null;
 
   const parent = records.admin.getComment(id);
-  return parent !== undefined && parent.slug === slug ? parent.id : null;
+  return parent !== undefined && parent.permalink === permalink ? parent.id : null;
 }
 
 /** The keys a submission is rate limited against. */

@@ -42,7 +42,7 @@ export function gather(
 ): Gathered {
   const deliveredObjectId = activityStreamsId(document, context.baseUrl, context.store.now());
   const root = rootOf(context, document);
-  const stored = context.admin.listCommentsFor(document.slug);
+  const stored = context.admin.listCommentsFor(document.permalink);
   const naming = authorNaming(context.admin);
   const isEvent = postTypeOf(document) === 'event';
 

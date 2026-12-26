@@ -571,7 +571,6 @@ function indexComment(
 ): void {
   admin.putComment({
     id: values.id,
-    slug: document.slug,
     permalink: document.permalink,
     source: 'comment',
     kind: 'reply',
@@ -1244,7 +1243,6 @@ describe('the RSVPs to an event (TASK-200 AC #2, AC #3)', () => {
     const document = camp();
     admin.putComment({
       id: values.id,
-      slug: document.slug,
       permalink: document.permalink,
       source: 'webmention',
       kind: 'reply',

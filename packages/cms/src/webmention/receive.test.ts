@@ -293,7 +293,9 @@ async function sendAndSettle(cms: Cms, source: string, target = POST_URL): Promi
 
 /** The webmentions stored against the post. */
 function stored(cms: Cms): PostComment[] {
-  return cms.admin.listCommentsFor('hello-world').filter((one) => one.source === 'webmention');
+  return cms.admin
+    .listCommentsFor('/2026/09/hello-world/')
+    .filter((one) => one.source === 'webmention');
 }
 
 /** A source page whose h-entry answers the post. */
@@ -974,7 +976,7 @@ describe('an accepted webmention that has not been checked yet', () => {
     await cms.webmentions.settled();
 
     assert.ok(
-      !cms.admin.listCommentsFor('hello-world').some((one) => one.url === SOURCE),
+      !cms.admin.listCommentsFor('/2026/09/hello-world/').some((one) => one.url === SOURCE),
       'a post gone before the check gets nothing from it',
     );
     assert.deepEqual(await waitingChecks(cms), []);
@@ -1255,7 +1257,6 @@ describe('a webmention sent again to another URL of the same post', () => {
     const note = await addComment(
       { admin: cms.admin, contentDir: cms.config.contentDir, dataDir: cms.config.dataDir },
       {
-        slug: 'hello-world',
         permalink: '/2026/09/hello-world/',
         source: 'comment',
         kind: 'reply',
@@ -1388,7 +1389,7 @@ describe('a post whose permalink is not plain ASCII', () => {
   }
 
   function onCafe(cms: Cms): PostComment[] {
-    return cms.admin.listCommentsFor('café').filter((one) => one.source === 'webmention');
+    return cms.admin.listCommentsFor('/2026/09/café/').filter((one) => one.source === 'webmention');
   }
 
   it('takes a webmention sent to the encoded spelling of the permalink', async () => {
@@ -1415,7 +1416,6 @@ describe('a post whose permalink is not plain ASCII', () => {
       dataDir: cms.config.dataDir,
     };
     const note = await addComment(records, {
-      slug: 'café',
       permalink: '/2026/09/café/',
       source: 'comment',
       kind: 'reply',
@@ -1577,7 +1577,10 @@ describe('an author link that is not a web address', () => {
     assert.ok(held !== undefined);
     assert.equal(held.author.url, null);
     assert.equal(held.author.avatar, null);
-    const file = await readFile(commentsFile(cms.config.contentDir, 'hello-world'), 'utf8');
+    const file = await readFile(
+      commentsFile(cms.config.contentDir, '/2026/09/hello-world/'),
+      'utf8',
+    );
     assert.doesNotMatch(file, /javascript:|data:image/);
 
     await updateComment(records(cms), held.id, { status: 'approved' });
@@ -1600,7 +1603,7 @@ describe('an author link that is not a web address', () => {
   it('in a comment file already on disk is linked from no page', async () => {
     const cms = await site();
     const author = { name: 'Mallory', url: 'javascript:alert(1)', avatar: 'javascript:alert(2)' };
-    const file = commentsFile(cms.config.contentDir, 'hello-world');
+    const file = commentsFile(cms.config.contentDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(
       file,
@@ -1709,7 +1712,7 @@ describe('an RSVP webmention (TASK-198 AC #4)', () => {
     await rebuilt.sync();
 
     assert.deepEqual(
-      rebuilt.admin.listCommentsFor('hello-world').map((one) => one.rsvp),
+      rebuilt.admin.listCommentsFor('/2026/09/hello-world/').map((one) => one.rsvp),
       ['maybe'],
     );
   });
@@ -1731,7 +1734,7 @@ describe('an RSVP webmention (TASK-198 AC #4)', () => {
       assert.equal('rsvp' in comment, false, `${comment.url ?? ''} carries no rsvp`);
     }
     const file = await readFile(
-      path.join(cms.config.contentDir, '_data', 'comments', 'hello-world.json'),
+      commentsFile(cms.config.contentDir, '/2026/09/hello-world/'),
       'utf8',
     );
     assert.doesNotMatch(file, /"rsvp":/);
@@ -1770,7 +1773,7 @@ describe('RSVP webmentions to an event (TASK-200 AC #2)', () => {
     });
     await sendAndSettle(cms, 'https://eve.example/rsvp', EVENT_URL);
 
-    const held = cms.admin.listCommentsFor('camp');
+    const held = cms.admin.listCommentsFor('/2026/09/camp/');
     assert.deepEqual(
       held.map((one) => [one.status, one.rsvp]).sort(),
       [
@@ -1821,7 +1824,7 @@ describe('a webmention to a page (TASK-196)', () => {
     const response = await sendAndSettle(cms, 'https://them.example/note', PAGE_URL);
     assert.equal(response.status, 202);
 
-    const held = cms.admin.listCommentsFor('about').filter((one) => one.source === 'webmention');
+    const held = cms.admin.listCommentsFor('/about/').filter((one) => one.source === 'webmention');
     assert.equal(held.length, 1);
     assert.equal(held[0]?.status, 'pending', 'held for a moderator like one to a post');
 
@@ -1977,12 +1980,11 @@ describe('a webmention that answers a reply on the post (TASK-319)', () => {
 
   async function comment(
     cms: Cms,
-    values: { id?: string; slug?: string; permalink?: string; status?: PostComment['status'] } = {},
+    values: { id?: string; permalink?: string; status?: PostComment['status'] } = {},
   ): Promise<PostComment> {
     const { addComment } = await import('../comments/records.ts');
     return await addComment(records(cms), {
       id: values.id,
-      slug: values.slug ?? 'hello-world',
       permalink: values.permalink ?? '/2026/09/hello-world/',
       source: 'comment',
       kind: 'reply',
@@ -2133,7 +2135,7 @@ describe('a webmention that answers a reply on the post (TASK-319)', () => {
 
   it('stays top-level when it answers only the post, another post’s comment, or nothing (AC #3)', async () => {
     const cms = await site();
-    const elsewhere = await comment(cms, { slug: 'camp', permalink: '/2026/09/camp/' });
+    const elsewhere = await comment(cms, { permalink: '/2026/09/camp/' });
 
     pages.set('https://them.example/post-only', { body: answering(POST_URL) });
     pages.set('https://them.example/other-post', {
@@ -2333,7 +2335,10 @@ describe('a source that carries many replies', () => {
     });
 
     assert.equal(outcome.kind, 'stored');
-    assert.ok(admin.listCommentsFor('hello-world').length > 1, 'the replies were brought in');
+    assert.ok(
+      admin.listCommentsFor('/2026/09/hello-world/').length > 1,
+      'the replies were brought in',
+    );
     assert.ok(gathered <= 3, `read the conversation ${String(gathered)} times`);
   });
 });
@@ -2481,7 +2486,7 @@ describe('a target the site answers by redirect', () => {
 
     assert.equal(response.status, 202);
     assert.deepEqual(
-      cms.admin.listCommentsFor('about').map((one) => one.url),
+      cms.admin.listCommentsFor('/about/').map((one) => one.url),
       [NOTE],
     );
   });
@@ -2530,7 +2535,7 @@ describe('a target the site answers by redirect', () => {
 
     const renamed = cms.store.getByPermalink('/2026/09/hello-again/');
     assert.ok(renamed !== undefined);
-    const filed = cms.admin.listCommentsFor(renamed.slug).find((one) => one.url === NOTE);
+    const filed = cms.admin.listCommentsFor(renamed.permalink).find((one) => one.url === NOTE);
     assert.ok(filed !== undefined, 'the post is followed to where it lives now');
     assert.equal(filed.permalink, '/2026/09/hello-again/');
   });
@@ -2610,7 +2615,6 @@ describe('a webmention brought over from the old site', () => {
       dataDir: cms.config.dataDir,
     };
     const imported = await addComment(records, {
-      slug: 'hello-world',
       permalink: '/2026/09/hello-world/',
       source: 'webmention',
       kind: 'mention',

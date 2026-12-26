@@ -237,7 +237,9 @@ describe('leaving a comment', () => {
     assert.ok(!html.includes('ada@example.com'), 'the email is never shown');
 
     // And the file says the same thing, because the file is the comment.
-    const stored = JSON.parse(await readFile(commentsFile(contentDir, 'hello-world'), 'utf8')) as {
+    const stored = JSON.parse(
+      await readFile(commentsFile(contentDir, '/2026/09/hello-world/'), 'utf8'),
+    ) as {
       post: string;
       comments: { status: string; author: { email?: string } }[];
     };
@@ -256,7 +258,7 @@ describe('leaving a comment', () => {
       const text = await readFile(path.join(entry.parentPath, entry.name), 'utf8');
       assert.ok(!text.includes('ada@example.com'), `${entry.name} carries no email`);
     }
-    const privateFile = commentEmailsFile(dataDir, 'hello-world');
+    const privateFile = commentEmailsFile(dataDir, '/2026/09/hello-world/');
     assert.match(await readFile(privateFile, 'utf8'), /ada@example\.com/);
     assert.equal((await stat(privateFile)).mode & 0o777, 0o600);
   });
@@ -1038,7 +1040,7 @@ describe('a site whose comment files still hold emails', () => {
       '_data/comments/hello-world.json': JSON.stringify(legacy),
     });
 
-    const published = await readFile(commentsFile(contentDir, 'hello-world'), 'utf8');
+    const published = await readFile(commentsFile(contentDir, '/2026/09/hello-world/'), 'utf8');
     assert.ok(!published.includes('ada@example.com'), 'the email left content/');
     assert.equal(cms.admin.getComment('00000000000000c1')?.author.email, 'ada@example.com');
     assert.equal(cms.admin.getComment('00000000000000c1')?.notify, true);

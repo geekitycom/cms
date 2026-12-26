@@ -124,7 +124,10 @@ function submission(token: string, overrides: Record<string, string> = {}): Reco
 
 /** What is in the post's comment file right now. */
 async function storedComments(cms: Cms): Promise<Record<string, unknown>[]> {
-  const source = await readFile(commentsFile(cms.config.contentDir, 'hello-world'), 'utf8');
+  const source = await readFile(
+    commentsFile(cms.config.contentDir, '/2026/09/hello-world/'),
+    'utf8',
+  );
   return (JSON.parse(source) as { comments: Record<string, unknown>[] }).comments;
 }
 
@@ -167,7 +170,11 @@ describe('a reply from somebody signed in', () => {
     const [reply] = replyPosts(cms);
     assert.equal(reply?.author, ADA.username);
     assert.equal(reply.inReplyTo, `${BASE_URL}${POST_URL}`);
-    assert.deepEqual(readComments(cms.config, 'hello-world'), [], 'no comment was written');
+    assert.deepEqual(
+      readComments(cms.config, '/2026/09/hello-world/'),
+      [],
+      'no comment was written',
+    );
   });
 
   it('is called by their username when the account has no display name', async () => {

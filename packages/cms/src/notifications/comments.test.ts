@@ -190,7 +190,7 @@ async function confirm(site: Site, link: string): Promise<{ status: number; html
 
 /** The comments the file holds, which is what a comment really is. */
 function stored(site: Site) {
-  return readComments(site.cms.config, 'hello-world');
+  return readComments(site.cms.config, '/2026/09/hello-world/');
 }
 
 describe('a comment waiting for a moderator (AC #1)', () => {
@@ -413,7 +413,7 @@ describe('telling a commenter about a reply (AC #2)', () => {
     const box = await site({ email: 'ada@example.com' });
     const parent = await graceCommented(box);
     const { contentDir, dataDir } = box.cms.config;
-    box.cms.admin.replaceComments([]);
+    box.cms.admin.replaceComments(() => []);
     rebuildCommentIndexes({ admin: box.cms.admin, contentDir, dataDir });
 
     await submit(

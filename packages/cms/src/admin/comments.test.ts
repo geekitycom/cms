@@ -71,7 +71,6 @@ async function moderating(
 /** One stored comment on the post. */
 function comment(overrides: Partial<NewComment> = {}): NewComment {
   return {
-    slug: 'hello-world',
     permalink: '/2026/09/hello-world/',
     source: 'comment',
     kind: 'reply',
@@ -123,7 +122,7 @@ describe('the comments screen', () => {
   it('links no author address in a comment file that is not a web address', async () => {
     const { cms, agent } = await moderating();
     const { contentDir, dataDir } = cms.config;
-    const file = commentsFile(contentDir, 'hello-world');
+    const file = commentsFile(contentDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(
       file,
@@ -221,7 +220,11 @@ describe('the comments screen', () => {
       [COMMENT_ADMIN_FIELDS.status]: 'approved',
     });
 
-    assert.equal(cms.admin.listCommentsFor('hello-world').length, 1, 'no comment was added');
+    assert.equal(
+      cms.admin.listCommentsFor('/2026/09/hello-world/').length,
+      1,
+      'no comment was added',
+    );
     const reply = cms.store.listAll({ type: 'post' }).find((post) => post.inReplyTo !== undefined);
     assert.equal(reply?.inReplyTo, `https://blog.example/comment/${id}/`);
     assert.match(reply.html, /<strong>Ada<\/strong>/);
@@ -244,7 +247,7 @@ describe('the comments screen', () => {
       [COMMENT_ADMIN_FIELDS.status]: 'pending',
     });
 
-    assert.equal(cms.admin.listCommentsFor('hello-world').length, 1);
+    assert.equal(cms.admin.listCommentsFor('/2026/09/hello-world/').length, 1);
   });
 
   it('shows how many comments are waiting on the dashboard', async () => {

@@ -99,7 +99,7 @@ export function createReplyNotices(options: CreateReplyNoticesOptions): ReplyNot
 
     queueNoticesFor(written) {
       if (written.kind !== 'comment' || !written.approved) return;
-      const post = store.getBySlug(written.slug);
+      const post = store.getByPermalink(written.permalink);
       if (post === undefined || admin.getComment(written.id)?.source !== 'comment') return;
       const permalink = absoluteUrl(post.permalink, config.baseUrl);
       tell(store.listRepliesTo(commentNames(written.id, permalink, config.baseUrl)));
@@ -120,7 +120,6 @@ function noticeOf(
   const user = userForAuthor(listUsers(config.dataDir), reply.author);
   return {
     id: reply.permalink,
-    slug: post.slug,
     permalink: post.permalink,
     source: 'comment',
     kind: 'reply',

@@ -36,7 +36,7 @@ visitor can reply from their own site instead.
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `action`                   | Where the form posts. One fixed path. The post is sent as a field.                                                                                                       |
 | `fields`                   | The name each field is submitted under: `post`, `name`, `email`, `url`, `body`, `inReplyTo`, `trap`, `loaded`, `notify`, `csrf`, `listed`. Use these, not literal names. |
-| `post`                     | The post's slug, for the hidden field.                                                                                                                                   |
+| `post`                     | The post's permalink, for the hidden field. A form that sends the post's slug is accepted while one served post has that slug.                                           |
 | `loaded`                   | When this form was rendered, in epoch milliseconds, for the hidden field. A submission that comes back too fast is refused.                                              |
 | `values`                   | The field values: empty on a new form, the submitted values on a refused one.                                                                                            |
 | `problems`                 | One message per field the visitor must correct: `name`, `email`, `url`, `body`.                                                                                          |

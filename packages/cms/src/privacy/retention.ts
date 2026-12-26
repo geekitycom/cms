@@ -1,6 +1,6 @@
 import type { AdminStore, CommentRecord, RedactedField } from '../store/admin-store.ts';
 import { REDACTED_FIELDS } from '../store/admin-store.ts';
-import { commentSlugs, rewriteComments } from '../comments/records.ts';
+import { commentedPosts, rewriteComments } from '../comments/records.ts';
 import type { ResolvedConfig } from '../config.ts';
 import {
   deleteContactMessage,
@@ -165,9 +165,11 @@ export function createRetentionService(options: CreateRetentionServiceOptions): 
     const records = { admin, contentDir: config.contentDir, dataDir: config.dataDir };
 
     let comments = 0;
-    for (const slug of commentSlugs(config.contentDir)) {
+    const posts = commentedPosts(config.contentDir);
+    for (const { why } of posts.skipped) logger.warn(`Comments not swept: ${why}`);
+    for (const permalink of posts.permalinks) {
       try {
-        const changed = await rewriteComments(records, slug, (comment) =>
+        const changed = await rewriteComments(records, permalink, (comment) =>
           expireComment(comment, policy, now),
         );
         comments += changed.length;

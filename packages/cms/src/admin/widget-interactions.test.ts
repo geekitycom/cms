@@ -49,7 +49,6 @@ async function comment(cms: Cms, overrides: Partial<NewComment>): Promise<string
   const written = await addComment(
     { admin: cms.admin, contentDir: cms.config.contentDir, dataDir: cms.config.dataDir },
     {
-      slug: 'hello',
       permalink: '/2026/10/hello/',
       source: 'comment',
       kind: 'reply',

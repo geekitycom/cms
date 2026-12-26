@@ -97,7 +97,6 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
 
       const comment: PublishedComment = {
         id: repliesKey(reply.id),
-        slug: post.slug,
         permalink: post.permalink,
         source: 'activitypub',
         kind: 'reply',

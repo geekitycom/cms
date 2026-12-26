@@ -211,9 +211,9 @@ export function createCommentDigest(options: CreateCommentDigestOptions): Commen
     comment: PostComment,
     cited: CitedPageReader | undefined,
   ): { title: string; url: string } {
-    const document = store.getBySlug(comment.slug);
+    const document = store.getByPermalink(comment.permalink);
     return {
-      title: document === undefined ? comment.slug : postLabel(document, cited),
+      title: document === undefined ? comment.permalink : postLabel(document, cited),
       url: absoluteUrl(comment.permalink, config.baseUrl),
     };
   }

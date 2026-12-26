@@ -216,8 +216,8 @@ function faultStringOf(text: string): string {
   );
 }
 
-function mentionsOf(cms: Cms, slug = 'hello-world'): PostComment[] {
-  return cms.admin.listCommentsFor(slug).filter((one) => one.source === 'webmention');
+function mentionsOf(cms: Cms, permalink = '/2026/09/hello-world/'): PostComment[] {
+  return cms.admin.listCommentsFor(permalink).filter((one) => one.source === 'webmention');
 }
 
 function linkingTo(target: string, words = 'Good post.'): string {
@@ -322,7 +322,7 @@ describe('a valid pingback', () => {
       await faultOf(await ping(cms, 'https://them.example/note', OPEN_PAGE_URL)),
       undefined,
     );
-    const [held] = mentionsOf(cms, 'about');
+    const [held] = mentionsOf(cms, '/about/');
     assert.doesNotMatch(await (await cms.app.request('/about/')).text(), /them\.example\/note/);
 
     await updateComment(
@@ -359,7 +359,7 @@ describe('a valid pingback', () => {
     assert.equal(await faultOf(await ping(cms, 'https://them.example/note', target)), undefined);
 
     assert.deepEqual(
-      mentionsOf(cms, 'café').map((one) => one.url),
+      mentionsOf(cms, '/2026/09/café/').map((one) => one.url),
       ['https://them.example/note'],
     );
   });
@@ -372,7 +372,7 @@ describe('a valid pingback', () => {
     assert.equal(await faultOf(await ping(cms, 'https://them.example/note', copy)), undefined);
 
     assert.deepEqual(
-      mentionsOf(cms, 'copied').map((one) => one.url),
+      mentionsOf(cms, '/2026/09/copied/').map((one) => one.url),
       ['https://them.example/note'],
     );
   });

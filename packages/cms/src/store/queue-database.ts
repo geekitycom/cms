@@ -1,12 +1,11 @@
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
+import { BUSY_TIMEOUT_MS } from '../cache.ts';
 import { QUEUE, dataPath } from '../files/data-files.ts';
 import type { WaitingDelivery } from './deliveries.ts';
 
 export const FEDERATION_QUEUE_TABLE = 'federation_messages';
-
-const BUSY_TIMEOUT_MS = 5000;
 
 export function queueFile(dataDir: string): string {
   return dataPath(dataDir, QUEUE);

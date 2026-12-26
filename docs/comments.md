@@ -5,9 +5,14 @@
 A visitor can comment on a post on the page. Comments appear in the same thread
 as fediverse replies, not in a separate section.
 
-Each post's comments are a file, `content/_data/comments/{slug}.json`. A slug
-that is not plain ASCII is percent-encoded in the file name, so `i-♥-rss` is
-`i-%E2%99%A5-rss.json`. Each comment holds these fields:
+Each post's comments are a file in `content/_data/comments/`, named after the
+post's permalink. The post at `/2026/07/i-♥-rss/` has
+`2026-07-i-rss-42b19e35ee9d0742.json`. The first part is the permalink in lower
+case, with a hyphen for each run of characters other than a-z and 0-9, cut to
+80 characters. The last part is the first 16 hexadecimal digits of the SHA-256
+of the permalink, so two posts never share a file. The `post` key in the file
+is the permalink. The `comments` key is the list, and each comment holds these
+fields:
 
 - its id, source, kind and status
 - its author
@@ -24,10 +29,50 @@ Because comments are files:
   from the files on every boot.
 
 The commenter's email is not in that file. Everything under `content/` is
-published and goes into git, so the email is in `data/comments/{slug}.json`
-(mode `0600`), keyed by comment id. On a site upgrading from a version that kept
-the email in the comment file, the next boot moves it there. The next boot also
-moves an email that someone typed into a comment file by hand.
+published and goes into git, so the email is in a file of the same name in
+`data/comments/` (mode `0600`), keyed by comment id. On a site upgrading from a
+version that kept the email in the comment file, the next boot moves it there.
+The next boot also moves an email that someone typed into a comment file by
+hand. It removes an email whose comment is in no comment file, and logs how
+many it removed. While any comment file cannot be read, it removes none.
+
+When a post's permalink changes, its comments and emails move to the file for
+the new permalink. The server finds the new permalink from the edit when the
+file kept its name, or from the post's `redirect_from`. If another post has the
+old permalink by then, the comments there stay with that post, unless it is in
+the trash. If you rename a post's file and change its permalink outside the
+admin, add the old permalink to `redirect_from`.
+
+Earlier versions named both files after the post's slug, so two posts with the
+same slug shared a file. The next boot renames each file after the permalink of
+its post, and logs how many it renamed. It sorts the comments in a shared file
+as follows:
+
+- A webmention goes to the post it was sent to, when its key was made from the
+  permalink of that post.
+- Every other comment goes to the post the file names, which had the slug when
+  a comment was last saved. The file does not say which post each of these was
+  left on. The server logs a warning that names the posts.
+- If the post the file names no longer exists, they go to the newest post with
+  its slug. If there is none, the file is renamed after the permalink it
+  records.
+
+A post in the trash and a draft still exist. A document that cannot be read,
+for example because its front matter is not valid YAML, may be the post the
+file names. So while any document cannot be read, a file whose post is not
+found keeps its old name. The server logs a warning that names the comment
+file, its post and the documents, and tries again at the next boot. Until then:
+
+- The site shows the comments in the file on the post the file names.
+- A new comment on that post goes to a file with the new name. The two files
+  become one when the old one is renamed.
+- The comments in the old file cannot be approved, edited or deleted. The
+  attempt is refused with an error that names the file.
+- The retention sweep and an erasure request skip the old file and name it.
+- An Eleventy build does not show the comments in the old file.
+
+A comment file that does not parse, or whose emails do not, keeps its name
+until it is repaired.
 
 If either file for a post does not parse as JSON, for example after a hand edit
 or a git merge conflict, the server does not write to it or remove it. A new
@@ -48,6 +93,30 @@ An entry that parses but is not an object, or has no `id` or no author `name`,
 is not shown or indexed. Every write to that post keeps it in the file,
 unchanged, after the comments it can read, and keeps the email `data/` holds
 under its `id`. Add the missing field to bring it back.
+
+### Writing comments from a command
+
+A plugin command such as `geekity import wordpress` can write comments
+while the site is running. The command and the server take turns on each file.
+A writer creates `<file>.lock` beside the comment file, reads the file, writes
+it, updates the index and removes the lock. The other writer waits until the
+lock is gone. If a process stops without removing its lock, the next writer
+removes it: at once when the process has ended, or when the lock is 10 seconds
+old.
+
+A write to the database waits up to 5 seconds for another process to finish its
+own write, and then fails.
+
+A rebuild of the index reads the comment files while it holds the database
+against other writers. A comment that a command saves during a rebuild is
+therefore in the index afterwards.
+
+If no server is running, the command first does the boot steps above: it moves
+emails out of comment files, gives old comments their keys, renames old files
+and reads the files into the index. If a server is running, the command skips
+these steps, because the server did them when it started. To have a hand edit
+read into the index of a running site, restart the site or use
+[**Tools > Content index**](content.md#rebuilding-the-index-from-the-admin).
 
 ### Keys
 
@@ -393,7 +462,8 @@ across a `geekity rebuild`.
 
 Commenters get reply notices. The form offers "email me when somebody replies
 to this", but only on a site that can send mail. Ticking it stores
-`notify: true` beside the commenter's address in `data/comments/{slug}.json`.
+`notify: true` beside the commenter's address in the post's file in
+`data/comments/`.
 The site never renders the address or the flag: not on the page, not in the
 JSON or Markdown representations, and not in the comments feeds.
 

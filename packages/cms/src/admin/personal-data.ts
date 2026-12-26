@@ -126,10 +126,10 @@ export function erasedMessage(report: PersonalDataReport): string {
   return `${said}${optedOut}${unreadable === undefined ? '' : ` ${unreadable}`}`;
 }
 
-function unreadableMessage(slugs: readonly string[]): string | undefined {
-  if (slugs.length === 0) return undefined;
+function unreadableMessage(posts: readonly string[]): string | undefined {
+  if (posts.length === 0) return undefined;
   return (
-    `The comments on ${slugs.join(', ')} could not be read and were left as they are. ` +
+    `The comments on ${posts.join(', ')} could not be read and were left as they are. ` +
     'Repair those files and look again.'
   );
 }

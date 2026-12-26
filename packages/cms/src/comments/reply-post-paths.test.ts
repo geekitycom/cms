@@ -249,7 +249,11 @@ describe('a reply from the moderation screen (AC #1)', () => {
     assert.equal(created.extra['visibility'], 'unlisted');
     assert.equal(created.author, ADA.username);
     assert.equal(created.body.trim(), 'Answering from the queue.');
-    assert.equal(cms.admin.listCommentsFor('hello-world').length, 1, 'no comment was added');
+    assert.equal(
+      cms.admin.listCommentsFor('/2026/09/hello-world/').length,
+      1,
+      'no comment was added',
+    );
 
     const html = await page(cms, POST_URL);
     const ann = html.indexOf(`id="comment-${ANN}"`);

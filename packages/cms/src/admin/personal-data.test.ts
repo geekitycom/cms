@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
-import { commentEmailsFile } from '../comments/records.ts';
+import { commentEmailsFile, commentsFile } from '../comments/records.ts';
 import { addContactMessage, readContactMessage } from '../contact/records.ts';
 import type { Cms } from '../index.ts';
 import { addCommentOptOut, hasOptedOut } from '../notifications/optouts.ts';
@@ -55,7 +55,7 @@ async function erasureSite(): Promise<{
     `---\ntitle: Hello world\ndate: '2026-09-19T09:00:00Z'\npermalink: ${PERMALINK}\n---\n\nWords.\n`,
     'utf8',
   );
-  const file = path.join(contentDir, '_data', 'comments', 'hello-world.json');
+  const file = commentsFile(contentDir, PERMALINK);
   await writeFile(
     file,
     `${JSON.stringify(
@@ -136,7 +136,7 @@ describe('Tools > Personal data', () => {
     const written = await readFile(file, 'utf8');
     assert.doesNotMatch(written, /ada\.example/, 'their website is nowhere in the file');
     assert.doesNotMatch(written, /"Ada"/, 'nor their name');
-    const emails = await readFile(commentEmailsFile(dataDir, 'hello-world'), 'utf8');
+    const emails = await readFile(commentEmailsFile(dataDir, '/2026/09/hello-world/'), 'utf8');
     assert.doesNotMatch(emails, /ada@example\.com/i, 'nor their address in data/');
     assert.match(emails, /grace@example\.com/, 'somebody else’s address is untouched');
 

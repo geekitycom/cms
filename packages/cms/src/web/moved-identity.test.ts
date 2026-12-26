@@ -6,6 +6,7 @@ import { after, describe, it } from 'node:test';
 import { fieldsOf, saveUrlOf } from '../admin/__testing__/editor-form.ts';
 import { sandbox, signedIn } from '../admin/__testing__/harness.ts';
 import type { Browser } from '../admin/__testing__/harness.ts';
+import { commentFileName } from '../comments/records.ts';
 import { repliesKey } from '../content/guids.ts';
 import type { Cms, DocumentChangeHook } from '../index.ts';
 import { heldDebounce } from '../__testing__/debounce.ts';
@@ -226,7 +227,9 @@ describe('a moved document keeps its whole identity (TASK-332)', () => {
       await landed;
 
       const comments = path.join(contentDir, '_data', 'comments');
-      const file = JSON.parse(await readFile(path.join(comments, 'hello.json'), 'utf8')) as {
+      const file = JSON.parse(
+        await readFile(path.join(comments, commentFileName(POST)), 'utf8'),
+      ) as {
         post: string;
       };
       assert.equal(file.post, POST, 'the comments stay with the post at their URL');
@@ -246,13 +249,13 @@ describe('a moved document keeps its whole identity (TASK-332)', () => {
     const { cms } = await site({
       onDocumentChange: (change) => {
         if (change.origin === 'admin' && change.next?.slug === 'greetings') {
-          heard.push(opened.cms?.admin.listCommentsFor('greetings').length ?? -1);
+          heard.push(opened.cms?.admin.listCommentsFor('/2026/09/greetings/').length ?? -1);
         }
       },
     });
     opened.cms = cms;
     await edit(cms, '/admin/posts/hello', { slug: 'greetings' });
-    assert.deepEqual(heard, [1], 'the hook finds Ada under the new slug');
+    assert.deepEqual(heard, [1], 'the hook finds Ada at the new permalink');
   });
 
   it('takes the record of the webmentions a post sent along when its slug changes', async () => {

@@ -161,7 +161,6 @@ describe('rebuilding the content index from the admin (TASK-95)', () => {
       { recipient: FIRST_ADMIN.username, receivedAt: '2026-09-19T12:00:00.000Z' },
     );
     await addComment(records, {
-      slug: 'hello-world',
       permalink: PERMALINK,
       source: 'comment',
       kind: 'reply',
@@ -179,7 +178,7 @@ describe('rebuilding the content index from the admin (TASK-95)', () => {
     // leave them. The files that are the source of all three are untouched.
     cms.admin.replaceFollowers([]);
     cms.admin.replaceInboxActivities([]);
-    cms.admin.replaceComments([]);
+    cms.admin.replaceComments(() => []);
 
     await rebuild(agent, token);
 

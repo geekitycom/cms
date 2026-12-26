@@ -56,7 +56,6 @@ async function comment(cms: Cms, title: string, overrides: Partial<NewComment> =
   await addComment(
     { admin: cms.admin, contentDir: cms.config.contentDir, dataDir: cms.config.dataDir },
     {
-      slug: slugOf(title),
       permalink: `/2026/10/${slugOf(title)}/`,
       source: 'comment',
       kind: 'reply',

@@ -78,6 +78,7 @@
  * URLs still match, and builds them again with the default theme's layouts.
  */
 
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 /** The content subdirectory that holds dated posts; everything else is a page. */
@@ -423,9 +424,9 @@ function guessedNameOf(actorId) {
 }
 
 /**
- * One post's stored comments, as `content/_data/comments/{slug}.json` says
- * them (TASK-50), whatever their status. The file is named by the slug
- * percent-encoded, which is the slug itself for one that is plain ASCII.
+ * One post's stored comments, as its file in `content/_data/comments/` says
+ * them, whatever their status. The name is built from the permalink exactly as
+ * the CMS builds it.
  *
  * Read from disk rather than through Eleventy's data cascade on purpose. A
  * namespaced `_data/comments/` directory would arrive as a global called
@@ -436,14 +437,20 @@ function guessedNameOf(actorId) {
  * parse is treated the same way: a build should not fail over one broken
  * comment file, which is the rule the CMS applies to it too.
  */
-function storedCommentsFor(slug) {
-  if (typeof slug !== 'string' || slug === '') return [];
+function storedCommentsFor(permalink) {
+  if (typeof permalink !== 'string' || permalink === '') return [];
+
+  const readable = permalink
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 80)
+    .replace(/^-|-$/g, '');
+  const digits = createHash('sha256').update(permalink).digest('hex').slice(0, 16);
+  const name = `${readable === '' ? '' : `${readable}-`}${digits}.json`;
 
   let parsed;
   try {
-    parsed = JSON.parse(
-      readFileSync(`content/_data/comments/${encodeURIComponent(slug)}.json`, 'utf8'),
-    );
+    parsed = JSON.parse(readFileSync(`content/_data/comments/${name}`, 'utf8'));
   } catch {
     return [];
   }
@@ -495,7 +502,7 @@ function activitiesIn(inbox) {
  * hidden comment with no visible reply under it gets no placeholder, and a
  * placeholder is not counted as a reply.
  */
-function conversationIn(inbox, objectId, slug) {
+function conversationIn(inbox, objectId, permalink) {
   const empty = {
     replies: [],
     likes: [],
@@ -586,7 +593,7 @@ function conversationIn(inbox, objectId, slug) {
   // came from, so its `url` is that page rather than an anchor here; a repost
   // is a boost by another name and joins them; and a mention is neither an
   // answer nor a reaction, so it gets a list of its own.
-  for (const stored of storedCommentsFor(slug)) {
+  for (const stored of storedCommentsFor(permalink)) {
     if (stored.status !== 'approved') {
       held.set(stored.id, stored.inReplyTo ?? root);
       continue;
@@ -1215,11 +1222,11 @@ export default function (eleventyConfig) {
     if (permalink !== undefined) data.permalink = permalink;
   });
 
-  // The slug the CMS knows a document by: the permalink's last segment. It is
-  // what names the document's comment file under `content/_data/comments/`,
-  // and the `conversation` filter below takes it as its second argument.
+  // The slug and the permalink the CMS knows a document by. The permalink is
+  // copied because the next preprocessor changes the homepage's to `/`.
   eleventyConfig.addPreprocessor('geekity-slug', 'md', (data) => {
     data.geekitySlug = slugOf(data);
+    data.geekityPermalink = data.permalink;
   });
 
   // WordPress's Reading choice, which the CMS keeps in `site.json` as two page
@@ -1235,8 +1242,8 @@ export default function (eleventyConfig) {
   //     {% for post in collections.post | reverse %}…{% endfor %}
   //     {% endif %}
   //
-  // It runs after the slug preprocessor, because the slug is read off the
-  // permalink this is about to change.
+  // It runs after the preprocessor above, which reads the permalink this is
+  // about to change.
   eleventyConfig.addPreprocessor('geekity-front-page', 'md', (data) => {
     const { homepage, postsPage } = readingPages(data.site);
     if (homepage === '' || isPost(data.page?.inputPath ?? '')) return;
@@ -1315,19 +1322,19 @@ export default function (eleventyConfig) {
   // whole log is in memory as `federation.inbox`, so this is a filter rather
   // than a collection:
   //
-  //     {% set conversation = federation.inbox | conversation(activityStreams, geekitySlug) %}
+  //     {% set conversation = federation.inbox | conversation(activityStreams, geekityPermalink) %}
   //     {% for reply in conversation.replies %}…{% endfor %}
   //
-  // The second argument is the post's slug, which is what names its comment
+  // The second argument is the post's permalink, which is what names its comment
   // file under `content/_data/comments/`: the approved comments there are
   // threaded in with the fediverse replies, exactly as the CMS threads them.
-  // `geekitySlug` is put on the context by the preprocessor above.
+  // `geekityPermalink` is put on the context by the preprocessor above.
   //
   // What comes back is `{ replies, likes, boosts, mentions, counts }`, with `replies`
   // nested by `inReplyTo` and every `content` already sanitised. The shape is
   // documented in docs/theme/conversation.md in the repository.
-  eleventyConfig.addFilter('conversation', (inbox, objectId, slug) =>
-    conversationIn(inbox, objectId, slug),
+  eleventyConfig.addFilter('conversation', (inbox, objectId, permalink) =>
+    conversationIn(inbox, objectId, permalink),
   );
 
   // Eleventy builds a collection from every value of `tags` by itself. The

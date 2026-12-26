@@ -26,14 +26,14 @@ export function documentNamed(
     const key = commentKeyAt(named.pathname);
     if (key !== undefined) {
       const comment = context.admin.getComment(key);
-      return comment === undefined ? undefined : context.store.getBySlug(comment.slug);
+      return comment === undefined ? undefined : context.store.getByPermalink(comment.permalink);
     }
     return ownDocumentNamed(context, named.href);
   }
 
   const comment =
     context.admin.listCommentsAt(named.href)[0] ?? heldComment(context.admin, named.href);
-  if (comment !== undefined) return context.store.getBySlug(comment.slug);
+  if (comment !== undefined) return context.store.getByPermalink(comment.permalink);
 
   for (const activity of context.admin.listActivitiesAbout([named.href])) {
     const reply = replyFrom(activity);
@@ -73,7 +73,7 @@ export function commentedPost(
 ): Document | undefined {
   const stored = context.admin.getComment(key);
   if (stored?.source !== 'comment' || stored.status !== 'approved') return undefined;
-  return context.store.getBySlug(stored.slug);
+  return context.store.getByPermalink(stored.permalink);
 }
 
 // A post migrated from WordPress keeps the `?p=813` object id its followers

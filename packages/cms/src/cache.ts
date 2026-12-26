@@ -26,6 +26,12 @@ import { messageOf } from './util/errors.ts';
  */
 export const DATABASE_SUFFIXES: readonly string[] = ['', '-wal', '-shm'];
 
+/**
+ * How long a statement waits for another process's write. Shorter than
+ * `STALE_LOCK_MS`, because a comment is indexed with its file's lock file held.
+ */
+export const BUSY_TIMEOUT_MS = 5000;
+
 /** Where the database lives under `dataDir`. */
 export function databaseFile(dataDir: string): string {
   return dataPath(dataDir, DATABASE);
@@ -214,7 +220,7 @@ export function openDatabase(options: OpenDatabaseOptions): DatabaseSync {
 
   let db: DatabaseSync;
   try {
-    db = new DatabaseSync(file);
+    db = new DatabaseSync(file, { timeout: BUSY_TIMEOUT_MS });
     db.exec('PRAGMA journal_mode = WAL');
     db.exec('PRAGMA foreign_keys = ON');
   } catch (error) {

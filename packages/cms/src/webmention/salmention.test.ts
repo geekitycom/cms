@@ -210,16 +210,20 @@ function records(cms: Cms) {
   return { admin: cms.admin, contentDir: cms.config.contentDir, dataDir: cms.config.dataDir };
 }
 
-function held(cms: Cms, slug = 'hello-world'): PostComment[] {
-  return cms.admin.listCommentsFor(slug);
+function held(cms: Cms, permalink = '/2026/09/hello-world/'): PostComment[] {
+  return cms.admin.listCommentsFor(permalink);
 }
 
-function byUrl(cms: Cms, url: string, slug = 'hello-world'): PostComment | undefined {
-  return held(cms, slug).find((one) => one.url === url);
+function byUrl(
+  cms: Cms,
+  url: string,
+  permalink = '/2026/09/hello-world/',
+): PostComment | undefined {
+  return held(cms, permalink).find((one) => one.url === url);
 }
 
-async function approveAll(cms: Cms, slug = 'hello-world'): Promise<void> {
-  for (const one of held(cms, slug)) {
+async function approveAll(cms: Cms, permalink = '/2026/09/hello-world/'): Promise<void> {
+  for (const one of held(cms, permalink)) {
     await updateComment(records(cms), one.id, { status: 'approved' });
   }
 }
@@ -530,14 +534,14 @@ describe('a nested reply naming a webmention that is not a reply', () => {
         <data class="p-rsvp" value="yes">yes</data></article>`,
     });
     await sendAndSettle(cms, DAN, EVENT_URL);
-    const rsvp = byUrl(cms, DAN, 'camp');
+    const rsvp = byUrl(cms, DAN, '/2026/09/camp/');
     assert.equal(rsvp?.rsvp, 'yes');
     await updateComment(records(cms), rsvp?.id ?? '', { status: 'approved' });
 
     pages.set(SOURCE, { body: sourceTo(EVENT_URL, cite(DAN, 'Mallory', 'Forged RSVP words.')) });
     await sendAndSettle(cms, SOURCE, EVENT_URL);
 
-    const after = byUrl(cms, DAN, 'camp');
+    const after = byUrl(cms, DAN, '/2026/09/camp/');
     assert.equal(after?.kind, rsvp?.kind);
     assert.equal(after?.rsvp, 'yes');
     assert.equal(after?.via, undefined);
@@ -715,7 +719,6 @@ describe('a nested reply whose author link is not a web address', () => {
 
 function nativeComment(values: Partial<NewComment> = {}): NewComment {
   return {
-    slug: 'hello-world',
     permalink: '/2026/09/hello-world/',
     source: 'comment',
     kind: 'reply',
@@ -743,7 +746,7 @@ const TO_UPSTREAM = { source: REPLY_POST_URL, target: UPSTREAM };
 
 describe('sending a salmention (TASK-320)', () => {
   const onReplyPost = (values: Partial<NewComment> = {}): NewComment =>
-    nativeComment({ slug: 're-upstream', permalink: '/2026/09/re-upstream/', ...values });
+    nativeComment({ permalink: '/2026/09/re-upstream/', ...values });
 
   it('re-sends a reply post’s webmention when a reply under it comes, changes or goes (AC #1)', async () => {
     const cms = await site({ webmentionsSend: true });
@@ -838,7 +841,7 @@ describe('sending a salmention (TASK-320)', () => {
       'once for the reply, once for the upstream page’s answer appearing under it',
     );
     assert.equal(
-      cms.admin.listCommentsFor('re-upstream').length,
+      cms.admin.listCommentsFor('/2026/09/re-upstream/').length,
       2,
       'and nothing of its own was copied back',
     );

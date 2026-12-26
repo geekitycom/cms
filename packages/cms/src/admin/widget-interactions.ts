@@ -59,10 +59,10 @@ export const INTERACTIONS_WIDGET: CoreWidget = {
     const comments = admin
       .listLatestCommentsExceptImportedFediverse(RECENT_INTERACTIONS)
       .map((comment): Entry => {
-        const document = store.getBySlug(comment.slug);
+        const document = store.getByPermalink(comment.permalink);
         const kind =
           comment.source === 'webmention' ? WEBMENTION_KINDS[comment.kind] : 'Comment on';
-        const title = document === undefined ? comment.slug : postLabel(document, cited);
+        const title = document === undefined ? comment.permalink : postLabel(document, cited);
         return {
           at: comment.submitted,
           who: comment.author.name,

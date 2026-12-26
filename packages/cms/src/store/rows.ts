@@ -58,8 +58,12 @@ export function countByStatus<S extends string>(
   return counts;
 }
 
-export function inTransaction(db: DatabaseSync, body: () => void): void {
-  db.exec('BEGIN');
+export function inTransaction(
+  db: DatabaseSync,
+  body: () => void,
+  mode: 'DEFERRED' | 'IMMEDIATE' = 'DEFERRED',
+): void {
+  db.exec(`BEGIN ${mode}`);
   try {
     body();
     db.exec('COMMIT');

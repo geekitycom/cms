@@ -259,7 +259,6 @@ describe('the shared editor paths for a wiki page', () => {
     await addComment(
       { admin: cms.admin, contentDir: cms.config.contentDir, dataDir: cms.config.dataDir },
       {
-        slug: 'garden-tools',
         permalink: '/wiki/garden-tools/',
         source: 'comment',
         kind: 'reply',

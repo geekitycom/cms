@@ -631,7 +631,7 @@ export function createWebmentionService(
     heard(written) {
       const document =
         written.kind === 'comment'
-          ? store.getBySlug(written.slug)
+          ? store.getByPermalink(written.permalink)
           : written.about
               .map((url) => options.conversation.documentOf(url))
               .find((found) => found !== undefined);

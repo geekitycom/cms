@@ -239,7 +239,8 @@ const THE_POST: TestItem = {
   ],
 };
 
-const FILE = 'i-%E2%99%A5-rss.json';
+const FILE = '2024-03-i-rss-9a7ab536d2545996.json';
+const SLUG_FILE = 'i-%E2%99%A5-rss.json';
 const PERMALINK = '/2024/03/i-♥-rss/';
 const hex = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 const formerId = (n: number) => `${SITE}/?p=753#comment-${String(n)}`;
@@ -497,7 +498,6 @@ describe('the comments and reactions import', () => {
     await wp.run([THE_POST]);
     const records = { admin: wp.admin, contentDir: wp.contentDir, dataDir: wp.dataDir };
     const live = await addComment(records, {
-      slug: 'i-♥-rss',
       permalink: '/2024/03/i-♥-rss/',
       source: 'comment',
       kind: 'reply',
@@ -769,7 +769,6 @@ describe('the comments and reactions import', () => {
       records: { admin: cms.admin, contentDir: wp.contentDir, dataDir: wp.dataDir },
       origin: 'webmention',
       comment: {
-        slug: 'i-♥-rss',
         permalink: PERMALINK,
         source: 'webmention',
         kind: 'mention',
@@ -823,7 +822,6 @@ describe('the comments and reactions import', () => {
     const booted = await wp.serve();
     const records = { admin: booted.admin, contentDir: wp.contentDir, dataDir: wp.dataDir };
     const native = await addComment(records, {
-      slug: 'i-♥-rss',
       permalink: PERMALINK,
       source: 'comment',
       kind: 'reply',
@@ -888,7 +886,7 @@ describe('the comments and reactions import', () => {
         .every((row) => row.outcome === (/comment 9\b/.test(row.why) ? 'conflict' : 'unchanged')),
     );
     const cms = await wp.serve();
-    assert.equal(cms.admin.listCommentsFor('i-♥-rss').length, imported.length + 1);
+    assert.equal(cms.admin.listCommentsFor(PERMALINK).length, imported.length + 1);
   });
 
   describe('a name WordPress stored as HTML (TASK-341)', () => {
@@ -1008,7 +1006,6 @@ describe('the comments and reactions import', () => {
         content: { markdown: 'Edited here.', html: '<p>Edited here.</p>\n' },
       });
       const live = await addComment(records, {
-        slug: 'i-♥-rss',
         permalink: PERMALINK,
         source: 'comment',
         kind: 'reply',
@@ -1079,6 +1076,196 @@ describe('the comments and reactions import', () => {
     });
   });
 
+  it('gives each of two posts with one slug its own comments back, once their shared file is named by permalink', async () => {
+    const wp = await site();
+    const twin = (id: number, year: number, comments: TestComment[]): TestItem => ({
+      id,
+      slug: 'hello',
+      title: `Hello ${String(year)}`,
+      link: `${SITE}/${String(year)}/03/hello/`,
+      dateGmt: `${String(year)}-03-05 10:00:00`,
+      comments,
+    });
+    const left = (id: number, author: string): TestComment => ({
+      id,
+      type: 'comment',
+      author,
+      authorEmail: `${author.toLowerCase()}@example.com`,
+      content: `${author} was here.`,
+    });
+    const items = [
+      twin(1, 2023, [left(1, 'Old'), left(2, 'Deleted')]),
+      twin(2, 2024, [left(3, 'New')]),
+    ];
+    await wp.run(items);
+    const plugin = pluginSite({
+      admin: wp.admin,
+      config: resolveConfig(
+        { contentDir: wp.contentDir, dataDir: wp.dataDir, baseUrl: SITE },
+        { env: {} },
+      ),
+    });
+    const [older, newer] = ['/2023/03/hello/', '/2024/03/hello/'];
+    const names = [older, newer].map((permalink) => path.basename(plugin.comments(permalink).file));
+
+    // As a release that named files by slug left it: both posts in hello.json,
+    // one entry in the record, and one comment deleted here since.
+    const recordFile = path.join(
+      wp.dataDir,
+      'plugins',
+      '@geekity',
+      'plugin-wordpress',
+      'import.json',
+    );
+    const record = JSON.parse(await fs.readFile(recordFile, 'utf8')) as Record<
+      'comments' | 'commentPosts' | 'commentWordPressIds',
+      Record<string, Record<string, string>>
+    >;
+    const shared = (map: Record<string, Record<string, string>>) => ({
+      '_data/comments/hello.json': Object.assign({}, ...Object.values(map)) as Record<
+        string,
+        string
+      >,
+    });
+    await fs.writeFile(
+      recordFile,
+      JSON.stringify({
+        ...record,
+        comments: shared(record.comments),
+        commentWordPressIds: shared(record.commentWordPressIds),
+        commentPosts: { '_data/comments/hello.json': newer },
+      }),
+    );
+    for (const folder of [path.join(wp.contentDir, '_data'), wp.dataDir]) {
+      const files = names.map((name) => path.join(folder, 'comments', name));
+      const parsed = await Promise.all(
+        files.map(
+          async (file) =>
+            JSON.parse(await fs.readFile(file, 'utf8')) as { comments: object | object[] },
+        ),
+      );
+      const [first, second] = parsed.map(({ comments }) => comments);
+      const comments = Array.isArray(first)
+        ? [...(first as { author: { name: string } }[]), ...(second as object[])].filter(
+            (comment) => (comment as { author: { name: string } }).author.name !== 'Deleted',
+          )
+        : { ...first, ...second };
+      await fs.writeFile(
+        path.join(folder, 'comments', 'hello.json'),
+        JSON.stringify({ post: newer, comments }),
+      );
+      for (const file of files) await fs.rm(file);
+    }
+
+    await wp.serve();
+    const authors = (permalink: string) =>
+      plugin.comments(permalink).comments.map(({ author }) => [author.name, author.email]);
+    assert.deepEqual(authors(newer), [
+      ['Old', 'old@example.com'],
+      ['New', 'new@example.com'],
+    ]);
+
+    const rows = await wp.run(items);
+    assert.deepEqual(authors(older), [['Old', 'old@example.com']]);
+    assert.deepEqual(authors(newer), [['New', 'new@example.com']]);
+    assert.deepEqual(
+      rows
+        .filter((row) => row.path?.startsWith('_data/comments/'))
+        .map((row) => [row.path, row.outcome]),
+      [
+        [`_data/comments/${names[0] ?? ''}`, 'unchanged'],
+        [`_data/comments/${names[0] ?? ''}`, 'kept'],
+        [`_data/comments/${names[1] ?? ''}`, 'unchanged'],
+      ],
+    );
+    assert.deepEqual(
+      Object.keys((await wp.record()).comments ?? {}),
+      names.map((name) => `_data/comments/${name}`),
+    );
+  });
+
+  it('brings an imported comment back from a post of this site that shared its slug', async () => {
+    const wp = await site();
+    const item: TestItem = {
+      id: 1,
+      slug: 'hello',
+      title: 'Hello 2023',
+      link: `${SITE}/2023/03/hello/`,
+      dateGmt: '2023-03-05 10:00:00',
+      comments: [{ id: 1, type: 'comment', author: 'Old', authorEmail: 'old@example.com' }],
+    };
+    await wp.run([item]);
+    const plugin = pluginSite({
+      admin: wp.admin,
+      config: resolveConfig(
+        { contentDir: wp.contentDir, dataDir: wp.dataDir, baseUrl: SITE },
+        { env: {} },
+      ),
+    });
+    const [imported, native] = ['/2023/03/hello/', '/2024/03/hello/'];
+    const importedFile = plugin.comments(imported).file;
+    const slugFile = '_data/comments/hello.json';
+
+    // As a release that named files by slug left it: hello.json last written
+    // for the post that was never on WordPress.
+    const document = (title: string, permalink: string) =>
+      `---\ntitle: ${title}\ndate: '2024-03-05T10:00:00Z'\npermalink: ${permalink}\n---\n\nHello.\n`;
+    await fs.writeFile(
+      path.join(wp.contentDir, 'posts', '2024-03-05-native.md'),
+      document('Hello 2024', native),
+    );
+    const held = JSON.parse(await fs.readFile(path.join(wp.contentDir, importedFile), 'utf8')) as {
+      comments: CommentEntry[];
+    };
+    const [old] = held.comments;
+    assert.ok(old !== undefined);
+    const visitor = { ...old, id: 'aaaaaaaaaaaaaaaa', author: { ...old.author, name: 'Visitor' } };
+    await fs.writeFile(
+      path.join(wp.contentDir, slugFile),
+      JSON.stringify({ post: native, comments: [old, visitor] }),
+    );
+    await fs.rm(path.join(wp.contentDir, importedFile));
+    await fs.rename(
+      path.join(wp.dataDir, 'comments', path.basename(importedFile)),
+      path.join(wp.dataDir, 'comments', 'hello.json'),
+    );
+    const recordFile = path.join(
+      wp.dataDir,
+      'plugins',
+      '@geekity',
+      'plugin-wordpress',
+      'import.json',
+    );
+    const record = await fs.readFile(recordFile, 'utf8');
+    await fs.writeFile(recordFile, record.replaceAll(importedFile, slugFile));
+
+    // Another post whose emails cannot be read does not stop the import.
+    const other = plugin.comments('/2024/04/other/').file;
+    await fs.writeFile(
+      path.join(wp.contentDir, other),
+      JSON.stringify({ post: '/2024/04/other/', comments: [] }),
+    );
+    await fs.writeFile(path.join(wp.dataDir, 'comments', path.basename(other)), '{ "comments": ');
+
+    await wp.serve();
+    const authors = (permalink: string) =>
+      plugin.comments(permalink).comments.map(({ author }) => [author.name, author.email]);
+    assert.deepEqual(authors(native), [
+      ['Old', 'old@example.com'],
+      ['Visitor', null],
+    ]);
+
+    const rows = await wp.run([item]);
+    assert.deepEqual(authors(imported), [['Old', 'old@example.com']]);
+    assert.deepEqual(authors(native), [['Visitor', null]]);
+    assert.deepEqual(
+      rows
+        .filter((row) => row.path?.startsWith('_data/comments/'))
+        .map((row) => [row.path, row.outcome]),
+      [[importedFile, 'unchanged']],
+    );
+  });
+
   it('skips a comment on a post the import leaves out, naming it', async () => {
     const wp = await site();
     const rows = await wp.run([
@@ -1098,8 +1285,8 @@ describe('the comments and reactions import', () => {
 /**
  * Turn what this version's import wrote into what plugin-wordpress 0.2.0
  * wrote: each comment's id its WordPress URL, a reply naming its parent's,
- * no migrated flag or origin, and the record keyed by those ids with the hash
- * of each comment as written.
+ * no migrated flag or origin, the files named by the post's slug, and the
+ * record keyed by those ids with the hash of each comment as written.
  */
 async function asImportedBy020(wp: Site): Promise<void> {
   const formerOf = (key: string | null) =>
@@ -1142,7 +1329,7 @@ async function asImportedBy020(wp: Site): Promise<void> {
   const record = JSON.parse(await fs.readFile(recordFile, 'utf8')) as Record<string, unknown>;
   const written = plugin.comments(PERMALINK).comments;
   record['comments'] = {
-    [`_data/comments/${FILE}`]: Object.fromEntries(
+    [`_data/comments/${SLUG_FILE}`]: Object.fromEntries(
       written.map((comment) => [
         comment.id,
         createHash('sha256').update(sorted(comment)).digest('hex'),
@@ -1150,6 +1337,9 @@ async function asImportedBy020(wp: Site): Promise<void> {
     ),
   };
   await fs.writeFile(recordFile, `${JSON.stringify(record, null, 2)}\n`);
+  for (const file of [published, privateFile]) {
+    await fs.rename(file, path.join(path.dirname(file), SLUG_FILE));
+  }
 }
 
 function sorted(value: unknown): string {
