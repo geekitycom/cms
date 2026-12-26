@@ -24,6 +24,7 @@ import type { ConversationReader, ThreadReply } from '../comments/conversation.t
 import { isFederatedDocument } from '../content/served.ts';
 import type { FederationContextData } from './federation.ts';
 import { namesPublic, ownNoteOf } from '../store/inbox-replies.ts';
+import { fitToLog } from './activity-size.ts';
 import { appendInboxActivity, removeInboxActivities } from './records.ts';
 import type { FederationRecords } from './records.ts';
 import type { ReplyReview } from './reply-review.ts';
@@ -46,7 +47,9 @@ import type { SettingsRegistry } from '../settings/types.ts';
  * {@link BACKFILL_INTERVAL_MS} and only while its post is younger than
  * {@link BACKFILL_MAX_AGE_MS}; a reply's collection is read only while it sits
  * at most {@link BACKFILL_DEPTH} levels below the post, and at most
- * {@link BACKFILL_PAGES} pages of it. Nothing runs while a page is served.
+ * {@link BACKFILL_PAGES} pages of it. {@link BACKFILL_COLLECTION_NOTES},
+ * {@link BACKFILL_THREAD_NOTES} and {@link BACKFILL_SWEEP_NOTES} limit the notes.
+ * Nothing runs while a page is served.
  */
 
 /** How often the sweep looks for a thread that is due. */
@@ -63,6 +66,22 @@ export const BACKFILL_DEPTH = 4;
 
 /** How many pages of one collection are read. */
 export const BACKFILL_PAGES = 3;
+
+/** How many of the notes a collection lists are read at a time. */
+export const BACKFILL_COLLECTION_NOTES = 100;
+
+/**
+ * How many notes one thread may have read in a sweep: the ones whose collection
+ * is read and the ones a collection lists. Below {@link BACKFILL_SWEEP_NOTES}, so
+ * that a busy thread leaves something for the next.
+ */
+export const BACKFILL_THREAD_NOTES = 150;
+
+/** How many notes one sweep may read, whatever threads they are in. */
+export const BACKFILL_SWEEP_NOTES = 200;
+
+/** What a reply needs left to have its collection read: itself and one it lists. */
+const NOTES_FOR_ONE_REPLY = 2;
 
 /** How long reading one note and its collection may take. */
 export const BACKFILL_TIMEOUT_MS = 30 * 1000;
@@ -88,14 +107,21 @@ export type RepliesRead =
   | { readonly kind: 'failed'; readonly reason: string }
   | {
       readonly kind: 'read';
-      /** Every id the pages read listed, whether or not it could be read. */
+      /** Every id the pages read listed, whether or not it was read. */
       readonly listed: ReadonlySet<string>;
+      /** The listed ones their own server answered 404 or 410 for. */
+      readonly gone: ReadonlySet<string>;
+      /** How many of the listed ones were read or asked for. */
+      readonly asked: number;
+      /** The listed one to go on after, when some were left for another time. */
+      readonly resumeAfter?: string | undefined;
       /** The listed replies to the note that are public and could be read. */
       readonly notes: readonly FetchedNote[];
       /**
        * Whether the whole collection was read, which is the only time a reply
        * it does not list is known to be dropped. A note that publishes no
-       * collection says nothing either way.
+       * collection says nothing either way, and neither does a collection that
+       * lists nothing without saying that it is empty.
        */
       readonly complete: boolean;
     };
@@ -103,8 +129,19 @@ export type RepliesRead =
 /** A reply the sweep found, by its note and its author. */
 type FetchedReply = Pick<FetchedNote, 'id' | 'actorId'>;
 
+/** Which of the notes a collection lists to read. */
+export interface RepliesWindow {
+  readonly limit: number;
+  /** The listed note to begin after. The first is the beginning when it is not listed. */
+  readonly after?: string | undefined;
+}
+
 /** Read one note's replies. */
-export type RepliesLoader = (noteId: string, signal: AbortSignal) => Promise<RepliesRead>;
+export type RepliesLoader = (
+  noteId: string,
+  signal: AbortSignal,
+  window: RepliesWindow,
+) => Promise<RepliesRead>;
 
 /** How many posts the sweep asks the index for at a time, newest first. */
 const POSTS_PAGE = 50;
@@ -124,13 +161,11 @@ const GONE = new Set([404, 410]);
 export function signedRepliesLoader(
   contextOf: () => Promise<Context<FederationContextData>>,
 ): RepliesLoader {
-  return async (noteId, signal) => {
+  return async (noteId, signal, { limit, after }) => {
     const context = await contextOf();
     const site = new URL(context.data.config.baseUrl).origin;
-    const signed = await siteLoaders(
-      context,
-      AbortSignal.any([signal, AbortSignal.timeout(BACKFILL_TIMEOUT_MS)]),
-    );
+    const ends = AbortSignal.any([signal, AbortSignal.timeout(BACKFILL_TIMEOUT_MS)]);
+    const signed = await siteLoaders(context, ends);
     const documentLoader: DocumentLoader = (url, options) =>
       new URL(url).origin === site
         ? Promise.reject(new Error(`${url} is this site's own`))
@@ -148,9 +183,7 @@ export function signedRepliesLoader(
         return { kind: 'failed', reason: `${noteId} names an id on another server` };
       }
     } catch (thrown) {
-      if (thrown instanceof FetchError && GONE.has(thrown.response?.status ?? 0)) {
-        return { kind: 'gone' };
-      }
+      if (isGone(thrown)) return { kind: 'gone' };
       return { kind: 'failed', reason: messageOf(thrown) };
     }
 
@@ -160,28 +193,32 @@ export function signedRepliesLoader(
     } catch (thrown) {
       return { kind: 'failed', reason: messageOf(thrown) };
     }
-    if (collection === null) return { kind: 'read', listed: new Set(), notes: [], complete: false };
+    if (collection === null) {
+      return {
+        kind: 'read',
+        listed: new Set(),
+        gone: new Set(),
+        asked: 0,
+        notes: [],
+        complete: false,
+      };
+    }
 
-    const listed = new Set<string>();
-    const notes: FetchedNote[] = [];
+    const pages: Collection[] = [];
+    let count = collection.totalItems;
     let current = collection;
-    let pages = 0;
+    let readToEnd = false;
 
     for (;;) {
       // A collection lists its items itself or pages them from `first`.
-      const paged = current instanceof CollectionPage;
-      if (paged || current.itemIds.length > 0) {
-        pages += 1;
-        for (const id of current.itemIds) listed.add(id.href);
-        for await (const item of current.getItems({ ...loaders, suppressError: true })) {
-          const reply = await replyOf(item, noteId, loaders.contextLoader);
-          if (reply !== undefined) notes.push(reply);
-        }
-      }
+      if (current instanceof CollectionPage || current.itemIds.length > 0) pages.push(current);
 
       const following = current instanceof CollectionPage ? current.nextId : current.firstId;
-      if (following === null) return { kind: 'read', listed, notes, complete: true };
-      if (pages >= BACKFILL_PAGES) break;
+      if (following === null) {
+        readToEnd = true;
+        break;
+      }
+      if (pages.length >= BACKFILL_PAGES) break;
 
       let loaded: Collection | null;
       try {
@@ -194,9 +231,59 @@ export function signedRepliesLoader(
       }
       if (loaded === null) break;
       current = loaded;
+      count ??= current.totalItems;
     }
-    return { kind: 'read', listed, notes, complete: false };
+
+    const listed = new Set(pages.flatMap((page) => page.itemIds.map((id) => id.href)));
+    const elsewhere = [...listed].filter((id) => new URL(id).origin !== site);
+    const start = after === undefined ? 0 : elsewhere.indexOf(after) + 1;
+    const window = elsewhere.slice(start, start + limit);
+    const wanted = new Set(window);
+    const asked = new Set<string>();
+    const gone = new Set<string>();
+    const itemLoader: DocumentLoader = async (url, options) => {
+      if (!wanted.has(url) || asked.has(url) || ends.aborted)
+        throw new Error(`${url} is not read now`);
+      asked.add(url);
+      try {
+        return await documentLoader(url, options);
+      } catch (thrown) {
+        if (isGone(thrown)) gone.add(url);
+        throw thrown;
+      }
+    };
+
+    const notes: FetchedNote[] = [];
+    for (const page of pages) {
+      const items = page.getItems({ ...loaders, documentLoader: itemLoader, suppressError: true });
+      for await (const item of items) {
+        const id = item.id?.href;
+        if (id === undefined || !wanted.delete(id)) continue;
+        asked.add(id);
+        const reply = await replyOf(item, noteId, loaders.contextLoader);
+        if (reply !== undefined) notes.push(reply);
+      }
+    }
+
+    // A server that pages its replies and lists none has none. One that gives a
+    // count, or neither items nor pages, may only have stopped listing them.
+    const saysEmpty = count === 0 || (count === null && pages.length > 0);
+    const last = ends.aborted ? ([...asked].at(-1) ?? after) : window.at(-1);
+    const isAtEnd = last !== undefined && last === elsewhere.at(-1);
+    return {
+      kind: 'read',
+      listed,
+      gone,
+      asked: asked.size,
+      notes,
+      complete: readToEnd && (listed.size > 0 || saysEmpty),
+      resumeAfter: isAtEnd || elsewhere.length === 0 ? undefined : last,
+    };
   };
+}
+
+function isGone(thrown: unknown): boolean {
+  return thrown instanceof FetchError && GONE.has(thrown.response?.status ?? 0);
 }
 
 /**
@@ -233,7 +320,7 @@ async function replyOf(
   };
 }
 
-/** Where the service reports a thread it could not read. */
+/** Where the service reports a thread it could not read, or could not read all of. */
 export interface ReplyBackfillLogger {
   warn(message: string): void;
 }
@@ -246,7 +333,7 @@ export interface CreateReplyBackfillOptions {
   readonly config: Pick<ResolvedConfig, 'now' | 'contentDir' | 'dataDir'>;
   readonly settings: Pick<SettingsRegistry, 'values'>;
   readonly load: RepliesLoader;
-  readonly review?: Pick<ReplyReview, 'decide' | 'received' | 'deleted'> | undefined;
+  readonly review?: Pick<ReplyReview, 'decide' | 'received' | 'edited' | 'deleted'> | undefined;
   /** Told the author of every reply logged, so the thread can name them. */
   readonly heard?: ((actorId: string) => void) | undefined;
   /** Defaults to the real interval timer. */
@@ -281,22 +368,51 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
   let handle: unknown;
   let untilStopped = new AbortController();
 
+  /**
+   * Where a limit stopped the last read: by permalink the reply to begin the
+   * thread with, and by note id the listed note to go on after. A restart begins
+   * from the first again.
+   */
+  const nextInThread = new Map<string, string>();
+  const nextInCollection = new Map<string, string>();
+
   async function sweepOnce(): Promise<void> {
     const { signal } = untilStopped;
     const site = await settings.values(SITE);
-    for (const post of recentPosts()) {
+    const due = dueThreads();
+    let left = BACKFILL_SWEEP_NOTES;
+    for (const [at, { permalink, post }] of due.entries()) {
       if (signal.aborted) return;
-      const now = config.now();
-      const key = `${BACKFILL_STATE_PREFIX}${post.permalink}`;
-      const last = Date.parse(admin.getState(key) ?? '');
-      if (!Number.isNaN(last) && now.getTime() - last < BACKFILL_INTERVAL_MS) continue;
+      if (left < NOTES_FOR_ONE_REPLY) {
+        logger.warn(
+          `The reply backfill read ${String(BACKFILL_SWEEP_NOTES - left)} notes, the most for one sweep. ` +
+            `Threads left for the next sweep: ${String(due.length - at)}.`,
+        );
+        return;
+      }
       // Stamped before reading, so a thread whose server fails is not asked
       // again on every sweep.
-      admin.setState(key, now.toISOString());
+      admin.setState(`${BACKFILL_STATE_PREFIX}${permalink}`, config.now().toISOString());
 
       const shown = level(conversation.thread(post, site).replies);
-      await backfill(post.permalink, shown, signal);
+      left -= await backfill(permalink, shown, Math.min(left, BACKFILL_THREAD_NOTES), signal);
     }
+  }
+
+  /**
+   * The threads that are due, the one that waited longest first, so that one the
+   * last sweep did not get to is not passed over again.
+   */
+  function dueThreads(): { permalink: string; post: Document }[] {
+    const now = config.now().getTime();
+    return recentPosts()
+      .map((post) => {
+        const { permalink } = post;
+        const last = Date.parse(admin.getState(`${BACKFILL_STATE_PREFIX}${permalink}`) ?? '');
+        return { permalink, post, last: Number.isNaN(last) ? -Infinity : last };
+      })
+      .filter(({ last }) => now - last >= BACKFILL_INTERVAL_MS)
+      .sort((left, right) => (left.last === right.last ? 0 : left.last - right.last));
   }
 
   /** The served posts younger than {@link BACKFILL_MAX_AGE_MS}, newest first. */
@@ -316,23 +432,41 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
     }
   }
 
-  async function read(noteId: string, signal: AbortSignal): Promise<RepliesRead> {
+  async function read(noteId: string, limit: number, signal: AbortSignal): Promise<RepliesRead> {
     try {
-      return await load(noteId, signal);
+      return await load(noteId, signal, { limit, after: nextInCollection.get(noteId) });
     } catch (thrown) {
       return { kind: 'failed', reason: messageOf(thrown) };
     }
   }
 
+  /** Read a thread, `limit` notes of it at most. Returns how many it read. */
   async function backfill(
     permalink: string,
-    queue: { id: string; depth: number }[],
+    shown: readonly { id: string; depth: number }[],
+    limit: number,
     signal: AbortSignal,
-  ): Promise<void> {
-    const asked = new Set(queue.map(({ id }) => id));
+  ): Promise<number> {
+    const first = Math.max(
+      0,
+      shown.findIndex(({ id }) => id === nextInThread.get(permalink)),
+    );
+    const queue = [...shown.slice(first), ...shown.slice(0, first)];
+    nextInThread.delete(permalink);
+    let used = 0;
     for (let parent = queue.shift(); parent !== undefined; parent = queue.shift()) {
-      const found = await read(parent.id, signal);
-      if (signal.aborted) return;
+      if (limit - used < NOTES_FOR_ONE_REPLY) {
+        nextInThread.set(permalink, parent.id);
+        logger.warn(
+          `Read ${String(used)} notes of the thread at ${permalink}, the most for now. ` +
+            `The rest is for its next turn.`,
+        );
+        break;
+      }
+      const room = Math.min(limit - used - 1, BACKFILL_COLLECTION_NOTES);
+      const found = await read(parent.id, room, signal);
+      if (signal.aborted) return used;
+      used += 1 + (found.kind === 'read' ? found.asked : 0);
 
       if (found.kind === 'failed') {
         logger.warn(
@@ -348,12 +482,26 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
         continue;
       }
 
+      if (found.resumeAfter === undefined) {
+        nextInCollection.delete(parent.id);
+      } else {
+        nextInCollection.set(parent.id, found.resumeAfter);
+        logger.warn(
+          `Read ${String(found.asked)} of the ${String(found.listed.size)} replies ${parent.id} lists. ` +
+            `The rest is for the next turn of its thread.`,
+        );
+      }
+
       for (const note of found.notes) {
         if (
           createsOf(note.id).some((activity) => carriesNoteOf(activity, note.actorId)) ||
           heldComment(admin, note.id) !== undefined
-        )
+        ) {
+          // Cut as the log cuts it, so a long note does not look edited.
+          const now = isFetched(note) ? fitToLog(createOf(note)) : undefined;
+          if (now !== undefined) await options.review?.edited(note.actorId, now);
           continue;
+        }
         const logged = await appendInboxActivity(records, createOf(note), {
           fetched: true,
           receivedAt: config.now().toISOString(),
@@ -362,29 +510,31 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
         if (logged === undefined) continue;
         await options.review?.received(logged);
         options.heard?.(note.actorId);
-        if (parent.depth < BACKFILL_DEPTH) {
-          asked.add(note.id);
+        if (
+          parent.depth < BACKFILL_DEPTH &&
+          admin.replyDecisions([logged.id]).get(logged.id) === 'shown'
+        ) {
           queue.push({ id: note.id, depth: parent.depth + 1 });
         }
       }
 
-      const answers = fetchedRepliesTo(permalink, parent.id);
-      if (found.complete) {
-        await remove(
-          permalink,
-          answers.filter(({ id }) => !found.listed.has(id)),
-        );
-      }
-      // One that waits for review is asked about only here. A collection can go on
-      // listing a note that is gone.
-      const readable = new Set(found.notes.map(({ id }) => id));
-      for (const reply of answers) {
-        if (!found.listed.has(reply.id) || readable.has(reply.id) || asked.has(reply.id)) continue;
-        const { kind } = await read(reply.id, signal);
-        if (signal.aborted) return;
-        if (kind === 'gone') await remove(permalink, [reply]);
-      }
+      // A collection can go on listing a note that is gone.
+      await remove(
+        permalink,
+        fetchedRepliesTo(permalink, parent.id).filter(
+          ({ id }) => found.gone.has(id) || (found.complete && !found.listed.has(id)),
+        ),
+      );
     }
+    return used;
+  }
+
+  /** Whether the site has this note only because a sweep read it, as {@link fetchedReplies} says. */
+  function isFetched({ id, actorId }: FetchedReply): boolean {
+    const lines = createsOf(id).filter((activity) => activity.actorId === actorId);
+    if (lines.length > 0) return lines.every(({ fetched }) => fetched);
+    const held = heldComment(admin, id);
+    return held?.actor === actorId && held.migrated !== true;
   }
 
   /** The logged `Create` rows carrying this note, delivered or fetched. */

@@ -34,9 +34,10 @@ import {
   publishedAt,
   REPLY_ACTIVITY_TYPE,
   reviewTargetOf,
+  revisedAt,
   uriOf,
   withoutPrivateObjects,
-  withWords,
+  withRevision,
 } from '../store/inbox-replies.ts';
 import { fitToLog } from './activity-size.ts';
 import { recordFollowerChange } from './follower-history.ts';
@@ -423,12 +424,10 @@ export async function appendInboxActivity(
     const earlier = earlierRow(admin, row);
     if (earlier !== undefined && (fetched || !earlier.fetched)) return { ...earlier, repeat: true };
 
-    const review = await reviewOf(row, earlier, options.review);
-    appendJsonLineSync(
-      inboxFile(contentDir, receivedAt),
-      inboxJson({ ...line, json: row.json, review }),
-    );
-    const logged = admin.logInboxActivity({ ...row, review });
+    const json = earlier === undefined ? row.json : withNewerWords(row.json, earlier.json);
+    const review = await reviewOf({ ...row, json }, earlier, options.review);
+    appendJsonLineSync(inboxFile(contentDir, receivedAt), inboxJson({ ...line, json, review }));
+    const logged = admin.logInboxActivity({ ...row, json, review });
     // A note the site read before its author delivered it is held once: the
     // delivery is what it was told, so the copy it fetched goes.
     if (earlier !== undefined) dropActivities(records, [earlier]);
@@ -455,6 +454,14 @@ function earlierRow(admin: AdminStore, row: NewInboxActivity): InboxActivity | u
     .listActivitiesAbout([note.id])
     .find((held) => isCreateOf(held, note.id, row.actorId) && ownNoteOf(held.json) !== undefined);
   return created ?? (row.activityId === null ? undefined : admin.findInboxActivity(row));
+}
+
+/** A `Create`, with the words of the fetched copy it replaces when its author wrote those later. */
+function withNewerWords(json: string, fetchedCopy: string): string {
+  const at = revisedAt(fetchedCopy);
+  const html = editedNoteOf(fetchedCopy)?.html;
+  if (html === undefined || !(at > revisedAt(json))) return json;
+  return fitToLog(withRevision(json, { html, updated: new Date(at).toISOString() })) ?? json;
 }
 
 /**
@@ -623,24 +630,28 @@ export async function removeNote(
   );
 }
 
-/**
- * Put other words in an account's note, in its log line and in the index. With
- * `review`, the note takes that mark with them.
- */
-export async function rewordNote(
+/** What {@link reviseNote} changes in a note's line. What is absent stays. */
+export interface NoteRevision {
+  readonly html?: string;
+  readonly review?: ReviewMark;
+  /** The date of the newest edit the site has heard of, whether or not it shows it. */
+  readonly updated?: string;
+}
+
+/** Change an account's note in its log line and in the index. */
+export async function reviseNote(
   records: FederationRecords,
   note: { readonly id: string; readonly actor: string },
-  html: string,
-  review?: ReviewMark,
+  { html, review, updated }: NoteRevision,
 ): Promise<void> {
   const { admin, contentDir } = records;
-  const reworded = (row: NewInboxActivity): boolean =>
+  const isIts = (row: NewInboxActivity): boolean =>
     isCreateOf(row, note.id, note.actor) && ownNoteOf(row.json) !== undefined;
   await withLogLock(contentDir, () => {
-    const rows = admin.listActivitiesAbout([note.id]).filter(reworded);
-    const next = (json: string): string => fitToLog(withWords(json, html)) ?? json;
+    const rows = admin.listActivitiesAbout([note.id]).filter(isIts);
+    const next = (json: string): string => fitToLog(withRevision(json, { html, updated })) ?? json;
     rewriteLog(filesOf(contentDir, rows), (line, row) =>
-      reworded(row) ? { ...line, json: next(line.json), review: review ?? line.review } : line,
+      isIts(row) ? { ...line, json: next(line.json), review: review ?? line.review } : line,
     );
     for (const row of rows) {
       admin.replaceActivityJson(row.id, next(row.json), review ?? row.review);

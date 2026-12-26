@@ -2,7 +2,7 @@ import { wordsOf } from '../comments/note-words.ts';
 import { deleteComment, updateComment } from '../comments/records.ts';
 import { repliesKey } from '../content/guids.ts';
 import type { CommentContent, PostComment } from '../store/admin-store.ts';
-import { rewordNote } from './records.ts';
+import { reviseNote } from './records.ts';
 import type { FederationRecords } from './records.ts';
 
 /**
@@ -27,7 +27,7 @@ export async function setWords(
 ): Promise<void> {
   const words = wordsOf(records.admin, note.id, note.actor);
   if (words?.comment !== undefined) await updateComment(records, words.comment.id, { content });
-  else if (words !== undefined) await rewordNote(records, note, content.html);
+  else if (words !== undefined) await reviseNote(records, note, { html: content.html });
 }
 
 /**

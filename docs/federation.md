@@ -91,7 +91,9 @@ They are answered 202 like the rest, and nothing is logged:
   about accounts the site never dealt with. A `Delete` of a note is always
   logged.
 - An `Update` is not logged. It changes the words of the note it is about, or
-  waits for review.
+  waits for review. The note's line in the log takes the date of the edit as its
+  `updated`, also when the edit waits or is refused, so its words can be older
+  than its date. See [Edits](comments.md#fediverse-replies-that-wait-for-review).
 - Every other activity the inbox handles is logged.
 
 A reply can arrive before the reply it answers, so a reply to something the site
@@ -205,7 +207,8 @@ sender made public:
   activity embeds an object that is not public, the log keeps the object's id,
   type and actor and leaves out its words.
 - When an author edits a public reply and the edit is not public, the reply
-  leaves the page, the moderation queue and the log. When an author makes a
+  leaves the page, the moderation queue and the log, unless the site has a later
+  edit of it. When an author makes a
   private reply public, the reply shows only after its server delivers it again
   as a `Create`, or the reply backfill reads it.
 
@@ -805,12 +808,21 @@ Most servers list a note's replies in its `replies` collection. The site reads
 those collections to bring such replies in. The sweep starts when the site
 starts serving and runs every hour, within these limits:
 
-| Limit    | Value    | Meaning                                                                                               |
-| -------- | -------- | ----------------------------------------------------------------------------------------------------- |
-| Interval | 6 hours  | How long a thread is left alone after it was read.                                                    |
-| Age      | 30 days  | How old a post gets before its thread is no longer read, by the post's date.                          |
-| Depth    | 4 levels | How far below the post a fediverse reply may sit and still have its collection read.                  |
-| Pages    | 3        | How many pages of one collection are read. Mastodon's first page holds the author's own replies only. |
+| Limit      | Value     | Meaning                                                                                                                     |
+| ---------- | --------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Interval   | 6 hours   | How long a thread is left alone after it was read.                                                                          |
+| Age        | 30 days   | How old a post gets before its thread is no longer read, by the post's date.                                                |
+| Depth      | 4 levels  | How far below the post a fediverse reply may sit and still have its collection read.                                        |
+| Pages      | 3         | How many pages of one collection are read. Mastodon's first page holds the author's own replies only.                       |
+| Collection | 100 notes | How many of the notes one collection lists are read at a time.                                                              |
+| Thread     | 150 notes | How many notes of one thread are read in a sweep: the replies whose collection is read, and the notes the collections list. |
+| Sweep      | 200 notes | How many notes one sweep reads, in all threads.                                                                             |
+
+When a sweep meets one of the last three limits, it logs a warning. The next
+time the thread is read, 6 hours later, the site goes on from the note where it
+stopped, and begins from the first one again after the last. A restart also makes
+it begin from the first. Threads that a sweep did not get to are read by the next
+sweep, an hour later, before the threads that were read more recently.
 
 Every request is signed as the site's first account, like the actor profile
 fetches. The site keeps a reply only when all of these are true:
@@ -836,21 +848,35 @@ federation screen. Its author's `Delete` removes it.
 The site never logs a note twice. The sweep skips a note that the inbox already
 holds, that the site holds as a
 [migrated comment](comments.md#migrated-comments), or that a moderator deleted. When a note the sweep
-fetched first is later delivered, the delivery replaces the fetched line. The
+fetched first is later delivered, the delivery replaces the fetched line. If the
+fetched copy was edited later than the delivered one, its words stay. The
 site reads an imported fediverse reply's collection by its note id, its
 `origin`.
 
 The site removes a fetched reply, with the fetched replies under it, when:
 
 - its server answers 404 or 410 for it, or
-- a collection read to its end no longer lists it.
+- a collection read to its end no longer lists it. A collection that lists
+  nothing counts when its `totalItems` is 0, or when it has pages and no
+  `totalItems`.
 
 The stored comment goes with it, whether it waits for review or was approved. A
 reply that waits is read again only while the collection it was found in lists it.
+The replies to a reply that waits are not read until it is shown.
+
+**Edits.** The sweep reads a fetched reply again while a collection lists it. When
+its author has edited it, the site takes the new words as if an `Update` had
+arrived, under the [review rule](comments.md#fediverse-replies-that-wait-for-review).
+A copy whose date is older than the edit the site has changes nothing. The date is
+the note's `updated`, or its `published` when it has no `updated`. When the date
+is the same, or there is none, different words count as an edit. This also undoes
+a change you make by hand to the words of a fetched reply. The sweep never
+changes the words of a delivered reply, because its server sends an `Update`.
 
 The site never removes a delivered reply this way. These change nothing: a
-note with no `replies` collection, a server that answers with any other error,
-and a collection cut off by the page limit. The thread keeps what it holds, and
+note with no `replies` collection, a server that answers with any other error, a
+collection that lists nothing but does not say it is empty, and a collection cut
+off by the page limit. The thread keeps what it holds, and
 the sweep moves to the next reply.
 
 The site reads `replies`, not the conversation a note names in `context`

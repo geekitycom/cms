@@ -31,6 +31,7 @@ import {
   quoteFrom,
   replyFrom,
   reviewTargetOf,
+  revisedAt,
   uriOf,
 } from '../store/inbox-replies.ts';
 import type { Quote, Reply } from '../store/inbox-replies.ts';
@@ -46,7 +47,7 @@ import {
   refuseReply,
   removeNote,
   removeRefusedLines,
-  rewordNote,
+  reviseNote,
   showReplies,
 } from './records.ts';
 import type { FederationRecords, LoggedActivity } from './records.ts';
@@ -88,7 +89,8 @@ export interface ReplyReview {
    * Take the new words of a reply or a quote. When the rule is that every reply
    * waits and the note is shown, the edit waits too and the page keeps its
    * words. An edit that is not addressed to the public takes the note off the
-   * site, its log line included.
+   * site, its log line included. One older than an edit that came before it
+   * changes nothing, whatever became of the other.
    */
   edited(actorId: string, json: string): Promise<void>;
   /** Decide the replies that arrived before this document did. */
@@ -375,6 +377,16 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     if (approved?.shown === true) await queueEdit(note, approved, content);
   }
 
+  /** The date of the newest edit of a note that got here, from its log line. `NaN` when it has none. */
+  function newestRevision(note: Note): number {
+    const dates = admin
+      .listActivitiesAbout([note.id])
+      .filter(({ actorId, json }) => actorId === note.actor && ownNoteOf(json)?.id === note.id)
+      .map(({ json }) => revisedAt(json))
+      .filter((at) => !Number.isNaN(at));
+    return dates.length === 0 ? NaN : Math.max(...dates);
+  }
+
   /** Whether the site's approval of a quote stands. A reply needs none, and a stored quote had one. */
   function isApproved(note: Note, words: NoteWords): boolean {
     return (
@@ -399,7 +411,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       words.comment?.permalink ?? conversation.documentOf(words.about ?? '')?.permalink;
     await dropEdits(records, note.id, note.actor);
     if (permalink === undefined || !isApproved(note, words)) {
-      await rewordNote(records, note, content.html, 'waiting');
+      await reviseNote(records, note, { html: content.html, review: 'waiting' });
       if (permalink === undefined && words.about !== undefined) withoutPost.add(words.about);
       return;
     }
@@ -552,12 +564,21 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     async edited(actorId, json) {
       const note = editedNoteOf(json);
       if (note === undefined) return;
+      const own = { id: note.id, actor: actorId };
+      const at = revisedAt(json);
       await queue.run(async () => {
+        const newest = newestRevision(own);
+        if (at < newest) return;
         if (!isPublicActivity(json)) {
-          await removeNote(records, { id: note.id, actor: actorId });
+          await removeNote(records, own);
           await forget(actorId, note.id);
         } else if (note.html !== undefined) {
-          await takeEdit({ id: note.id, actor: actorId }, contentOf(note.html));
+          await takeEdit(own, contentOf(note.html));
+          if (!Number.isNaN(at) && at !== newest) {
+            // A date in the future would turn the author's next edits away.
+            const updated = new Date(Math.min(at, admin.now().getTime())).toISOString();
+            await reviseNote(records, own, { updated });
+          }
         }
       });
     },

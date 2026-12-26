@@ -207,6 +207,9 @@ deletes the stored comment. The sender must be the stored comment's `actor`. A
 comment with no `actor` stays. When the account itself is deleted, its imported
 likes and boosts go too.
 
+An edit of an imported fediverse reply by its author changes nothing here. The
+comment keeps the words it was imported with.
+
 An answer to an imported fediverse note threads under the imported comment. The
 backfill reads that note's `replies` collection by its `origin`.
 
@@ -388,6 +391,15 @@ and the links in the earlier notice no longer work. An edit back to the words on
 the page takes the waiting edit away. When the author deletes the note, or a
 moderator deletes the reply, the edit goes with it. An edit that arrives after
 its author deleted the note is ignored.
+
+Edits can arrive in the wrong order. An edit older than one the site already
+received changes nothing, under any rule. This is also true when the later one
+waits, was refused, or was itself taken back. The date of an edit is the note's
+`updated`, or its `published` when it has no `updated`. When two edits have the
+same date, or one has none, the last to arrive counts. The site keeps the newest
+date in the reply's line in the inbox log, as the note's `updated`. An `Update`
+with no words changes nothing. An `Update` that arrives before the reply it is
+about is ignored.
 
 When a moderator deletes an edit, another `Update` with the same words changes
 nothing, under any rule. An edit with other words is taken as usual.

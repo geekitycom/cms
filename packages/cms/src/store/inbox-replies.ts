@@ -125,13 +125,31 @@ export function editedNoteOf(json: string): { id: string; html?: string } | unde
   return { id, ...(html === undefined ? {} : { html }) };
 }
 
-/** A logged activity with other words in the note it embeds. */
-export function withWords(json: string, html: string): string {
+/** A logged activity with other words, or another `updated`, in the note it embeds. */
+export function withRevision(
+  json: string,
+  { html, updated }: { readonly html?: string | undefined; readonly updated?: string | undefined },
+): string {
   const activity = parsedRecord(json);
   const object = activityObject(json);
   if (activity === undefined || object === undefined) return json;
-  const { contentMap: _contentMap, ...note } = object;
-  return JSON.stringify({ ...activity, object: { ...note, content: html } });
+  const { contentMap: _contentMap, ...wordless } = object;
+  const note = html === undefined ? object : { ...wordless, content: html };
+  return JSON.stringify({
+    ...activity,
+    object: updated === undefined ? note : { ...note, updated },
+  });
+}
+
+/**
+ * When the note an activity embeds was last edited, by its `updated`, else its
+ * `published`. `NaN` when it says neither, which compares as neither older nor
+ * newer than anything.
+ */
+export function revisedAt(json: string): number {
+  const note = activityObject(json);
+  const edited = Date.parse(textOf(note?.['updated']) ?? '');
+  return Number.isNaN(edited) ? Date.parse(textOf(note?.['published']) ?? '') : edited;
 }
 
 /**
