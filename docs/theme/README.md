@@ -45,6 +45,7 @@ themes/default/
     comment.njk       one reply and its answers, as the thread and a comment page print it
     interact.njk      Like, Boost and Reply from the visitor's own server
     comment-form.njk  the form under a post or page that is taking comments
+    comment-closed.njk  the answer to a comment sent after comments closed
     contact-form.njk  the form on a page whose front matter says contact: true
     archive.njk       every post by month, on a page that says archive: true
     blogroll.njk      the blogs the site recommends, on a page that says blogroll: true

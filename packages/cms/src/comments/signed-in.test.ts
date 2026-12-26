@@ -207,24 +207,26 @@ describe('a reply from somebody signed in', () => {
     assert.ok(!(await postPage(agent)).includes('Somebody Else'));
   });
 
-  it('is held to the limit when several are sent at the same time from one address', async () => {
+  it('does not count toward the limit on comments from the same address', async () => {
     const { cms, agent } = await signedInSite({ trustProxy: true });
     const token = tokenIn(await postPage(agent));
     assert.ok(token !== undefined);
+    const from = { 'x-forwarded-for': '198.51.100.7' };
 
-    const responses = await Promise.all(
-      Array.from({ length: COMMENT_RATE_LIMIT + 3 }, (_, n) =>
-        agent.post(
-          COMMENT_POST_PATH,
-          submission(token, { [COMMENT_FIELDS.body]: `Reply ${String(n)}.` }),
-          { 'x-forwarded-for': '198.51.100.7' },
-        ),
-      ),
-    );
+    for (let n = 0; n <= COMMENT_RATE_LIMIT; n += 1) {
+      const words = { [COMMENT_FIELDS.body]: `Reply ${String(n)}.` };
+      const response = await agent.post(COMMENT_POST_PATH, submission(token, words), from);
+      assert.equal(response.status, 303, `reply ${String(n)}`);
+    }
+    assert.equal(replyPosts(cms).length, COMMENT_RATE_LIMIT + 1);
 
-    const statuses = responses.map((response) => response.status);
-    assert.deepEqual(statuses.sort(), [303, 303, 303, 303, 303, 429, 429, 429]);
-    assert.equal(replyPosts(cms).length, COMMENT_RATE_LIMIT);
+    const stranger = browser(cms);
+    const comment = {
+      ...submission(''),
+      [COMMENT_FIELDS.name]: 'Grace',
+      [COMMENT_FIELDS.loaded]: String(NOW.getTime() - 60_000),
+    };
+    assert.equal((await stranger.post(COMMENT_POST_PATH, comment, from)).status, 303);
   });
 });
 

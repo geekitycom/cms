@@ -438,6 +438,29 @@ describe('telling a commenter about a reply (AC #2)', () => {
     assert.match(landing.html, /grace@example\.com/, 'the unsubscribe link names her');
   });
 
+  it('says nothing about a reply to a comment that is no longer on the page', async () => {
+    const box = await site({ email: 'ada@example.com' });
+    const parent = await graceCommented(box);
+    await submit(
+      box,
+      submission({
+        [COMMENT_FIELDS.name]: 'Alan Turing',
+        [COMMENT_FIELDS.email]: 'alan@example.com',
+        [COMMENT_FIELDS.body]: 'I agree.',
+        [COMMENT_FIELDS.inReplyTo]: parent,
+      }),
+    );
+    const moderation = onlyMessage(box.provider);
+    box.provider.clear();
+    const { contentDir, dataDir } = box.cms.config;
+    await updateComment({ admin: box.cms.admin, contentDir, dataDir }, parent, { status: 'spam' });
+
+    await confirm(box, linkFor(moderation, 'approve'));
+
+    assert.equal(stored(box).find((one) => one.inReplyTo === parent)?.status, 'approved');
+    assert.equal(box.provider.sent.length, 0);
+  });
+
   it('says nothing to somebody who never ticked the box', async () => {
     const box = await site({ email: 'ada@example.com' });
     await submit(box, submission());

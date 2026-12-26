@@ -13,26 +13,29 @@ import {
   commentsDirectory,
   contactsIn,
   contactsJson,
+  mergedContact,
 } from './records.ts';
 import type { CommentContact, CommentRecords } from './records.ts';
 
-/** What moving the emails out of `content/` changed. */
+/** What moving the emails and address hashes out of `content/` changed. */
 export interface CommentEmailMigrationReport {
   /** How many comment files were rewritten. */
   files: number;
 }
 
 /**
- * Move every email still in a comment file into `data/`.
+ * Move every email and address hash still in a comment file into `data/`.
  *
- * A site that kept comments before the emails moved has them in
+ * A site that kept comments before these moved has them in
  * `content/_data/comments/`, and a comment file somebody edits by hand may
  * gain one again. Boot calls this before `rebuildCommentIndexes`, so
  * both end up in the private file and out of the published one. It edits each
- * file's JSON as it finds it, taking off `author.email` and `notify` and
- * nothing else, so a key this version does not know and an entry it cannot
- * read survive it. An email `data/` already holds for that comment wins. A file
- * with nothing to take off is not written, so a second boot writes nothing.
+ * file's JSON as it finds it, taking off `author.email`, `notify` and
+ * `addressHash` and nothing else, so a key this version does not know and an
+ * entry it cannot read survive it. An email or a hash `data/` already holds for
+ * that comment wins. The private file is written first, so a boot stopped
+ * between the two loses nothing. A file with nothing to take off is not
+ * written, so a second boot writes nothing.
  *
  * Synchronous, like the other boot migrations, and run before anything else
  * can be writing a comment.
@@ -57,15 +60,17 @@ export function migrateCommentEmails(
     const entries = parsed['comments'].map((entry: unknown) => {
       if (!isRecord(entry)) return entry;
       const author = isRecord(entry['author']) ? entry['author'] : undefined;
-      if (!('notify' in entry) && !(author !== undefined && 'email' in author)) return entry;
+      const holdsEmail = author !== undefined && 'email' in author;
+      if (!holdsEmail && !('notify' in entry) && !('addressHash' in entry)) return entry;
 
       stripped = true;
       const email = nonEmptyStringOrNull(author?.['email']);
+      const addressHash = nonEmptyStringOrNull(entry['addressHash']);
       const id = entry['id'];
-      if (typeof id === 'string' && id !== '' && email !== null) {
-        found.set(id, { email, notify: entry['notify'] === true });
+      if (typeof id === 'string' && id !== '' && (email !== null || addressHash !== null)) {
+        fillIn(found, id, { email, notify: entry['notify'] === true, addressHash });
       }
-      const kept = without(entry, 'notify');
+      const kept = without(without(entry, 'notify'), 'addressHash');
       if (author !== undefined) kept['author'] = without(author, 'email');
       return kept;
     });
@@ -74,17 +79,27 @@ export function migrateCommentEmails(
     const privateFile = dataPath(records.dataDir, COMMENT_EMAILS, name);
     const contacts = contactsOrSkip(privateFile);
     if (contacts === undefined) continue;
-    for (const [id, contact] of found) if (!contacts.has(id)) contacts.set(id, contact);
+    for (const [id, contact] of found) fillIn(contacts, id, contact);
     if (contacts.size > 0) {
       writeFileAtomicallySync(privateFile, contactsJson(contacts), {
         mode: COMMENT_EMAILS_FILE_MODE,
+        durable: true,
       });
     }
-    writeFileAtomicallySync(file, `${JSON.stringify({ ...parsed, comments: entries }, null, 2)}\n`);
+    writeFileAtomicallySync(
+      file,
+      `${JSON.stringify({ ...parsed, comments: entries }, null, 2)}\n`,
+      { durable: true },
+    );
     files += 1;
   }
 
   return { files };
+}
+
+function fillIn(held: Map<string, CommentContact>, id: string, contact: CommentContact): void {
+  const already = held.get(id);
+  held.set(id, already === undefined ? contact : mergedContact(already, contact));
 }
 
 /** What giving the stored comments keys changed. */
@@ -158,8 +173,10 @@ export function migrateCommentKeys(
     if (contacts === undefined) continue;
     const keyed = new Map<string, CommentContact>();
     for (const [id, contact] of contacts) {
-      const key = isKey(id) ? id : repliesKey(id);
-      if (!keyed.has(key) || id === key) keyed.set(key, contact);
+      if (isKey(id)) keyed.set(id, contact);
+    }
+    for (const [id, contact] of contacts) {
+      if (!isKey(id)) fillIn(keyed, repliesKey(id), contact);
     }
     const stale = [...contacts.keys()].some((id) => !isKey(id));
 

@@ -65,6 +65,7 @@ import { currentUsername, documentSite } from '../web/document-site.ts';
 import type { Conflict } from '../content/write.ts';
 import { normalizeBody, serializeDocument } from '../content/writer.ts';
 import type { GeekityEnv } from '../web/env.ts';
+import { pageAsked } from '../web/pagination.ts';
 import { listUsers } from '../site/users.ts';
 import type { User } from '../site/users.ts';
 import { stringOrEmpty, trimmedField } from '../util/forms.ts';
@@ -261,7 +262,7 @@ export function mountDocumentScreens(
   app.get(kind.basePath, (c) => {
     if (c.req.query('status') === UNSAVED) return renderUnsaved(c, kind, render);
     const filter = documentFilter(c.req.query('status'));
-    const pageNumber = Math.max(1, Number(c.req.query('page') ?? '1') || 1);
+    const pageNumber = pageAsked(c.req.query('page'));
     const offset = (pageNumber - 1) * DOCUMENTS_PER_PAGE;
 
     // One row more than fits, so "is there another page" costs no second query.

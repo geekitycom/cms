@@ -10,7 +10,7 @@ import {
 import type { ContactMessage, ContactStatus } from '../contact/records.ts';
 import type { GeekityEnv } from '../web/env.ts';
 import { stringOrEmpty } from '../util/forms.ts';
-import { pageCount } from '../web/pagination.ts';
+import { pageAsked, pageCount } from '../web/pagination.ts';
 import type { AdminRender } from './documents.ts';
 import { flash } from './flash.ts';
 import { formatInTimezone } from './formatting.ts';
@@ -106,15 +106,13 @@ export function mountMessagesScreen(
   app.get(MESSAGES_PATH, (c) => {
     const { dataDir } = c.var.config;
     const status = statusOf(c.req.query('status'));
-    const page = Math.max(1, Math.trunc(Number(c.req.query('page') ?? '1')) || 1);
-
     const counts = countContactMessagesByStatus(dataDir);
+    const pages = pageCount(counts[status], MESSAGES_PER_PAGE);
+    const page = pageAsked(c.req.query('page'), pages);
     const timezone = c.var.siteAtRequestStart.timezone;
     const rows = listContactMessages(dataDir, { status })
       .slice((page - 1) * MESSAGES_PER_PAGE, page * MESSAGES_PER_PAGE)
       .map((message) => messageRow(message, timezone));
-
-    const pages = pageCount(counts[status], MESSAGES_PER_PAGE);
 
     return render(c, ADMIN_TEMPLATES.messages, {
       section: MESSAGES_SECTION,

@@ -64,7 +64,6 @@ interface CommentEntry {
   author: { name: string; url: string | null; avatar: string | null; email?: string };
   content: { markdown: string; html: string };
   submitted: string;
-  addressHash: string | null;
   inReplyTo: string | null;
   url: string | null;
   migrated?: true;
@@ -288,7 +287,6 @@ describe('the comments and reactions import', () => {
         html: `<p>Lovely.</p>\n<p>See <a href="${SITE}/uploads/2024/03/pic-1024x575.jpg" rel="nofollow ugc">my picture</a>.</p>\n`,
       },
       submitted: '2024-03-06T10:00:00.000Z',
-      addressHash: null,
       inReplyTo: null,
       url: null,
       migrated: true,

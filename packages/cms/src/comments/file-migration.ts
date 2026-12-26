@@ -17,6 +17,7 @@ import {
   commentsDirectory,
   contactsIn,
   contactsJson,
+  mergedContact,
 } from './records.ts';
 import type { CommentContact, CommentRecords } from './records.ts';
 
@@ -191,8 +192,9 @@ function jsonOf(value: unknown): string {
 }
 
 /**
- * An email whose comment is in no file is dropped, but only once every comment
- * file has been read: a file that cannot be read may hold the comment.
+ * An email or address hash whose comment is in no file is dropped, but only once
+ * every comment file has been read: a file that cannot be read may hold the
+ * comment.
  */
 function moveEmailsToTheirComments(records: Pick<CommentRecords, 'contentDir' | 'dataDir'>): void {
   const { contentDir, dataDir } = records;
@@ -223,8 +225,12 @@ function moveEmailsToTheirComments(records: Pick<CommentRecords, 'contentDir' | 
     for (const [home, moving] of away) {
       const there = emailsAt(dataDir, home);
       if (there === undefined) continue;
-      writeEmails(dataDir, home, new Map([...moving, ...there]));
-      for (const id of moving.keys()) contacts.delete(id);
+      for (const [id, contact] of moving) {
+        const held = there.get(id);
+        there.set(id, held === undefined ? contact : mergedContact(held, contact));
+        contacts.delete(id);
+      }
+      writeEmails(dataDir, home, there);
       writeEmails(dataDir, name, contacts);
     }
 
@@ -235,7 +241,9 @@ function moveEmailsToTheirComments(records: Pick<CommentRecords, 'contentDir' | 
     dropped += orphans.length;
   }
   if (dropped > 0) {
-    console.log(`Removed the emails of ${String(dropped)} comment(s) that no comment file has.`);
+    console.log(
+      `Removed the emails and address hashes of ${String(dropped)} comment(s) that no comment file has.`,
+    );
   }
 }
 

@@ -11,7 +11,7 @@ import {
   refilledCommentForm,
   valuesOf,
 } from '../comments/form.ts';
-import type { CommentFormContext, CommentViewer } from '../comments/form.ts';
+import type { ClosedCommentContext, CommentFormContext, CommentViewer } from '../comments/form.ts';
 import { drawnFor } from '../comments/page-form.ts';
 import { commentPolicyOf, commentsOpen } from '../comments/policy.ts';
 import { permalinkOwner } from '../comments/records.ts';
@@ -31,7 +31,7 @@ import { readBoundedForm } from './bounded-body.ts';
 import { documentSite } from './document-site.ts';
 import type { GeekityEnv } from './env.ts';
 import { CROSS_SITE_REFUSAL, crossSiteWrite, csrfTokenMatches } from './session.ts';
-import { clientAddress, createLoginThrottle } from './throttle.ts';
+import { clientAddress, createRequestLimit } from './throttle.ts';
 
 /**
  * The one public endpoint comments add: where the form under a post posts to.
@@ -56,11 +56,14 @@ export function mountComments(app: Hono<GeekityEnv>): void {
   let limiter: CommentThrottle | undefined;
 
   function throttle(config: ResolvedConfig): CommentThrottle {
-    limiter ??= createLoginThrottle({
-      attempts: COMMENT_RATE_LIMIT,
-      lockoutSeconds: COMMENT_RATE_WINDOW_SECONDS,
-      now: config.now,
-    });
+    if (limiter === undefined) {
+      const limit = createRequestLimit({
+        requests: COMMENT_RATE_LIMIT,
+        windowSeconds: COMMENT_RATE_WINDOW_SECONDS,
+        now: config.now,
+      });
+      limiter = { take: ([key]) => (key === undefined ? undefined : limit.take(key)) };
+    }
     return limiter;
   }
 
@@ -106,12 +109,10 @@ export function mountComments(app: Hono<GeekityEnv>): void {
       // themselves that it is. Saying so is more honest than pretending the
       // URL is wrong, and a closed post is a state rather than a mistake.
       return page(c, document, 403, viewer, {
-        ...drawnFor(
-          refilledCommentForm(document, valuesOf(form), {}, now),
-          viewer,
-          c.var.challengeWidget,
-        ),
-        error: 'This post is not taking comments any more.',
+        closedComment: {
+          error: 'This post is not taking comments any more.',
+          body: form.body.trim(),
+        },
       });
     }
 
@@ -121,8 +122,6 @@ export function mountComments(app: Hono<GeekityEnv>): void {
         document,
         conversation: c.var.conversation.thread(document, c.var.siteAtRequestStart),
         form,
-        throttle: throttle(config),
-        address: clientAddress(c, config),
       });
       if (answered.kind === 'saved') {
         const reply = c.var.conversation.replyFinder(
@@ -205,34 +204,25 @@ function refusedPage(
   refusal: CommentRefusal,
   now: Date,
 ): Response {
-  if (refusal.kind === 'rate-limited') {
-    c.header('Retry-After', String(refusal.retryAfter));
-    return page(c, document, 429, viewer, {
-      ...drawnFor(
-        refilledCommentForm(document, valuesOf(form), {}, now),
-        viewer,
-        c.var.challengeWidget,
-      ),
-      error: 'That is a lot of comments in a short time. Try again in a few minutes.',
-    });
-  }
-
-  const message =
-    refusal.kind === 'too-quick'
-      ? 'That was posted faster than anybody types. Try again.'
-      : refusal.kind === 'stale'
-        ? 'That form had been open a long time. Here it is again — the words are still there.'
-        : undefined;
-
-  return page(c, document, 400, viewer, {
-    ...drawnFor(
-      refilledCommentForm(document, valuesOf(form), problemsOf(refusal), now),
-      viewer,
-      c.var.challengeWidget,
-    ),
-    ...(message === undefined ? {} : { error: message }),
+  if (refusal.kind === 'rate-limited') c.header('Retry-After', String(refusal.retryAfter));
+  const refilled = refilledCommentForm(
+    document,
+    valuesOf(form),
+    problemsOf(refusal),
+    now,
+    REFUSAL_MESSAGES[refusal.kind],
+    c.var.mailConfigured,
+  );
+  return page(c, document, refusal.kind === 'rate-limited' ? 429 : 400, viewer, {
+    commentForm: drawnFor(refilled, viewer, c.var.challengeWidget),
   });
 }
+
+const REFUSAL_MESSAGES: Partial<Record<CommentRefusal['kind'], string>> = {
+  'rate-limited': 'That is a lot of comments in a short time. Try again in a few minutes.',
+  'too-quick': 'That was posted faster than anybody types. Try again.',
+  stale: 'That form had been open a long time. Here it is again — the words are still there.',
+};
 
 /** The statuses a refused submission is answered with. */
 type RefusalStatus = 400 | 403 | 429;
@@ -242,10 +232,10 @@ function page(
   document: Document,
   status: RefusalStatus,
   viewer: CommentViewer | undefined,
-  form: CommentFormContext,
+  drawn: { commentForm: CommentFormContext } | { closedComment: ClosedCommentContext },
 ): Response {
   c.status(status);
-  return c.html(c.var.renderer.renderDocument(document, { commentForm: form }, viewer));
+  return c.html(c.var.renderer.renderDocument(document, drawn, viewer));
 }
 
 /** The per-field messages a refusal carries, if it carries any. */

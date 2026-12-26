@@ -14,6 +14,8 @@ A layout tests for the key:
 ```njk
 {% if commentForm %}
 {% include "partials/comment-form.njk" %}
+{% elif closedComment %}
+{% include "partials/comment-closed.njk" %}
 {% endif %}
 ```
 
@@ -122,6 +124,18 @@ two places. Do the same in a replacement partial:
   screen reader then reads the message with the field.
 
 [The contact form](contact-form.md) follows the same rules.
+
+A comment sent to a post that has closed gets a `403` with the post and no
+`commentForm`. The context has `closedComment` instead, on that answer only:
+
+| Key     | What it holds                                                                  |
+| ------- | ------------------------------------------------------------------------------ |
+| `error` | That the post is not taking comments any more.                                 |
+| `body`  | The comment as it was typed, so its author can copy it. Empty if it was empty. |
+
+The packaged `partials/comment-closed.njk` prints the error as the same alert
+and the words in a `readonly` textarea. A layout that does not include it shows
+the closed post without either.
 
 ## When somebody is signed in
 

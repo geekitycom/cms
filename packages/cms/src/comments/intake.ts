@@ -4,7 +4,7 @@ import { messageOf } from '../util/errors.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { webmentionKey } from '../content/guids.ts';
 import { slugForPermalink } from '../content/parser.ts';
-import { addComment, deleteComment, isCarried, updateComment } from './records.ts';
+import { addComment, deleteComment, isCarried, updateComment, withWebLinks } from './records.ts';
 import type { CommentRecords } from './records.ts';
 import type { CommentChecker, CommentSubmission, CommentVerdict } from '../forms/checker.ts';
 import type { ChallengeVerdict } from '../forms/challenge.ts';
@@ -158,7 +158,8 @@ export type CommentIntakeOutcome =
  * asked to be told.
  */
 export async function intakeComment(options: IntakeCommentOptions): Promise<CommentIntakeOutcome> {
-  const { records, origin, comment } = options;
+  const { records, origin } = options;
+  const comment = { ...options.comment, author: withWebLinks(options.comment.author) };
 
   // What this site would do about it on its own, which is both what a checker
   // is shown and what `unknown` falls back to.

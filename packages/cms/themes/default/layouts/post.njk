@@ -159,5 +159,7 @@
 {# And only one that is still taking comments has a form (TASK-50). #}
 {% if commentForm %}
 {% include "partials/comment-form.njk" %}
+{% elif closedComment %}
+{% include "partials/comment-closed.njk" %}
 {% endif %}
 {% endblock %}

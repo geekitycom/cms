@@ -3,11 +3,12 @@ import type { Context, Hono } from 'hono';
 import { forgetDeletedReply } from '../federation/reply-review.ts';
 import { postLabel } from '../content/post-type.ts';
 import { isModerationAction, moderateComment } from '../comments/moderate.ts';
+import { guidOf } from '../comments/conversation.ts';
 import { writeReplyPost } from '../comments/reply-post.ts';
 import type { CommentRecords } from '../comments/records.ts';
 import type { GeekityEnv } from '../web/env.ts';
 import { stringOrEmpty } from '../util/forms.ts';
-import { pageCount } from '../web/pagination.ts';
+import { pageAsked, pageCount } from '../web/pagination.ts';
 import { documentSite } from '../web/document-site.ts';
 import { DOCUMENT_SCREENS, documentEditorPath } from './documents.ts';
 import type { AdminRender } from './documents.ts';
@@ -126,8 +127,9 @@ export function mountCommentsScreen(
 
   app.get(COMMENTS_PATH, (c) => {
     const status = statusOf(c.req.query('status'));
-    const page = Math.max(1, Math.trunc(Number(c.req.query('page') ?? '1')) || 1);
     const counts = c.var.admin.countCommentsByStatus();
+    const pages = pageCount(counts[status], COMMENTS_PER_PAGE);
+    const page = pageAsked(c.req.query('page'), pages);
     const rows = c.var.admin
       .listComments({
         status,
@@ -135,8 +137,6 @@ export function mountCommentsScreen(
         offset: (page - 1) * COMMENTS_PER_PAGE,
       })
       .map((comment) => commentRow(c, comment));
-
-    const pages = pageCount(counts[status], COMMENTS_PER_PAGE);
 
     return render(c, ADMIN_TEMPLATES.comments, {
       section: COMMENTS_SECTION,
@@ -239,7 +239,7 @@ export function mountCommentsScreen(
 
     const written = await writeReplyPost(documentSite(c), {
       document,
-      answered: parent,
+      answered: { ...parent, guid: guidOf(parent, c.var.config.baseUrl) },
       body: markdown,
       listed: stringOrEmpty(body[COMMENT_ADMIN_FIELDS.listed]) !== '',
     });

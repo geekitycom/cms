@@ -2681,3 +2681,16 @@ describe('a tag the site already spells another way (TASK-308)', () => {
     assert.doesNotMatch(editor, /this site’s spelling/);
   });
 });
+
+describe('a page number the posts list does not have', () => {
+  it('is answered with a list', async () => {
+    const contentDir = await seeded([
+      { file: 'posts/2026-09-01-hello.md', title: 'Hello', permalink: '/2026/09/hello/' },
+    ]);
+    const agent = await signedIn(await box.site({ contentDir }));
+
+    for (const page of ['1e400', '1e20', '1.01', '-3', 'two']) {
+      assert.equal((await agent.get(`/admin/posts?page=${page}`)).status, 200, page);
+    }
+  });
+});

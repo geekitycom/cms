@@ -8,7 +8,7 @@ import {
 import type { CommentChecker } from '../forms/checker.ts';
 import { askChallenge } from '../forms/challenge.ts';
 import type { FormChallenge } from '../forms/challenge.ts';
-import type { PostComment } from '../store/admin-store.ts';
+import type { AdminStore, PostComment } from '../store/admin-store.ts';
 import type { Document } from '../content/document.ts';
 import { postLabel } from '../content/post-type.ts';
 import type { CitedPageReader } from '../content/citation.ts';
@@ -23,12 +23,11 @@ import type { CommentRecords } from './records.ts';
  * What happens between somebody pressing Post and a proposed comment.
  *
  * Two defences refuse a submission before anything is proposed: the age of the
- * form, and the per-address rate limit, which is the same limiter the login
- * form uses, so one machine cannot post a hundred comments while a moderator
- * sleeps. The honeypot comes third and refuses nothing: what it catches is
- * proposed with a verdict of spam. It and the form's age are
- * `forms/protection.ts`, shared with the contact form so the two public forms
- * cannot drift into different rules.
+ * form, and the per-address rate limit, so one machine cannot post a hundred
+ * comments while a moderator sleeps. The honeypot comes third and refuses
+ * nothing: what it catches is proposed with a verdict of spam. It and the
+ * form's age are `forms/protection.ts`, shared with the contact form so the two
+ * public forms cannot drift into different rules.
  *
  * What gets past the first two is handed to {@link intakeComment}, which is where
  * every comment on this site is written whatever proposed it: the checker, the
@@ -101,10 +100,10 @@ export type CommentForm = Record<
   string
 >;
 
-/** How many comments one address may post before it has to wait. */
+/** How many comments one address may post in one window. */
 export const COMMENT_RATE_LIMIT = 5;
 
-/** How long that window is, and how long the first wait after it lasts. */
+/** How long that window is, from the first comment in it. */
 export const COMMENT_RATE_WINDOW_SECONDS = 600;
 
 /** The longest a name may be. */
@@ -218,7 +217,6 @@ export interface SubmitCommentOptions {
   now: Date;
 }
 
-/** The part of the login throttle a comment needs. */
 export interface CommentThrottle {
   /**
    * Seconds before this address may post again, or `undefined` once this
@@ -272,7 +270,10 @@ export async function submitComment(options: SubmitCommentOptions): Promise<Comm
     author,
     content: { markdown, html: renderCommentMarkdown(markdown) },
     submitted: now.toISOString(),
-    inReplyTo: parentOf(form.inReplyTo, document.permalink, records),
+    // A parent that cannot be answered is dropped and the comment kept: it goes
+    // under the post, and its author is told nothing about the parent.
+    inReplyTo:
+      answerableComment(records.admin, document.permalink, form.inReplyTo.trim())?.id ?? null,
     // A comment written here lives here: only a webmention has a page of its
     // own somewhere else.
     url: null,
@@ -306,18 +307,18 @@ export async function submitComment(options: SubmitCommentOptions): Promise<Comm
 }
 
 /**
- * The comment a submission answers, or `null`.
- *
- * A named parent that is not a comment on this very post is dropped rather
- * than stored: threading a reply under something on another page would put it
- * somewhere nobody can see it, and an id somebody made up is not a parent.
+ * The stored comment a visitor may answer by this id: an approved reply on
+ * this very post, which is one they can see in its thread.
  */
-function parentOf(submitted: string, permalink: string, records: CommentRecords): string | null {
-  const id = submitted.trim();
-  if (id === '') return null;
-
-  const parent = records.admin.getComment(id);
-  return parent !== undefined && parent.permalink === permalink ? parent.id : null;
+export function answerableComment(
+  admin: Pick<AdminStore, 'getComment'>,
+  permalink: string,
+  id: string,
+): PostComment | undefined {
+  const parent = admin.getComment(id);
+  return parent?.permalink === permalink && parent.status === 'approved' && parent.kind === 'reply'
+    ? parent
+    : undefined;
 }
 
 /** The keys a submission is rate limited against. */
@@ -332,13 +333,15 @@ export function commentKeys(address: string | undefined): string[] {
  * A bare `example.com` becomes `https://example.com/`, because that is what
  * somebody typing it meant and refusing it would be pedantry; anything whose
  * scheme is not http or https is refused, because it is going on a page as a
- * link.
+ * link. `example.com:8080` is a host and its port, and a user name or password
+ * in the address is dropped, so the link shows the host it goes to.
  */
 export function normalizeWebsite(value: string): string | undefined {
   const trimmed = value.trim();
   if (trimmed === '' || trimmed.length > MAXIMUM_URL_LENGTH) return undefined;
 
-  const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const named = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) && !HOST_AND_PORT.test(trimmed);
+  const candidate = named ? trimmed : `https://${trimmed}`;
   let url: URL;
   try {
     url = new URL(candidate);
@@ -348,8 +351,15 @@ export function normalizeWebsite(value: string): string | undefined {
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined;
   if (url.hostname === '') return undefined;
+  // An email address typed here would become a link to its mail host.
+  if (!named && url.username !== '') return undefined;
+  url.username = '';
+  url.password = '';
   return url.href;
 }
+
+/** A dotted host and port, such as `example.com:8080`, which `new URL` would read as a scheme and a path. */
+const HOST_AND_PORT = /^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+:\d{1,5}(?:[/?#]|$)/;
 
 /**
  * Whether something looks like an email address.

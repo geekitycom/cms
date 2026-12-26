@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
+import { remoteHostsDoNotExist } from '../__testing__/offline.ts';
 import { addComment, commentsFile, rebuildCommentIndexes } from '../comments/records.ts';
 import type { NewComment } from '../comments/records.ts';
 import type { CommentReport } from '../forms/checker.ts';
@@ -23,6 +24,9 @@ import {
  * The moderation queue as a moderator meets it: three lists, four actions, and
  * a number on the dashboard that says somebody is waiting.
  */
+
+// A reply post answering a fediverse note reads it, and here that host does not answer.
+remoteHostsDoNotExist();
 
 const box = sandbox();
 
@@ -149,6 +153,17 @@ describe('the comments screen', () => {
     assert.doesNotMatch(html, /javascript:/);
   });
 
+  it('shows the nearest page there is for a page number it does not have', async () => {
+    const { cms, agent } = await moderating();
+    await stored(cms);
+
+    for (const page of ['1e400', '1e20', '2', '0', '-1e400', 'two']) {
+      const response = await agent.get(`${COMMENTS_PATH}?page=${page}`);
+      assert.equal(response.status, 200, page);
+      assert.match(await response.text(), /Good post\./, page);
+    }
+  });
+
   it('shows the spam list when asked for it', async () => {
     const { cms, agent } = await moderating();
     await stored(cms, {
@@ -233,6 +248,32 @@ describe('the comments screen', () => {
     assert.ok(
       /<ol class="children">[\s\S]*?Thanks, <strong>Ada<\/strong>[\s\S]*?<\/ol>/.test(html),
       `the reply is nested under the comment: ${html}`,
+    );
+  });
+
+  it('answers an imported fediverse comment by the note it came from', async () => {
+    const note = 'https://social.example/users/grace/statuses/1';
+    const { cms, agent, token } = await moderating();
+    for (const from of [{ origin: note, url: 'https://social.example/@grace/1' }, { url: note }]) {
+      const id = await stored(cms, {
+        source: 'activitypub',
+        status: 'approved',
+        migrated: true,
+        ...from,
+      });
+
+      await agent.post(COMMENTS_REPLY_PATH, {
+        csrf_token: token,
+        [COMMENT_ADMIN_FIELDS.id]: id,
+        [COMMENT_ADMIN_FIELDS.body]: 'Thanks, Grace.',
+        [COMMENT_ADMIN_FIELDS.status]: 'approved',
+      });
+    }
+
+    const replies = cms.store.listAll({ type: 'post' }).filter((post) => post.inReplyTo);
+    assert.deepEqual(
+      replies.map((post) => post.inReplyTo),
+      [note, note],
     );
   });
 

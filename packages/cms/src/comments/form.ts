@@ -71,6 +71,17 @@ export interface CommentFormContext {
 }
 
 /**
+ * What the theme draws in place of the form when a comment arrives for a post
+ * that has closed: `partials/comment-closed.njk`.
+ */
+export interface ClosedCommentContext {
+  /** Why it was not taken. */
+  error: string;
+  /** The comment as it was typed, for its author to copy. */
+  body: string;
+}
+
+/**
  * Who the site knows is commenting, when a valid session says so.
  *
  * Read from the session on the request rather than from anything the browser

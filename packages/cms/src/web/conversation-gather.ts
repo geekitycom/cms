@@ -1,6 +1,6 @@
 import { citationText } from '../content/citation.ts';
 import { avatarHref } from '../avatars/avatars.ts';
-import { commentAnchor, commentNames } from '../comments/conversation.ts';
+import { commentAnchor, commentNames, guidOf } from '../comments/conversation.ts';
 import type { Interaction, InteractionAuthor } from '../comments/conversation.ts';
 import type { Document } from '../content/document.ts';
 import { commentPageHref } from '../content/guids.ts';
@@ -223,10 +223,7 @@ function interactionOf(
   return {
     id: comment.id,
     key: comment.id,
-    guid:
-      comment.source === 'comment'
-        ? absoluteUrl(commentPageHref(comment.id), baseUrl)
-        : (comment.origin ?? comment.url ?? comment.id),
+    guid: guidOf(comment, baseUrl),
     migrated: comment.migrated === true,
     source: comment.source,
     kind: comment.kind,

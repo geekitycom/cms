@@ -204,6 +204,8 @@ export function createRequestLimit(options: RequestLimitOptions): RequestLimit {
       const entry = entries.get(key) ?? { count: 0, endsAt: at + window };
       entry.count += 1;
       entries.set(key, entry);
+      const oldest = entries.keys().next().value;
+      if (entries.size > THROTTLE_CAPACITY && oldest !== undefined) entries.delete(oldest);
       return entry.count > options.requests ? Math.ceil((entry.endsAt - at) / 1000) : undefined;
     },
   };

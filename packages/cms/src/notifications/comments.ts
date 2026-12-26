@@ -42,9 +42,9 @@ import {
  * be emailed the text of, and a moderator should be able to delete a nasty one
  * before anybody hears about it.
  *
- * Three things stop it. The address is missing, the address has unsubscribed,
- * or the reply is by the very person who would be told — nobody needs an email
- * about their own words.
+ * Four things stop it. The comment it answers is not on the page, the address
+ * is missing, the address has unsubscribed, or the reply is by the very person
+ * who would be told — nobody needs an email about their own words.
  */
 
 /** The message an admin gets when something is waiting. */
@@ -234,7 +234,7 @@ export function createCommentNotifier(options: CreateCommentNotifierOptions): Co
     if (!(await mail.configured())) return;
 
     const parent = admin.getComment(parentId);
-    if (parent === undefined || !parent.notify) return;
+    if (parent?.status !== 'approved' || !parent.notify) return;
 
     const address = parent.author.email;
     if (address === null || address === '') return;

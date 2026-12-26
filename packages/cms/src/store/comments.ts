@@ -125,10 +125,9 @@ export interface CommentRecord {
   /**
    * A salted hash of the address it came from, or `null`.
    *
-   * The address itself is not kept: the file is published with the site and
-   * goes into git, and an IP address there would be a reader's home written
-   * into a public repository. The hash is enough to see that two comments came
-   * from one place, which is what a moderator is actually asking.
+   * The address itself is not kept: the hash is enough to see that two comments
+   * came from one place. It is stored under `data/`, never in `content/`, which
+   * is published.
    */
   addressHash: string | null;
   /** The comment it answers, or `null` for one answering the post itself. */

@@ -92,5 +92,7 @@
 #}
 {% if commentForm %}
 {% include "partials/comment-form.njk" %}
+{% elif closedComment %}
+{% include "partials/comment-closed.njk" %}
 {% endif %}
 {% endblock %}

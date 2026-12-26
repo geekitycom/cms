@@ -7,6 +7,7 @@ import type { Conversation } from './conversation.ts';
 import { COMMENT_NOTICES, commentForm, signedInCommentForm } from './form.ts';
 import type { CommentFormContext, CommentViewer } from './form.ts';
 import { commentPolicyOf, commentsOpen } from './policy.ts';
+import { answerableComment } from './submission.ts';
 
 /**
  * The same form drawn for whoever is filling it in: the short one when the
@@ -29,7 +30,9 @@ export function drawnFor(
  * is not a comment form.
  */
 export function commentNoticeFor(query: string | undefined): string | undefined {
-  return query === undefined ? undefined : COMMENT_NOTICES[query];
+  return query !== undefined && Object.hasOwn(COMMENT_NOTICES, query)
+    ? COMMENT_NOTICES[query]
+    : undefined;
 }
 
 /**
@@ -58,9 +61,8 @@ export function commentReplyTarget(options: {
       : { commentReplyTo: reply.key, commentReplyingTo: reply.author.name };
   }
 
-  const parent = options.admin.getComment(options.id);
-  if (parent === undefined || parent.permalink !== options.document.permalink) return {};
-  if (parent.status !== 'approved') return {};
+  const parent = answerableComment(options.admin, options.document.permalink, options.id);
+  if (parent === undefined) return {};
 
   return { commentReplyTo: parent.id, commentReplyingTo: parent.author.name };
 }

@@ -7,6 +7,7 @@ import type { GeekityEnv } from './env.ts';
 import {
   clientAddress,
   createLoginThrottle,
+  createRequestLimit,
   createSignInThrottle,
   LOCKOUT_GROWTH_LIMIT,
   signInKeys,
@@ -361,5 +362,17 @@ describe('the client address', () => {
 
   it('ignores the header when the site is not behind a proxy', async () => {
     assert.equal(await addressFor('203.0.113.9', false), undefined);
+  });
+});
+
+describe('the request limit', () => {
+  it('forgets the oldest key when it is full', () => {
+    const limit = createRequestLimit({ requests: 1, windowSeconds: 60, now: fakeClock().now });
+    limit.take('first');
+    assert.equal(limit.take('first'), 60);
+
+    for (let i = 0; i < THROTTLE_CAPACITY; i += 1) limit.take(`other-${i}`);
+
+    assert.equal(limit.take('first'), undefined);
   });
 });

@@ -18,7 +18,6 @@ fields:
 - its author
 - the Markdown and the HTML rendered from it
 - when it was submitted
-- a salted hash of the commenter's IP address
 - what it answers
 
 Because comments are files:
@@ -28,20 +27,24 @@ Because comments are files:
 - The `comments` table is an index. The server empties it and reads it back
   from the files on every boot.
 
-The commenter's email is not in that file. Everything under `content/` is
-published and goes into git, so the email is in a file of the same name in
-`data/comments/` (mode `0600`), keyed by comment id. On a site upgrading from a
-version that kept the email in the comment file, the next boot moves it there.
-The next boot also moves an email that someone typed into a comment file by
-hand. It removes an email whose comment is in no comment file, and logs how
-many it removed. While any comment file cannot be read, it removes none.
+The commenter's email and the salted hash of their IP address are not in that
+file. Everything under `content/` is published and goes into git, so both are
+in a file of the same name in `data/comments/` (mode `0600`), keyed by comment
+id. On a site upgrading from a version that kept either one in the comment
+file, the next boot moves it there. The next boot also moves an email that
+someone typed into a comment file by hand. The boot changes the current files
+only: what was committed stays in the repository's history.
 
-When a post's permalink changes, its comments and emails move to the file for
-the new permalink. The server finds the new permalink from the edit when the
-file kept its name, or from the post's `redirect_from`. If another post has the
-old permalink by then, the comments there stay with that post, unless it is in
-the trash. If you rename a post's file and change its permalink outside the
-admin, add the old permalink to `redirect_from`.
+The boot removes an email or a hash whose comment is in no comment file, and
+logs how many comments it removed them for. While any comment file cannot be
+read, it removes none.
+
+When a post's permalink changes, its comments, emails and address hashes move
+to the files for the new permalink. The server finds the new permalink from the
+edit when the file kept its name, or from the post's `redirect_from`. If
+another post has the old permalink by then, the comments there stay with that
+post, unless it is in the trash. If you rename a post's file and change its
+permalink outside the admin, add the old permalink to `redirect_from`.
 
 Earlier versions named both files after the post's slug, so two posts with the
 same slug shared a file. The next boot renames each file after the permalink of
@@ -112,8 +115,8 @@ against other writers. A comment that a command saves during a rebuild is
 therefore in the index afterwards.
 
 If no server is running, the command first does the boot steps above: it moves
-emails out of comment files, gives old comments their keys, renames old files
-and reads the files into the index. If a server is running, the command skips
+emails and address hashes out of comment files, gives old comments their keys,
+renames old files and reads the files into the index. If a server is running, the command skips
 these steps, because the server did them when it started. To have a hand edit
 read into the index of a running site, restart the site or use
 [**Tools > Content index**](content.md#rebuilding-the-index-from-the-admin).
@@ -138,15 +141,17 @@ Every URL the site prints uses this key, and no other id format.
 | Imported, with an identity elsewhere (`origin`) | The key the same comment would get if it arrived here, from its `origin`.                   |
 | Imported, with none (a WordPress form comment)  | The first 16 hex digits of the SHA-256 of its old comment URL.                              |
 
-The server refuses a comment file that holds any other id. The error names the
-file and the id.
+The server refuses to store a comment under any other id. The error names the
+file and the id. An entry that someone typed into a comment file with another id
+does not stop new comments or moderation on that post. The next boot gives it
+the key of its id.
 
 On a site upgrading from 0.29, the next boot re-keys two kinds of old id in
 place: UUID ids, and the URL ids that plugin-wordpress 0.2.0 wrote. Each gets
 the key of its old id. These follow the change:
 
 - the replies that name them
-- the emails in `data/comments/`
+- the emails and address hashes in `data/comments/`
 - any Markdown that links `/comment/{old}/` or `#comment-{old}`
 
 The old URLs do not redirect. On a site whose ids are all keys, the boot reads
@@ -244,11 +249,11 @@ toward the rate limit. The others meet these defences, in order, when a
 stranger sends them:
 
 - a minimum time between rendering the form and submitting it
-- a per-address rate limit. After five comments, each within ten minutes of the
-  one before, the next gets `429` with `Retry-After`. The wait starts at ten
-  minutes and doubles if the address goes on. The site counts a comment when it arrives, before
-  it asks the challenge or the checker, so comments sent at the same time are
-  held to the same limit. It counts IPv6 addresses by their /64.
+- a per-address rate limit of five comments in ten minutes. The ten minutes
+  start with the first comment. Until they end, a sixth comment gets `429` with
+  the seconds left in `Retry-After`. The site counts a comment when it arrives,
+  before it asks the challenge or the checker, so comments sent at the same time
+  are held to the same limit. It counts IPv6 addresses by their /64.
 - a honeypot field. A comment that filled it in is filed as spam and nobody is
   told. The challenge and the checker are not asked.
 - the form challenge, if the site has one. A comment with no answer, or one
@@ -256,7 +261,16 @@ stranger sends them:
   [hCaptcha](#hcaptcha).
 - the comment checker, if the site has one. See [Akismet](#akismet).
 
-A signed-in commenter is held to the same rate limit and is not challenged.
+A reply from a signed-in user meets none of these. It does not count toward the
+rate limit on comments from the same address.
+
+The website field takes an `http://` or `https://` address, or a bare host such
+as `example.com` or `example.com:8080`. The site drops a user name or password
+in the address.
+
+A reply can answer an approved comment or webmention reply on the same post. If
+the one it names is waiting, filed as spam or gone, the reply is kept and goes
+under the post instead.
 
 Comments render from Markdown with raw HTML off, images not embedded and every
 link marked `rel="nofollow ugc"`.
@@ -467,8 +481,9 @@ to this", but only on a site that can send mail. Ticking it stores
 The site never renders the address or the flag: not on the page, not in the
 JSON or Markdown representations, and not in the comments feeds.
 
-When a reply to that comment is **approved**, the server sends one message with
-the reply in it and an unsubscribe link at the bottom. Unsubscribing applies to
+When a reply to that comment is **approved**, and the comment is approved too,
+the server sends one message with the reply in it and an unsubscribe link at the
+bottom. Unsubscribing applies to
 the whole site, by address. The address goes into `data/comment-optouts.json`,
 and the site never emails it about replies again. The comments are not changed.
 
@@ -773,12 +788,12 @@ comments and messages, and the visitor's IP address is never stored.
 ### The defences in front of it
 
 A message passes the same five defences as a stranger's comment, in this order,
-from the same modules, so the two public forms always follow the same rules.
+from the same modules. Only the rate limit counts in a different way.
 
 | Defence             | What it refuses                                                                                                     |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | The form's age      | Submitted under three seconds after the page loaded, or from a form rendered more than a day ago.                   |
-| The rate limit      | Five messages per address per ten minutes, counted as a comment is. The sixth is a 429.                             |
+| The rate limit      | Five messages from one address, each within ten minutes of the one before. The next is a 429, and the wait doubles. |
 | The honeypot        | A hidden field labelled to be left empty. A message that filled it goes to the Spam list, with the usual thank-you. |
 | The challenge       | The `formChallenge` seam. With an hCaptcha pair stored, that is [hCaptcha](#hcaptcha). It refuses nothing itself.   |
 | The comment checker | The `commentChecker` seam, told `comment_type: contact-form`. With an Akismet key stored, that is Akismet.          |

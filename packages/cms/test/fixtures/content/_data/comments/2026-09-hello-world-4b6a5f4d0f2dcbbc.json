@@ -16,7 +16,6 @@
         "html": "<p>Left on the page itself.</p>\n"
       },
       "submitted": "2026-09-05T10:00:00.000Z",
-      "addressHash": "0123456789abcdef0123456789abcdef",
       "inReplyTo": null
     },
     {
@@ -35,7 +34,6 @@
         "html": "<p>Somebody else wrote about this</p>"
       },
       "submitted": "2026-09-05T12:00:00.000Z",
-      "addressHash": null,
       "inReplyTo": null,
       "url": "https://grace.example/2026/09/about-that/"
     },
@@ -54,7 +52,6 @@
         "html": "<p>Still waiting for a moderator.</p>\n"
       },
       "submitted": "2026-09-06T10:00:00.000Z",
-      "addressHash": null,
       "inReplyTo": null
     },
     {
@@ -72,7 +69,6 @@
         "html": "<p>Answering one still held.</p>\n"
       },
       "submitted": "2026-09-07T10:00:00.000Z",
-      "addressHash": null,
       "inReplyTo": "01994c7a-0000-7000-8000-0000000ffff0"
     },
     {
@@ -90,7 +86,6 @@
         "html": "<p>Answering one since deleted.</p>\n"
       },
       "submitted": "2026-09-08T10:00:00.000Z",
-      "addressHash": null,
       "inReplyTo": "01994c7a-0000-7000-8000-0000000dead0"
     },
     {
@@ -108,7 +103,6 @@
         "html": "<p>Buy something.</p>\n"
       },
       "submitted": "2026-09-09T10:00:00.000Z",
-      "addressHash": null,
       "inReplyTo": null
     }
   ]

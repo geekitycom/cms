@@ -25,9 +25,7 @@ import { COMMENT_SALT, dataPath } from '../files/data-files.ts';
  *    reviewable: a salted hash of where a submission came from, so a run from
  *    one machine is visible without a reader's home address being written down.
  *
- * The fourth, the per-address rate limit, is `createLoginThrottle` in
- * `web/throttle.ts`, because it is the same limiter the login form uses and
- * it belongs with the rest of that machinery.
+ * The fourth, the per-address rate limit, is in `web/throttle.ts`.
  */
 
 /**
@@ -103,9 +101,7 @@ export function formTimingRefusal(loaded: string, now: Date): FormTimingRefusal 
  *
  * Salted, and the salt is a file under `data/` rather than a constant, because
  * an unsalted hash of an IPv4 address is the address: there are four billion
- * of them and a laptop tries them all in seconds. The comment files are
- * published with the site and go into git, so an address in one would be a
- * reader's home written into a public repository.
+ * of them and a laptop tries them all in seconds.
  *
  * Losing the salt costs a site the ability to compare old hashes with new
  * ones, and nothing else — which is why it lives beside the keys rather than

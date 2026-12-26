@@ -58,13 +58,14 @@ import { isKey } from '../content/guids.ts';
  *   {@link commentFrom} whether it is being written for the first time or
  *   rebuilt at boot.
  *
- * **The email is not in the file.** Everything under `content/` is published
- * and goes into git, where a removed line stays in history until somebody
- * rewrites it, so a commenter's `author.email` and the `notify` that only
- * means anything beside it live in a file of the same name under
- * `data/comments/` instead (mode `0600`), keyed by comment id. A record read
- * here has both merged back in, and a record written here is split again, so
- * nothing outside this module and the boot migrations knows there are two files.
+ * **The email and the address hash are not in the file.** Everything under
+ * `content/` is published and goes into git, where a removed line stays in
+ * history until somebody rewrites it, so a commenter's `author.email`, the
+ * `notify` that only means anything beside it and the `addressHash` only a
+ * moderator reads live in a file of the same name under `data/comments/`
+ * instead (mode `0600`), keyed by comment id. A record read here has them
+ * merged back in, and a record written here is split again, so nothing outside
+ * this module and the boot migrations knows there are two files.
  *
  * The entry shape is deliberately wider than a form submission. A webmention
  * is somebody else's post pointing at this one: it has a `url` and no
@@ -109,21 +110,23 @@ export function commentsFile(contentDir: string, permalink: string): string {
 export const COMMENT_EMAILS_FILE_MODE = 0o600;
 
 /**
- * The private file of one post's commenters' emails, named as its comment file
- * is but never published.
+ * The private file of one post's commenters' emails and address hashes, named
+ * as its comment file is but never published.
  */
 export function commentEmailsFile(dataDir: string, permalink: string): string {
   return dataPath(dataDir, COMMENT_EMAILS, commentFileName(permalink));
 }
 
-/** What `data/` holds about one comment: how to reach whoever wrote it. */
+/** What `data/` holds about one comment: how to reach whoever wrote it, and where it came from. */
 export interface CommentContact {
-  email: string;
+  email: string | null;
+  /** Whether to write to `email` about replies. */
   notify: boolean;
+  addressHash: string | null;
 }
 
-/** A comment as `content/` spells it: everything but the email and `notify`. */
-type PublishedComment = Omit<CommentRecord, 'author' | 'notify'> & {
+/** A comment as `content/` spells it: everything but what a {@link CommentContact} holds. */
+type PublishedComment = Omit<CommentRecord, 'author' | 'notify' | 'addressHash'> & {
   author: Omit<CommentRecord['author'], 'email'>;
 };
 
@@ -140,7 +143,7 @@ export interface CommentRecords {
   readonly admin: AdminStore;
   /** The content directory the files live under. */
   readonly contentDir: string;
-  /** The data directory the commenters' emails live under. */
+  /** The data directory the commenters' emails and address hashes live under. */
   readonly dataDir: string;
 }
 
@@ -161,10 +164,10 @@ export function readComments(
 }
 
 /**
- * One post's comments with their emails merged back in.
+ * One post's comments with their emails and address hashes merged back in.
  *
- * `data/` wins over `content/`. An email still in a comment file is read too,
- * so a site that has not booted since upgrading loses nothing before
+ * `data/` wins over `content/`. One still in a comment file is read too, so a
+ * site that has not booted since upgrading loses nothing before
  * `migrateCommentEmails` moves it.
  */
 function readPost(
@@ -195,13 +198,10 @@ function readNamed(
       contacts: new Map([...contacts].filter(([id]) => uninterpretedIds.has(id))),
     },
     comments: held.comments.map((comment) => {
-      const contact = contacts.get(comment.id);
-      if (contact === undefined) return comment;
-      return {
-        ...comment,
-        author: { ...comment.author, email: contact.email },
-        notify: contact.notify,
-      };
+      const held = contacts.get(comment.id);
+      if (held === undefined) return comment;
+      const { email, notify, addressHash } = mergedContact(held, contactOf(comment));
+      return { ...comment, author: { ...comment.author, email }, notify, addressHash };
     }),
   };
 }
@@ -251,54 +251,82 @@ function laidOut(comments: readonly CommentRecord[], kept: readonly KeptEntry[])
 }
 
 /**
- * Write one post's comments: the emails to `data/`, everything else to
- * `content/`. Called inside the lock on the post's comment file, which is the
- * lock on both, because nothing writes the private file but this.
+ * Write one post's comments: the emails and address hashes to `data/`,
+ * everything else to `content/`. Called inside the lock on the post's comment file,
+ * which covers both: once boot is done, only this module writes the private
+ * file.
  *
- * `data/` goes first, so a crash between the two writes leaves an email in
- * both places or in `data/` alone, and never in neither.
+ * `data/` goes first, so a crash between the writes never loses an email or a
+ * hash. `leaving` holds what `data/` has under ids this write renames away,
+ * kept there until the comment file is written.
  */
 function writePost(
   records: Pick<CommentRecords, 'contentDir' | 'dataDir'>,
   permalink: string,
   comments: readonly CommentRecord[],
   uninterpreted: Uninterpreted,
+  leaving: ReadonlyMap<string, CommentContact> = new Map(),
 ): void {
-  const file = commentsFile(records.contentDir, permalink);
-  for (const comment of comments) {
-    if (!isKey(comment.id)) {
-      throw new Error(
-        `${file}: comment id "${comment.id}" is not a key of 16 lowercase hex digits.`,
-      );
-    }
-  }
+  const contacts = new Map([...uninterpreted.contacts, ...contactsOf(comments)]);
+  writeContacts(records.dataDir, permalink, new Map([...leaving, ...contacts]));
+  writeFileAtomicallySync(
+    commentsFile(records.contentDir, permalink),
+    commentsJson(permalink, laidOut(comments, uninterpreted.entries)),
+    { durable: true },
+  );
+  if (leaving.size > 0) writeContacts(records.dataDir, permalink, contacts);
+}
 
-  const contacts = new Map<string, CommentContact>(uninterpreted.contacts);
-  for (const comment of comments) {
-    if (comment.author.email !== null) {
-      contacts.set(comment.id, { email: comment.author.email, notify: comment.notify });
-    }
-  }
-
-  const privateFile = commentEmailsFile(records.dataDir, permalink);
-  if (contacts.size > 0) {
-    writeFileAtomicallySync(privateFile, contactsJson(contacts), {
-      mode: COMMENT_EMAILS_FILE_MODE,
-      durable: true,
-    });
-  } else {
+function writeContacts(
+  dataDir: string,
+  permalink: string,
+  contacts: ReadonlyMap<string, CommentContact>,
+): void {
+  const privateFile = commentEmailsFile(dataDir, permalink);
+  if (contacts.size === 0) {
     rmSync(privateFile, { force: true });
+    return;
   }
-
-  writeFileAtomicallySync(file, commentsJson(permalink, laidOut(comments, uninterpreted.entries)), {
+  writeFileAtomicallySync(privateFile, contactsJson(contacts), {
+    mode: COMMENT_EMAILS_FILE_MODE,
     durable: true,
   });
 }
 
+/** What `data/` holds for these comments, by comment id. */
+function contactsOf(comments: readonly CommentRecord[]): Map<string, CommentContact> {
+  return new Map(
+    comments
+      .map((comment) => [comment.id, contactOf(comment)] as const)
+      .filter(([, { email, addressHash }]) => email !== null || addressHash !== null),
+  );
+}
+
+function contactOf({ author, notify, addressHash }: CommentRecord): CommentContact {
+  return { email: author.email, notify, addressHash };
+}
+
 /**
- * The emails a private file holds, by comment id. A missing file holds none; one
+ * Two records of one comment as one. Where both have an email or a hash, the
+ * first's is kept, and `notify` goes with the email.
+ */
+export function mergedContact(first: CommentContact, second: CommentContact): CommentContact {
+  const { email, notify } = first.email === null ? second : first;
+  return { email, notify, addressHash: first.addressHash ?? second.addressHash };
+}
+
+function assertKeys(file: string, ids: Iterable<string>): void {
+  for (const id of ids) {
+    if (!isKey(id)) {
+      throw new Error(`${file}: comment id "${id}" is not a key of 16 lowercase hex digits.`);
+    }
+  }
+}
+
+/**
+ * What a private file holds, by comment id. A missing file holds nothing; one
  * that is not JSON of that shape throws, naming the file, so nothing writes
- * over or removes emails that cannot be read back from anywhere else.
+ * over or removes what cannot be read back from anywhere else.
  */
 export function contactsIn(file: string): Map<string, CommentContact> {
   const contacts = new Map<string, CommentContact>();
@@ -309,14 +337,25 @@ export function contactsIn(file: string): Map<string, CommentContact> {
   for (const [id, value] of Object.entries(parsed['comments'])) {
     if (!isRecord(value)) continue;
     const email = nonEmptyStringOrNull(value['email']);
-    if (email !== null) contacts.set(id, { email, notify: value['notify'] === true });
+    const addressHash = nonEmptyStringOrNull(value['addressHash']);
+    if (email === null && addressHash === null) continue;
+    contacts.set(id, { email, notify: value['notify'] === true, addressHash });
   }
   return contacts;
 }
 
-/** A private file's contents: indented, newline ended. */
+/** A private file's contents: what each comment has, indented, newline ended. */
 export function contactsJson(contacts: ReadonlyMap<string, CommentContact>): string {
-  return `${JSON.stringify({ comments: Object.fromEntries(contacts) }, null, 2)}\n`;
+  const comments = Object.fromEntries(
+    [...contacts].map(([id, { email, notify, addressHash }]) => [
+      id,
+      {
+        ...(email === null ? {} : { email, notify }),
+        ...(addressHash === null ? {} : { addressHash }),
+      },
+    ]),
+  );
+  return `${JSON.stringify({ comments }, null, 2)}\n`;
 }
 
 function fileContents(file: string): {
@@ -441,6 +480,7 @@ export async function addComment(
 ): Promise<PostComment> {
   const { permalink } = comment;
   const stored: PostComment = { ...commentRecordOf(comment), permalink };
+  assertKeys(commentsFile(records.contentDir, permalink), [stored.id]);
   const elsewhere = idsByOtherPermalink(records, permalink, [stored]);
 
   await withCrossProcessLock(commentsFile(records.contentDir, permalink), () => {
@@ -459,6 +499,10 @@ export async function putComments(
 ): Promise<void> {
   if (given.length === 0) return;
   const comments = given.map((comment) => ({ ...comment, author: withWebLinks(comment.author) }));
+  assertKeys(
+    commentsFile(records.contentDir, permalink),
+    comments.map((comment) => comment.id),
+  );
   const elsewhere = idsByOtherPermalink(records, permalink, comments);
 
   await withCrossProcessLock(commentsFile(records.contentDir, permalink), () => {
@@ -506,8 +550,9 @@ async function takeOffOtherPosts(
 
 /**
  * Give comments on one post new ids: each one `renames` maps keeps its place
- * under its new id, its email in `data/` follows it, and every reply naming
- * its old id names the new one. Refuses a new id the post already holds.
+ * under its new id, what `data/` holds for it follows it, and every reply naming
+ * its old id names the new one. Refuses a new id that is not a key or that the
+ * post already holds. Stopped at any point and run again, it keeps every email and address hash.
  */
 export async function renameComments(
   records: CommentRecords,
@@ -521,6 +566,7 @@ export async function renameComments(
     const ids = new Set(held.comments.map((comment) => comment.id));
     const moved = new Map([...renames].filter(([from, to]) => from !== to && ids.has(from)));
     if (moved.size === 0) return;
+    assertKeys(file, moved.values());
     const taken = new Set([
       ...ids,
       ...held.uninterpreted.entries.flatMap(({ entry }) => idOf(entry)),
@@ -545,7 +591,13 @@ export async function renameComments(
       entry: withInReplyToRenamed(entry, moved),
       after: after.map((id) => moved.get(id) ?? id),
     }));
-    writePost(records, permalink, next, { ...held.uninterpreted, entries: kept });
+    writePost(
+      records,
+      permalink,
+      next,
+      { ...held.uninterpreted, entries: kept },
+      contactsOf(held.comments.filter((comment) => moved.has(comment.id))),
+    );
     for (const from of moved.keys()) records.admin.deleteComment(from);
     for (const comment of changed) records.admin.putComment({ ...comment, permalink });
   });
@@ -897,7 +949,7 @@ function webLink(value: unknown): string | null {
   return text !== null && isWebUrl(text) ? text : null;
 }
 
-function withWebLinks<Author extends CommentRecord['author']>(author: Author): Author {
+export function withWebLinks<Author extends CommentRecord['author']>(author: Author): Author {
   return { ...author, url: webLink(author.url), avatar: webLink(author.avatar) };
 }
 
@@ -925,7 +977,7 @@ function commentRecordOf(comment: NewComment): CommentRecord {
 
 /**
  * A row as `content/` spells it: the post it is on is the file's, not the
- * entry's, and the email and `notify` are `data/`'s.
+ * entry's, and the email, `notify` and the address hash are `data/`'s.
  */
 function publishedEntryOf(comment: CommentRecord): PublishedComment {
   return {
@@ -936,7 +988,6 @@ function publishedEntryOf(comment: CommentRecord): PublishedComment {
     author: { name: comment.author.name, url: comment.author.url, avatar: comment.author.avatar },
     content: { ...comment.content },
     submitted: comment.submitted,
-    addressHash: comment.addressHash,
     inReplyTo: comment.inReplyTo,
     url: comment.url,
     ...(comment.redacted === undefined ? {} : { redacted: [...comment.redacted] }),

@@ -216,6 +216,19 @@ describe('a signed-in reply from the thread (AC #1)', () => {
     assert.equal(created.inReplyTo, NOTE);
   });
 
+  it('to an imported fediverse reply answers the note it came from', async () => {
+    const note = 'https://remote.example/users/carol/statuses/0';
+    const imported = { source: 'activitypub', migrated: true, origin: note };
+    const cms = await site({
+      '_data/comments/hello-world.json': JSON.stringify({
+        post: POST_URL,
+        comments: [said(keyOf(note), 'Carol', 1, imported)],
+      }),
+    });
+    const { created } = await reply(cms, keyOf(note));
+    assert.equal(created.inReplyTo, note);
+  });
+
   it('to a reply post answers the reply post', async () => {
     const cms = await site();
     const { created: first } = await reply(cms, NATIVE);
