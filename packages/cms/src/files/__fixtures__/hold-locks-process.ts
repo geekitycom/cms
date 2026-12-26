@@ -3,7 +3,6 @@ import { text } from 'node:stream/consumers';
 
 import { lockFileFor, withLockFile } from '../lock-file.ts';
 
-/** Hold the lock file of every path given until stdin ends, then print what each path held. */
 const files = process.argv.slice(2);
 
 async function hold(index: number): Promise<void> {

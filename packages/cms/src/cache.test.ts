@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, describe, it } from 'node:test';
 
 import {
+  BUSY_TIMEOUT_MS,
   applyMigrations,
   databaseFile,
   databaseFiles,
@@ -17,6 +20,7 @@ import {
   rebuildingIfOutdated,
 } from './cache.ts';
 import type { Migration } from './cache.ts';
+import { STALE_LOCK_MS } from './files/lock-file.ts';
 import { systemClock } from './util/clock.ts';
 
 const dirs: string[] = [];
@@ -238,17 +242,49 @@ describe('applyMigrations', () => {
 
 describe('openDatabase', () => {
   it('waits for a write another process has under way instead of failing at once', async () => {
+    const dir = await dataDir();
     const db = openDatabase({
-      dataDir: await dataDir(),
+      dataDir: dir,
       ledger: 'migrations',
       migrations: SHIPPED,
       now: systemClock,
     });
+    const writer = spawn(
+      process.execPath,
+      [
+        '--input-type=module',
+        '--eval',
+        `import { DatabaseSync } from 'node:sqlite';
+         const db = new DatabaseSync(process.argv[1]);
+         db.exec("BEGIN IMMEDIATE; INSERT INTO things (name) VALUES ('theirs')");
+         process.stdout.write('writing');
+         process.stdin.on('end', () => process.exit());
+         process.stdin.once('data', () => { db.exec('COMMIT'); db.close(); process.exit(); });`,
+        databaseFile(dir),
+      ],
+      { stdio: ['pipe', 'pipe', 'inherit'] },
+    );
+    const exited = once(writer, 'exit');
     try {
-      assert.deepEqual({ ...db.prepare('PRAGMA busy_timeout').get() }, { timeout: 5000 });
+      await once(writer.stdout, 'data');
+      writer.stdin.write('commit');
+      db.exec("INSERT INTO things (name) VALUES ('ours')");
+      assert.deepEqual(
+        db
+          .prepare('SELECT name FROM things ORDER BY id')
+          .all()
+          .map((row) => row['name']),
+        ['theirs', 'ours'],
+      );
     } finally {
+      writer.stdin.end();
+      await exited;
       db.close();
     }
+  });
+
+  it('gives up on another process before a lock file held meanwhile counts as abandoned', () => {
+    assert.ok(BUSY_TIMEOUT_MS < STALE_LOCK_MS);
   });
 
   it('creates the data directory and the database under it', async () => {

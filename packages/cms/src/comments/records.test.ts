@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { after, describe, it } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 
+import { databaseFile } from '../cache.ts';
 import { openAdminStore } from '../store/admin-store.ts';
 import type { AdminStore, PostComment } from '../store/admin-store.ts';
 import { openContentStore } from '../content/index.ts';
@@ -300,13 +303,59 @@ describe('the comment index', () => {
 
     const before = site.admin.listComments({});
     // What a deleted database looks like from here: an index with nothing in it.
-    site.admin.replaceComments([]);
+    site.admin.replaceComments(() => []);
     assert.deepEqual(site.admin.listComments({}), []);
 
     const report = rebuildCommentIndexes(site);
 
     assert.equal(report.comments, 2);
     assert.deepEqual(site.admin.listComments({}), before);
+  });
+
+  it('keeps a comment another process saves as a rebuild starts', async () => {
+    const site = await records();
+    const saved: PostComment = {
+      ...(await addComment(site, ada())),
+      id: 'bbbbbbbbbbbbbbbb',
+      submitted: '2026-09-05T10:00:00.000Z',
+    };
+    const file = commentsFile(site.contentDir, saved.permalink);
+    const other = Object.create(site.admin, {
+      replaceComments: {
+        value: (read: () => readonly PostComment[]) => {
+          const held = JSON.parse(readFileSync(file, 'utf8')) as { comments: object[] };
+          writeFileSync(file, JSON.stringify({ ...held, comments: [...held.comments, saved] }));
+          site.admin.putComment(saved);
+          site.admin.replaceComments(read);
+        },
+      },
+    }) as AdminStore;
+
+    rebuildCommentIndexes({ ...site, admin: other });
+
+    assert.equal(site.admin.listCommentsFor(saved.permalink).length, 2);
+  });
+
+  it('is read from the files while no other process can write to it', async () => {
+    const dataDir = await temporaryDir();
+    const admin = openAdminStore({ dataDir });
+    openStores.push(admin);
+    const other = new DatabaseSync(databaseFile(dataDir));
+    try {
+      let refused: unknown;
+      admin.replaceComments(() => {
+        try {
+          other.exec('DELETE FROM comments');
+        } catch (error) {
+          refused = error;
+        }
+        return [];
+      });
+      assert.match(String(refused), /database is locked/);
+      other.exec('DELETE FROM comments');
+    } finally {
+      other.close();
+    }
   });
 
   it('counts what is waiting for a moderator', async () => {
@@ -561,7 +610,7 @@ describe('a migrated comment (TASK-336)', () => {
     assert.equal(entry['origin'], note);
     assert.deepEqual(site.admin.getComment(stored.id), stored);
 
-    site.admin.replaceComments([]);
+    site.admin.replaceComments(() => []);
     rebuildCommentIndexes(site);
     assert.deepEqual(site.admin.getComment(stored.id), stored);
 

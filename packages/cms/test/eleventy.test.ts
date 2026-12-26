@@ -432,9 +432,9 @@ describe('the fixtures content directory under Eleventy', () => {
       'utf8',
     );
 
-    // The approved comment from `content/_data/comments/2026-09-hello-world-4b6a5f4d0f2dcbbc.json` is
-    // in the same list as the fediverse reply, marked with its own source, so
-    // a static build shows what the CMS shows (TASK-50).
+    // The approved comment stored on hello-world is in the same list as the
+    // fediverse reply, marked with its own source, so a static build shows what
+    // the CMS shows (TASK-50).
     assert.ok(
       html.includes('<p>Left on the page itself.</p>'),
       `the comment is on the page: ${html}`,
@@ -477,10 +477,10 @@ describe('the fixtures content directory under Eleventy', () => {
       'utf8',
     );
 
-    // The webmention in `content/_data/comments/2026-09-hello-world-4b6a5f4d0f2dcbbc.json` is not a
-    // reply and not a reaction, so it is its own group; it links to the page it
-    // came from rather than to an anchor here, and it carries the face the
-    // source page's h-card gave it (TASK-51).
+    // The webmention stored on hello-world is not a reply and not a reaction, so
+    // it is its own group; it links to the page it came from rather than to an
+    // anchor here, and it carries the face the source page's h-card gave it
+    // (TASK-51).
     assert.ok(html.includes('1 mention'), `it is counted apart: ${html}`);
     assert.ok(
       html.includes('href="https://grace.example/2026/09/about-that/"'),

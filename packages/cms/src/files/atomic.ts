@@ -182,10 +182,9 @@ export function withFileLock<T>(file: string, task: () => T | Promise<T>): Promi
 }
 
 /**
- * {@link withFileLock} for a file that a command writes beside the server: the
- * task also has the lock file beside the path, so no other process that takes
- * it is in its own task at the same time. A task that writes two files takes
- * both locks in the order of their paths.
+ * {@link withFileLock}, held against other processes too by the lock file
+ * beside the path. A task that needs two takes them in the order of their
+ * paths, or two tasks can each wait for the other.
  */
 export function withCrossProcessLock<T>(file: string, task: () => T | Promise<T>): Promise<T> {
   return withFileLock(file, async () => {

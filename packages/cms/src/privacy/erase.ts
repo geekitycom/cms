@@ -32,9 +32,9 @@ export interface PersonalDataReport {
   /** Whether it is on the list of addresses not to email about replies. */
   readonly optedOut: boolean;
   /**
-   * The posts whose comment or email file does not parse, so their comments
-   * were neither counted nor erased: the post's permalink, or the file's name
-   * when the file does not say. Each is named in a warning too.
+   * The posts whose comments were neither counted nor erased, each named in a
+   * warning too: by permalink, or by file name when the comment file cannot be
+   * read or is not named for the post it says it is on.
    */
   readonly unreadable: readonly string[];
 }
@@ -77,7 +77,7 @@ async function eachReadablePost(
   visit: (permalink: string) => Promise<void> | void,
 ): Promise<string[]> {
   const posts = commentedPosts(contentDir);
-  const unreadable = posts.unreadable.map(({ name, why }) => {
+  const unreadable = posts.skipped.map(({ name, why }) => {
     console.warn(`Comments not searched for personal data: ${why}`);
     return name;
   });

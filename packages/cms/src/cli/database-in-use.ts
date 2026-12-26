@@ -36,10 +36,9 @@ export function databaseInUse(dataDir: string): boolean {
 }
 
 /**
- * Whether a server holds the site: something has its database open, or a
- * `geekity serve` answers, which it does while its worker is starting too.
- * Both end with the process, so a crash leaves nothing behind to be read as a
- * server.
+ * Whether another process has the site. `geekity serve` answers before its
+ * worker has opened the database, so the database alone does not tell. A
+ * crashed process does neither.
  */
 export async function siteInUse(dataDir: string): Promise<boolean> {
   return databaseInUse(dataDir) || (await isServing(dataDir));

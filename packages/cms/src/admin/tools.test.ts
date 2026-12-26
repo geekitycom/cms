@@ -178,7 +178,7 @@ describe('rebuilding the content index from the admin (TASK-95)', () => {
     // leave them. The files that are the source of all three are untouched.
     cms.admin.replaceFollowers([]);
     cms.admin.replaceInboxActivities([]);
-    cms.admin.replaceComments([]);
+    cms.admin.replaceComments(() => []);
 
     await rebuild(agent, token);
 

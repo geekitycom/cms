@@ -169,8 +169,8 @@ When you erase, the screen does the following:
 - Deletes the contact messages.
 - Removes the address from the opt-out list.
 
-If a post's comment file or email file does not parse, the screen cannot
-read that post's comments. It names the post when it shows what it found and
+If a post's comment file or email file does not parse, or the comment file is
+not named for its post, the screen cannot read that post's comments. It names the post when it shows what it found and
 again after the erasure, and erases everything else. Repair the file, then
 look up the address again to erase what that post holds.
 

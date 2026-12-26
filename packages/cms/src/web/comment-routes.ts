@@ -182,9 +182,8 @@ export function mountComments(app: Hono<GeekityEnv>): void {
 }
 
 /**
- * The served document a form names: by its permalink, by one it has moved
- * from, or by a slug no other served document has. The slug is what a form
- * rendered before permalinks and a theme that names the post itself send.
+ * A form rendered before the field held a permalink sends a slug, and so does
+ * a theme that names the post itself.
  */
 function commentedDocument(
   store: DocumentLookup & IndexClock,

@@ -166,7 +166,7 @@ export function createRetentionService(options: CreateRetentionServiceOptions): 
 
     let comments = 0;
     const posts = commentedPosts(config.contentDir);
-    for (const { why } of posts.unreadable) logger.warn(`Comments not swept: ${why}`);
+    for (const { why } of posts.skipped) logger.warn(`Comments not swept: ${why}`);
     for (const permalink of posts.permalinks) {
       try {
         const changed = await rewriteComments(records, permalink, (comment) =>

@@ -29,26 +29,50 @@ Because comments are files:
   from the files on every boot.
 
 The commenter's email is not in that file. Everything under `content/` is
-published and goes into git, so the email is in a file of the same
-name in `data/comments/` (mode `0600`), keyed by comment id. On a site upgrading from a version that kept
-the email in the comment file, the next boot moves it there. The next boot also
-moves an email that someone typed into a comment file by hand.
+published and goes into git, so the email is in a file of the same name in
+`data/comments/` (mode `0600`), keyed by comment id. On a site upgrading from a
+version that kept the email in the comment file, the next boot moves it there.
+The next boot also moves an email that someone typed into a comment file by
+hand. It removes an email whose comment is in no comment file, and logs how
+many it removed. While any comment file cannot be read, it removes none.
 
 When a post's permalink changes, its comments and emails move to the file for
-the new permalink. The server finds the new permalink from the post's
-`redirect_from`, or from the edit when the file kept its name. If you rename a
-post's file and change its permalink outside the admin, add the old permalink
-to `redirect_from`.
+the new permalink. The server finds the new permalink from the edit when the
+file kept its name, or from the post's `redirect_from`. If another post has the
+old permalink by then, the comments there stay with that post, unless it is in
+the trash. If you rename a post's file and change its permalink outside the
+admin, add the old permalink to `redirect_from`.
 
 Earlier versions named both files after the post's slug, so two posts with the
 same slug shared a file. The next boot renames each file after the permalink of
-its post, and logs how many it renamed. The comments in a shared file go to
-the post the file names, which had the slug when a comment was last saved. The
-file does not say which post each comment was left on. The server logs a
-warning that names the posts. A file whose post no longer exists goes to the
-newest post with its slug. If there is none, it is renamed after the permalink
-the file records. A file that does
-not parse, or whose emails do not, keeps its name until it is repaired.
+its post, and logs how many it renamed. It sorts the comments in a shared file
+as follows:
+
+- A webmention goes to the post it was sent to, when its key was made from the
+  permalink of that post.
+- Every other comment goes to the post the file names, which had the slug when
+  a comment was last saved. The file does not say which post each of these was
+  left on. The server logs a warning that names the posts.
+- If the post the file names no longer exists, they go to the newest post with
+  its slug. If there is none, the file is renamed after the permalink it
+  records.
+
+A post in the trash and a draft still exist. A document that cannot be read,
+for example because its front matter is not valid YAML, may be the post the
+file names. So while any document cannot be read, a file whose post is not
+found keeps its old name. The server logs a warning that names the comment
+file, its post and the documents, and tries again at the next boot. Until then:
+
+- The site shows the comments in the file on the post the file names.
+- A new comment on that post goes to a file with the new name. The two files
+  become one when the old one is renamed.
+- The comments in the old file cannot be approved, edited or deleted. The
+  attempt is refused with an error that names the file.
+- The retention sweep and an erasure request skip the old file and name it.
+- An Eleventy build does not show the comments in the old file.
+
+A comment file that does not parse, or whose emails do not, keeps its name
+until it is repaired.
 
 If either file for a post does not parse as JSON, for example after a hand edit
 or a git merge conflict, the server does not write to it or remove it. A new
@@ -82,6 +106,10 @@ old.
 
 A write to the database waits up to 5 seconds for another process to finish its
 own write, and then fails.
+
+A rebuild of the index reads the comment files while it holds the database
+against other writers. A comment that a command saves during a rebuild is
+therefore in the index afterwards.
 
 If no server is running, the command first does the boot steps above: it moves
 emails out of comment files, gives old comments their keys, renames old files

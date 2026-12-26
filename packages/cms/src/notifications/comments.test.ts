@@ -413,7 +413,7 @@ describe('telling a commenter about a reply (AC #2)', () => {
     const box = await site({ email: 'ada@example.com' });
     const parent = await graceCommented(box);
     const { contentDir, dataDir } = box.cms.config;
-    box.cms.admin.replaceComments([]);
+    box.cms.admin.replaceComments(() => []);
     rebuildCommentIndexes({ admin: box.cms.admin, contentDir, dataDir });
 
     await submit(

@@ -158,9 +158,9 @@ export interface PluginSite {
   /**
    * Write comments onto the post at a permalink: each in place of the one
    * with its id, or after the last. One the site holds on another post moves
-   * here, and no other comment changes or moves. The
-   * site renders each one's Markdown through its comment profile and keeps an
-   * email only in `data/`. Nobody is told: no notice, digest or delivery.
+   * here, and no other comment changes or moves. The site renders each one's
+   * Markdown through its comment profile and keeps an email only in `data/`.
+   * Nobody is told: no notice, digest or delivery.
    */
   putComments(permalink: string, comments: readonly PluginComment[]): Promise<void>;
   /**

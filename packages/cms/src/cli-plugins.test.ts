@@ -91,8 +91,7 @@ function storedComment(id: string): CommentRecord {
   };
 }
 
-/** A comment file as a version that named them by slug and kept other ids wrote it. */
-function slugNamedComments(): { post: string; comments: CommentRecord[] } {
+function legacyCommentFile(): { post: string; comments: CommentRecord[] } {
   return {
     post: '/2026/09/other/',
     comments: [storedComment('https://blog.example/?p=1#comment-2')],
@@ -171,7 +170,7 @@ describe('a plugin command', () => {
     try {
       await fs.mkdir(folder, { recursive: true });
       const unmigrated = path.join(folder, 'other.json');
-      const source = JSON.stringify(slugNamedComments());
+      const source = JSON.stringify(legacyCommentFile());
       await fs.writeFile(unmigrated, source);
       const beingSaved = cms.admin.putComment({
         ...storedComment('dddddddddddddddd'),
@@ -199,7 +198,7 @@ describe('a plugin command', () => {
     const directory = await siteWithPlugin();
     const folder = path.join(directory, 'content', '_data', 'comments');
     await fs.mkdir(folder, { recursive: true });
-    await fs.writeFile(path.join(folder, 'other.json'), JSON.stringify(slugNamedComments()));
+    await fs.writeFile(path.join(folder, 'other.json'), JSON.stringify(legacyCommentFile()));
     const supervisor = net.createServer((socket) => socket.end());
     supervisor.listen(controlSocketPath(path.join(await fs.realpath(directory), 'data')));
     await once(supervisor, 'listening');

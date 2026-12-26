@@ -23,6 +23,7 @@ import type { Document } from '../content/document.ts';
 import { isWebUrl } from '../content/enclosure.ts';
 import { rsvpValue } from '../content/rsvp.ts';
 import type { RsvpValue } from '../content/rsvp.ts';
+import { isTrashedPath } from '../content/store.ts';
 import type { DocumentLookup } from '../content/store.ts';
 import {
   readFileIfPresentSync,
@@ -83,12 +84,9 @@ export function commentsDirectory(contentDir: string): string {
 /**
  * The name of one post's comment file, in `content/` and in `data/` alike.
  *
- * The permalink in lower case, with each run of anything but a-z and 0-9 as
- * one hyphen, cut to 80 characters, then the first 16 hex digits of the
- * permalink's SHA-256. The readable part may be the same for two permalinks,
- * or empty; the digits are what tells them apart. Nothing in the name depends
- * on case or Unicode normalisation, so a file system that ignores either
- * keeps the files apart too.
+ * The readable part may be the same for two permalinks, or empty: the digits
+ * tell them apart. A name is lower-case ASCII, so a file system that ignores
+ * case or Unicode normalisation keeps two names apart too.
  */
 export function commentFileName(permalink: string): string {
   if (permalink === '') throw new Error('A comment file is named after a permalink, not "".');
@@ -103,7 +101,6 @@ export function commentFileName(permalink: string): string {
 
 const READABLE_LENGTH = 80;
 
-/** The absolute path of the comment file of the post at a permalink. */
 export function commentsFile(contentDir: string, permalink: string): string {
   return path.join(commentsDirectory(contentDir), commentFileName(permalink));
 }
@@ -112,9 +109,8 @@ export function commentsFile(contentDir: string, permalink: string): string {
 export const COMMENT_EMAILS_FILE_MODE = 0o600;
 
 /**
- * The absolute path of the private file holding one post's commenters' emails,
- * under `data/comments/` by the name of the post's own file in `content/`, but
- * never published with it.
+ * The private file of one post's commenters' emails, named as its comment file
+ * is but never published.
  */
 export function commentEmailsFile(dataDir: string, permalink: string): string {
   return dataPath(dataDir, COMMENT_EMAILS, commentFileName(permalink));
@@ -133,7 +129,6 @@ type PublishedComment = Omit<CommentRecord, 'author' | 'notify'> & {
 
 /** A {@link CommentRecord} on its way in, before the store has named it. */
 export type NewComment = Omit<CommentRecord, 'id'> & {
-  /** The permalink of the post it is on, which names the file and the feeds link to. */
   permalink: string;
   /** Its key, when a caller has one. Minted when it does not. */
   id?: string | undefined;
@@ -446,7 +441,7 @@ export async function addComment(
 ): Promise<PostComment> {
   const { permalink } = comment;
   const stored: PostComment = { ...commentRecordOf(comment), permalink };
-  const elsewhere = heldElsewhere(records, permalink, [stored]);
+  const elsewhere = idsByOtherPermalink(records, permalink, [stored]);
 
   await withCrossProcessLock(commentsFile(records.contentDir, permalink), () => {
     const held = readPost(records, permalink);
@@ -464,7 +459,7 @@ export async function putComments(
 ): Promise<void> {
   if (given.length === 0) return;
   const comments = given.map((comment) => ({ ...comment, author: withWebLinks(comment.author) }));
-  const elsewhere = heldElsewhere(records, permalink, comments);
+  const elsewhere = idsByOtherPermalink(records, permalink, comments);
 
   await withCrossProcessLock(commentsFile(records.contentDir, permalink), () => {
     const held = readPost(records, permalink);
@@ -480,8 +475,7 @@ export async function putComments(
   await takeOffOtherPosts(records, elsewhere);
 }
 
-/** Which of these comments the index has on another post: their ids, by its permalink. */
-function heldElsewhere(
+function idsByOtherPermalink(
   records: CommentRecords,
   permalink: string,
   comments: readonly CommentRecord[],
@@ -495,7 +489,7 @@ function heldElsewhere(
   return elsewhere;
 }
 
-/** Finish moving comments written to one post: an id is on one post only. */
+/** An id is on one post only. */
 async function takeOffOtherPosts(
   records: CommentRecords,
   elsewhere: ReadonlyMap<string, ReadonlySet<string>>,
@@ -605,7 +599,10 @@ export async function updateComment(
   return await withCrossProcessLock(file, () => {
     const { comments: held, uninterpreted } = readPost(records, known.permalink);
     const at = held.findIndex((entry) => entry.id === id);
-    if (at === -1) return undefined;
+    if (at === -1) {
+      assertNotInMisnamedFile(records.contentDir, id);
+      return undefined;
+    }
 
     const current = held[at] as CommentRecord;
     const { rsvp, via, carriers, status, ...fields } = change;
@@ -656,11 +653,36 @@ export async function deleteComment(records: CommentRecords, id: string): Promis
     const next = held.filter((entry) => entry.id !== id);
     if (next.length !== held.length) {
       writePost(records, known.permalink, next, uninterpreted);
+    } else {
+      assertNotInMisnamedFile(records.contentDir, id);
     }
 
     const indexed = records.admin.deleteComment(id);
     return next.length !== held.length || indexed;
   });
+}
+
+/**
+ * A file boot could not name for its post is still indexed, so its comments
+ * can be asked for here. Passing over one would report a change that the next
+ * boot undoes.
+ */
+function assertNotInMisnamedFile(contentDir: string, id: string): void {
+  for (const { name } of commentedPosts(contentDir).skipped) {
+    const file = path.join(commentsDirectory(contentDir), name);
+    let held;
+    try {
+      held = fileContents(file);
+    } catch {
+      continue;
+    }
+    if (held.comments.some((comment) => comment.id === id)) {
+      throw new Error(
+        `${file} holds comment "${id}" and is not named for its post, ` +
+          'so the comment cannot be changed until a boot renames the file.',
+      );
+    }
+  }
 }
 
 /**
@@ -702,8 +724,9 @@ export async function rewriteComments(
 /**
  * Bring a moved post's comments to its address: the ones at each address its
  * `redirect_from` names, and the ones at `previous`, the address it has just
- * left. Comments at an address another document has now are that document's,
- * and stay.
+ * left. Comments at an address another document has now, outside the trash, are
+ * that document's, and stay. `previous` goes first, because the document that
+ * was there last has a better claim to it than one whose `redirect_from` names it.
  */
 export async function followMovedComments(
   records: CommentRecords,
@@ -711,8 +734,8 @@ export async function followMovedComments(
   document: Document,
   previous?: string,
 ): Promise<void> {
-  for (const from of document.redirectFrom ?? []) await follow(records, store, from);
   if (previous !== undefined) await follow(records, store, previous, document.path);
+  for (const from of document.redirectFrom ?? []) await follow(records, store, from);
 }
 
 /**
@@ -739,8 +762,10 @@ async function follow(
   from: string,
   path?: string,
 ): Promise<void> {
-  const owner =
-    permalinkOwner(store, from) ?? (path === undefined ? undefined : store.getByPath(path));
+  const at = store.getByPermalink(from);
+  const mover = path === undefined ? undefined : store.getByPath(path);
+  const live = at !== undefined && !isTrashedPath(at.path);
+  const owner = live ? at : (mover ?? permalinkOwner(store, from));
   const to = owner?.permalink;
   if (to === undefined || to === from) return;
 
@@ -791,29 +816,25 @@ export function permalinkOwner(store: DocumentLookup, permalink: string): Docume
   return store.getByPermalink(permalink) ?? store.getByFormerPermalink(permalink);
 }
 
-/** The posts a site holds comment files for. */
 export interface CommentedPosts {
-  /** The permalink of each post, in the order of the files' names. */
   readonly permalinks: readonly string[];
-  /** The files whose post cannot be told, each with why. */
-  readonly unreadable: readonly { readonly name: string; readonly why: string }[];
+  readonly skipped: readonly { readonly name: string; readonly why: string }[];
 }
 
-/** Every post that has a comment file, as the files say it. */
 export function commentedPosts(contentDir: string): CommentedPosts {
   const permalinks: string[] = [];
-  const unreadable: { name: string; why: string }[] = [];
+  const skipped: { name: string; why: string }[] = [];
   for (const name of commentFileNames(contentDir)) {
     const file = path.join(commentsDirectory(contentDir), name);
     try {
       const { post } = fileContents(file);
       if (post !== '' && commentFileName(post) === name) permalinks.push(post);
-      else unreadable.push({ name, why: `${file} is not named for the post it says it is on.` });
+      else skipped.push({ name, why: `${file} is not named for the post it says it is on.` });
     } catch (error) {
-      unreadable.push({ name, why: messageOf(error) });
+      skipped.push({ name, why: messageOf(error) });
     }
   }
-  return { permalinks, unreadable };
+  return { permalinks, skipped };
 }
 
 /** What a rebuild put in the index. */
@@ -831,32 +852,28 @@ export interface CommentIndexReport {
  * restarting is therefore a supported thing to do, and a database deleted at
  * rest costs a site nothing.
  *
- * Exported so `geekity rebuild` can call the very function boot calls, and
- * synchronous because both callers are. It takes no lock, so it runs only in
- * the process that holds the site: a comment another process saved between the
- * read and the write would be left out of the index.
+ * Exported so `geekity rebuild` can call the very function boot calls.
+ * Synchronous because boot is. The files are read inside the transaction that
+ * replaces the rows. A writer changes its file before its row, so another
+ * process either has its file read here or waits to write its row until this is
+ * done, and no comment is left out.
  */
 export function rebuildCommentIndexes(records: CommentRecords): CommentIndexReport {
   const comments: PostComment[] = [];
-
-  for (const name of commentFileNames(records.contentDir)) {
-    let held: HeldPost;
-    try {
-      held = readNamed(records, name);
-    } catch (error) {
-      console.warn(`Comments left out of the index: ${messageOf(error)}`);
-      continue;
+  records.admin.replaceComments(() => {
+    for (const name of commentFileNames(records.contentDir)) {
+      try {
+        const held = readNamed(records, name);
+        for (const entry of held.comments) comments.push({ ...entry, permalink: held.post });
+      } catch (error) {
+        console.warn(`Comments left out of the index: ${messageOf(error)}`);
+      }
     }
-    for (const entry of held.comments) {
-      comments.push({ ...entry, permalink: held.post });
-    }
-  }
-
-  records.admin.replaceComments(comments);
+    return comments;
+  });
   return { comments: comments.length };
 }
 
-/** The name of every comment file a site has, in a stable order. */
 export function commentFileNames(contentDir: string): string[] {
   let entries: string[];
   try {

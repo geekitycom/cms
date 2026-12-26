@@ -422,7 +422,7 @@ describe('a comment whose email has been removed', () => {
     ]);
     await cms.retention.sweep();
 
-    cms.admin.replaceComments([]);
+    cms.admin.replaceComments(() => []);
     rebuildCommentIndexes({
       admin: cms.admin,
       contentDir: cms.config.contentDir,

@@ -27,10 +27,8 @@ import { messageOf } from './util/errors.ts';
 export const DATABASE_SUFFIXES: readonly string[] = ['', '-wal', '-shm'];
 
 /**
- * How long a write waits for one another process has under way, such as a
- * command beside the server. SQLite's own default is to fail at once. It is
- * shorter than the age at which a lock file is taken for abandoned, because a
- * comment is indexed with its file's lock file held.
+ * How long a statement waits for another process's write. Shorter than
+ * `STALE_LOCK_MS`, because a comment is indexed with its file's lock file held.
  */
 export const BUSY_TIMEOUT_MS = 5000;
 

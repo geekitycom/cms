@@ -425,10 +425,8 @@ function guessedNameOf(actorId) {
 
 /**
  * One post's stored comments, as its file in `content/_data/comments/` says
- * them, whatever their status. The file is named after the post's permalink:
- * the permalink in lower case with each run of other characters than a-z and
- * 0-9 as a hyphen, cut to 80 characters, then the first 16 hex digits of the
- * permalink's SHA-256.
+ * them, whatever their status. The name is built from the permalink exactly as
+ * the CMS builds it.
  *
  * Read from disk rather than through Eleventy's data cascade on purpose. A
  * namespaced `_data/comments/` directory would arrive as a global called
@@ -1224,9 +1222,8 @@ export default function (eleventyConfig) {
     if (permalink !== undefined) data.permalink = permalink;
   });
 
-  // The slug and the permalink the CMS knows a document by. The permalink
-  // names the document's comment file under `content/_data/comments/`, and the
-  // `conversation` filter below takes it as its second argument.
+  // The slug and the permalink the CMS knows a document by. The permalink is
+  // copied because the next preprocessor changes the homepage's to `/`.
   eleventyConfig.addPreprocessor('geekity-slug', 'md', (data) => {
     data.geekitySlug = slugOf(data);
     data.geekityPermalink = data.permalink;

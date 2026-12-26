@@ -113,12 +113,9 @@ export function boot(
   // boot that runs it; from then on the file holds them.
   backfillDeleted(resolved.contentDir, admin.listDeletedObjectIds());
 
-  // And the comments, which are files under content/_data/comments/ with
-  // their authors' emails under data/comments/. A comment
-  // file that still holds an email, from before they moved or from a hand
-  // edit, has it moved first, and a file not named after its post's permalink
-  // is renamed; then the index is rebuilt, on every boot for the same reason
-  // the federation one is.
+  // And the comments: the files are brought up to date first, then the index
+  // is rebuilt from them, on every boot for the same reason the federation one
+  // is.
   const commentRecords = { admin, contentDir: resolved.contentDir, dataDir: resolved.dataDir };
   migrateCommentEmails(commentRecords);
   migrateCommentKeys(commentRecords);

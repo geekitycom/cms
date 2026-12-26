@@ -71,7 +71,7 @@ export async function pluginCommand(argv: readonly string[]): Promise<number> {
   migrateUsersToFile(adminDb, config.dataDir);
   const admin = adminStoreOwning(adminDb, databaseFile(config.dataDir), config.now);
   const comments = { admin, contentDir: config.contentDir, dataDir: config.dataDir };
-  // These take no lock, and a server did them when it started.
+  // These take no lock, so they are left to whatever process already has the site.
   if (!served) {
     migrateCommentEmails(comments);
     migrateCommentKeys(comments);

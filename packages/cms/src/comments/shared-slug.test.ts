@@ -1,15 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, describe, it, mock } from 'node:test';
 
 import { sandbox } from '../admin/__testing__/harness.ts';
+import { webmentionKey } from '../content/guids.ts';
 import type { Cms } from '../index.ts';
 import { COMMENT_POST_PATH } from './form.ts';
 import {
   addComment,
   commentEmailsFile,
   commentsFile,
+  deleteComment,
   readComments,
   updateComment,
 } from './records.ts';
@@ -226,6 +228,46 @@ describe('comments on two posts with one slug', () => {
 
     assert.deepEqual(said(site, AUGUST), ['Ada Lovelace']);
     assert.deepEqual(said(site, '/2026/08/greetings/'), []);
+  });
+
+  it('moves with the live post when a post in the trash has the address it left', async () => {
+    const site = await laidOut({
+      [`_trash/${AUGUST_FILE}`]: TWO_POSTS[AUGUST_FILE],
+      'posts/2026-08-11-new.md': post('New', '2026-08-11', AUGUST),
+    });
+    const cms = await boot(site);
+    await submit(cms, AUGUST, 'About the live one.');
+    const [held] = cms.admin.listComments({});
+    await updateComment({ admin: cms.admin, ...site }, held?.id ?? '', { status: 'approved' });
+
+    await write(site.contentDir, {
+      'posts/2026-08-11-new.md': post('New', '2026-07-11', '/2026/07/hello/', [
+        `redirect_from: ${AUGUST}`,
+      ]),
+    });
+    await cms.sync();
+
+    assert.match(await page(cms, '/2026/07/hello/'), /About the live one\./);
+    assert.deepEqual(said(site, AUGUST), []);
+  });
+
+  it('moves with the post that just left an address, not one that left it before', async () => {
+    for (const redirect of [[], ['redirect_from: /spot/']]) {
+      const site = await laidOut({
+        'posts/first.md': post('First', '2026-08-11', '/first/', ['redirect_from: /spot/']),
+        'posts/second.md': post('Second', '2026-08-10', '/spot/'),
+      });
+      const cms = await boot(site);
+      await submit(cms, '/spot/');
+
+      await write(site.contentDir, {
+        'posts/second.md': post('Second', '2026-08-10', '/second/', redirect),
+      });
+      await cms.sync();
+
+      assert.deepEqual(said(site, '/second/'), ['Ada Lovelace']);
+      assert.deepEqual(said(site, '/first/'), []);
+    }
   });
 });
 
@@ -466,6 +508,167 @@ describe('comment files named by slug, at the next boot', () => {
     assert.deepEqual(warned, []);
   });
 
+  it('go to the post that left the slug when it is a draft or in the trash', async () => {
+    for (const [file, more] of [
+      [AUGUST_FILE, ['draft: true']],
+      [`_trash/${AUGUST_FILE}`, []],
+    ] as const) {
+      const site = await laidOut({
+        [file]: post('August', '2026-08-10', '/2026/08/greetings/', [
+          `redirect_from: ${AUGUST}`,
+          ...more,
+        ]),
+        [SEPTEMBER_FILE]: TWO_POSTS[SEPTEMBER_FILE],
+        '_data/comments/hello.json': commentFile(AUGUST, [comment(IDS.august, 'August')]),
+      });
+      await bootHearing(site);
+
+      assert.deepEqual(said(site, '/2026/08/greetings/'), ['August'], file);
+      assert.deepEqual(said(site, SEPTEMBER), [], file);
+    }
+  });
+
+  it('wait under their old name, shown, while a document that may be their post cannot be read', async () => {
+    const site = await laidOut(
+      {
+        ...TWO_POSTS,
+        '_data/comments/hello.json': commentFile(AUGUST, [
+          comment(IDS.august, 'August'),
+          comment(IDS.reply, 'Reply'),
+        ]),
+      },
+      { 'comments/hello.json': emails('august') },
+    );
+    const files = await commentFilesOf(site);
+    await write(site.contentDir, {
+      [AUGUST_FILE]: post('August: part: one', '2026-08-10', AUGUST),
+    });
+
+    const { cms, warned } = await bootHearing(site);
+
+    assert.deepEqual(await commentFilesOf(site), files);
+    const about = warned.filter((line) => line.includes('hello.json'));
+    assert.equal(about.length, 1, warned.join('\n'));
+    assert.ok(about[0]?.includes(AUGUST) && about[0].includes(AUGUST_FILE), about[0]);
+    assert.deepEqual(
+      cms.admin.listCommentsFor(AUGUST).map(({ author }) => [author.name, author.email]),
+      [
+        ['August', 'august@example.com'],
+        ['Reply', null],
+      ],
+    );
+    assert.equal(cms.admin.listCommentsFor(SEPTEMBER).length, 0);
+
+    const records = { admin: cms.admin, ...site };
+    await assert.rejects(deleteComment(records, idOf('august')), /hello\.json/);
+    await assert.rejects(updateComment(records, idOf('august'), { status: 'spam' }), /hello\.json/);
+    assert.equal(cms.admin.listCommentsFor(AUGUST).length, 2, 'a refused change changes nothing');
+    await cms.close();
+
+    await write(site.contentDir, { [AUGUST_FILE]: TWO_POSTS[AUGUST_FILE] });
+    const repaired = await bootHearing(site);
+    assert.deepEqual(said(site, AUGUST), ['August', 'Reply']);
+    assert.equal(readComments(site, AUGUST)[0]?.author.email, 'august@example.com');
+    assert.deepEqual(said(site, SEPTEMBER), []);
+    assert.match(await page(repaired.cms, AUGUST), /August says so\./);
+  });
+
+  it('stay shown on a post the index still has while its document cannot be read', async () => {
+    const site = await laidOut(TWO_POSTS);
+    await (await boot(site)).close();
+    await write(site.contentDir, {
+      [AUGUST_FILE]: post('August: part: one', '2026-08-10', AUGUST),
+      '_data/comments/hello.json': commentFile(AUGUST, [comment(IDS.august, 'August')]),
+    });
+    const { cms } = await bootHearing(site);
+
+    assert.match(await page(cms, AUGUST), /August says so\./);
+    await submit(cms, AUGUST, 'Meanwhile.');
+    assert.equal(cms.admin.listCommentsFor(AUGUST).length, 2);
+    await cms.close();
+
+    await write(site.contentDir, { [AUGUST_FILE]: TWO_POSTS[AUGUST_FILE] });
+    await bootHearing(site);
+    assert.deepEqual(said(site, AUGUST).toSorted(), ['Ada Lovelace', 'August']);
+  });
+
+  it('wait too when their file names no post', async () => {
+    const nameless = await laidOut({
+      [AUGUST_FILE]: TWO_POSTS[AUGUST_FILE],
+      [SEPTEMBER_FILE]: post('September: part: one', '2026-09-19', SEPTEMBER),
+      '_data/comments/hello.json': commentFile('', [comment(IDS.august, 'August')]),
+    });
+    await bootHearing(nameless);
+    assert.deepEqual((await commentFilesOf(nameless))[0], ['hello.json']);
+  });
+
+  it('wait too while a folder of documents cannot be read', async (t) => {
+    if (process.getuid?.() === 0) {
+      t.skip('root ignores directory permissions');
+      return;
+    }
+    const site = await laidOut({
+      'posts/old/august.md': TWO_POSTS[AUGUST_FILE],
+      [SEPTEMBER_FILE]: TWO_POSTS[SEPTEMBER_FILE],
+      '_data/comments/hello.json': commentFile(AUGUST, [comment(IDS.august, 'August')]),
+    });
+    const folder = path.join(site.contentDir, 'posts', 'old');
+    await chmod(folder, 0o000);
+    try {
+      const { warned } = await bootHearing(site);
+      assert.deepEqual((await commentFilesOf(site))[0], ['hello.json']);
+      assert.ok(warned.some((line) => line.includes('posts/old')));
+    } finally {
+      await chmod(folder, 0o755);
+    }
+  });
+
+  it('split off each webmention whose key says which post it was sent to', async () => {
+    const mention = (name: string, permalink: string, values: Record<string, unknown> = {}) => {
+      const source = `https://them.example/${name}`;
+      return comment(webmentionKey(source, permalink) ?? '', name, {
+        source: 'webmention',
+        url: source,
+        ...values,
+      });
+    };
+    const imported = 'https://them.example/imported';
+    const toAugust = webmentionKey('https://them.example/ToAugust', AUGUST) ?? '';
+    const site = await laidOut(
+      {
+        [AUGUST_FILE]: post('August', '2026-08-10', AUGUST, ['redirect_from: /old/hello/']),
+        [SEPTEMBER_FILE]: TWO_POSTS[SEPTEMBER_FILE],
+        '_data/comments/hello.json': commentFile(SEPTEMBER, [
+          mention('ToAugust', AUGUST),
+          comment(IDS.september, 'Visitor'),
+          mention('ToSeptember', SEPTEMBER),
+          mention('BeforeTheMove', '/old/hello/'),
+          comment(webmentionKey(imported, AUGUST) ?? '', 'Imported', { origin: imported }),
+          mention('Elsewhere', '/nowhere/'),
+        ]),
+      },
+      {
+        'comments/hello.json': JSON.stringify({
+          comments: {
+            [toAugust]: { email: 'them@example.com', notify: false },
+            [idOf('september')]: { email: 'visitor@example.com', notify: true },
+          },
+        }),
+      },
+    );
+    const { warned } = await bootHearing(site);
+
+    assert.deepEqual(said(site, AUGUST), ['ToAugust', 'BeforeTheMove', 'Imported']);
+    assert.deepEqual(said(site, SEPTEMBER), ['Visitor', 'ToSeptember', 'Elsewhere']);
+    assert.equal(readComments(site, AUGUST)[0]?.author.email, 'them@example.com');
+    assert.equal(readComments(site, SEPTEMBER)[0]?.author.email, 'visitor@example.com');
+    assert.equal(warned.length, 1);
+    assert.deepEqual(
+      await commentFilesOf(site),
+      Array.from({ length: 2 }, () => [AUGUST, SEPTEMBER].map(fileOf).toSorted()),
+    );
+  });
+
   it('are left where they are while they cannot be read', async () => {
     const site = await laidOut(
       {
@@ -520,8 +723,55 @@ describe('comment files named by slug, at the next boot', () => {
     await bootHearing(site);
 
     assert.equal(readComments(site, LONE)[0]?.author.email, 'lone@example.com');
-    const left = await readFile(path.join(site.dataDir, 'comments', 'lone.json'), 'utf8');
-    assert.match(left, /nobody@example\.com/);
-    assert.doesNotMatch(left, /lone@example\.com/);
+    assert.deepEqual((await commentFilesOf(site))[1], [fileOf(LONE)]);
+  });
+
+  it('take the emails of comments no file has out of data/, once every comment file is read', async () => {
+    const orphan = { email: 'nobody@example.com', notify: true };
+    const kept = { email: 'kept@example.com', notify: false };
+    const data = {
+      'comments/lone.json': JSON.stringify({
+        comments: { [idOf('lone')]: kept, eeeeeeeeeeeeeeee: kept, ffffffffffffffff: orphan },
+      }),
+    };
+    const content = {
+      'posts/2026-09-01-lone.md': BY_SLUG['posts/2026-09-01-lone.md'],
+      '_data/comments/lone.json': commentFile(LONE, [
+        comment(IDS.lone, 'Lone'),
+        { id: 'eeeeeeeeeeeeeeee', note: 'an entry with no name' },
+      ]),
+    };
+    const inData = async (site: Site) =>
+      (
+        await Promise.all(
+          (await commentFilesOf(site))[1].map((name) =>
+            readFile(path.join(site.dataDir, 'comments', name), 'utf8'),
+          ),
+        )
+      ).join('');
+
+    const site = await laidOut(content, data);
+    const { logged } = await bootHearing(site);
+    assert.doesNotMatch(await inData(site), /nobody@/);
+    assert.equal((await inData(site)).match(/kept@/g)?.length, 2);
+    assert.ok(
+      logged.some((line) => /emails? of 1 comment/.test(line)),
+      logged.join('\n'),
+    );
+
+    for (const unread of ['broken.json', 'a copy (1).json']) {
+      const waiting = await laidOut(
+        { ...content, [`_data/comments/${unread}`]: '{ "post": ' },
+        data,
+      );
+      await bootHearing(waiting);
+      assert.match(await inData(waiting), /nobody@/, unread);
+    }
+    const missing = await laidOut(
+      { 'posts/2026-09-01-lone.md': BY_SLUG['posts/2026-09-01-lone.md'] },
+      data,
+    );
+    await bootHearing(missing);
+    assert.match(await inData(missing), /nobody@/, 'no comment folder at all');
   });
 });

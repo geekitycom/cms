@@ -283,12 +283,10 @@ export function stringListOf(value: unknown): string[] | undefined {
 /**
  * A {@link CommentRecord} with the post it is on.
  *
- * The permalink names the post, and the file the comment lives in is named
- * after it. It is a fact of the file rather than of the entry; the index
- * carries it on the row because a query by id has no file to read it from.
+ * The permalink is a fact of the comment file rather than of the entry. The
+ * index carries it because a query by id has no file to read it from.
  */
 export interface PostComment extends CommentRecord {
-  /** The post's permalink. */
   permalink: string;
 }
 
@@ -339,9 +337,10 @@ export interface CommentStore {
    *
    * What a rebuild from `content/_data/comments/` calls: the
    * files are the source, so a row they do not carry is a comment that should
-   * not be on the page. Nothing outside a rebuild should reach for it.
+   * not be on the page. Nothing outside a rebuild should reach for it. `read`
+   * runs once no other process can write a row, and before any row changes.
    */
-  replaceComments(comments: readonly PostComment[]): void;
+  replaceComments(read: () => readonly PostComment[]): void;
 }
 
 export function openCommentStore(
@@ -493,13 +492,18 @@ export function openCommentStore(
       return deleted;
     },
 
-    replaceComments(comments) {
-      inTransaction(db, () => {
-        statements.clearComments.run();
-        for (const comment of comments) {
-          statements.putComment.run(...commentColumns(comment));
-        }
-      });
+    replaceComments(read) {
+      inTransaction(
+        db,
+        () => {
+          const comments = read();
+          statements.clearComments.run();
+          for (const comment of comments) {
+            statements.putComment.run(...commentColumns(comment));
+          }
+        },
+        'IMMEDIATE',
+      );
     },
   };
 }

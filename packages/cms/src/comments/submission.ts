@@ -46,7 +46,7 @@ export {
 
 /** The fields the comment form submits. */
 export const COMMENT_FIELDS = {
-  /** The post being commented on, as its permalink. */
+  /** The post being commented on. The form sends its permalink. */
   post: 'post',
   /** The commenter's name. Required. */
   name: 'name',

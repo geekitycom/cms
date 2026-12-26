@@ -75,43 +75,42 @@ const movedPosts = {
   getByPath: () => undefined,
 } as unknown as DocumentLookup;
 
-/** Each way a comment file changes, and the post whose lock file is held meanwhile. */
 const WRITERS: readonly {
   readonly name: string;
-  readonly locked: string;
+  readonly lockedPermalink: string;
   readonly write: (records: CommentRecords) => Promise<unknown>;
 }[] = [
-  { name: 'add', locked: HERE, write: (site) => addComment(site, comment(NEW)) },
-  { name: 'put', locked: HERE, write: (site) => putComments(site, HERE, [comment(NEW)]) },
+  { name: 'add', lockedPermalink: HERE, write: (site) => addComment(site, comment(NEW)) },
+  { name: 'put', lockedPermalink: HERE, write: (site) => putComments(site, HERE, [comment(NEW)]) },
   {
     name: 'put, taking the comment off its other post',
-    locked: HERE,
+    lockedPermalink: HERE,
     write: (site) => putComments(site, THERE, [comment(HELD, THERE)]),
   },
   {
     name: 'rename',
-    locked: HERE,
+    lockedPermalink: HERE,
     write: (site) => renameComments(site, HERE, new Map([[HELD, NEW]])),
   },
   {
     name: 'update',
-    locked: HERE,
+    lockedPermalink: HERE,
     write: (site) => updateComment(site, HELD, { status: 'approved' }),
   },
-  { name: 'delete', locked: HERE, write: (site) => deleteComment(site, HELD) },
+  { name: 'delete', lockedPermalink: HERE, write: (site) => deleteComment(site, HELD) },
   {
     name: 'rewrite',
-    locked: HERE,
+    lockedPermalink: HERE,
     write: (site) => rewriteComments(site, HERE, (entry) => ({ ...entry, status: 'spam' })),
   },
   {
     name: 'follow, from the old permalink',
-    locked: HERE,
+    lockedPermalink: HERE,
     write: (site) => followMovedComments(site, movedPosts, moved),
   },
   {
     name: 'follow, to the new permalink',
-    locked: THERE,
+    lockedPermalink: THERE,
     write: (site) => followMovedComments(site, movedPosts, moved),
   },
 ];
@@ -126,7 +125,7 @@ describe('a comment file another process holds the lock file of', () => {
         stores.push(admin);
         const site = { admin, contentDir: await temporaryDir(), dataDir: await temporaryDir() };
         await addComment(site, comment(HELD));
-        const file = commentsFile(site.contentDir, writer.locked);
+        const file = commentsFile(site.contentDir, writer.lockedPermalink);
         return { ...writer, site, file, before: await contentsOf(file) };
       }),
     );

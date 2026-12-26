@@ -195,8 +195,9 @@ export function createServices({
     debounce: resolved.watchDebounce,
     wikiBase: () => permalinkBases(siteData.read()).wiki,
   });
-  // The document that left each permalink since the index last settled, by its
-  // content path: a file edited by hand names no address it moved from.
+  // Each permalink left since the index last settled, with the content path of
+  // the document that left it. A file edited by hand has no `redirect_from` to
+  // say so.
   const movedSinceSettled = new Map<string, string>();
   content.onSettled(async () => {
     const moved = new Map(movedSinceSettled);
