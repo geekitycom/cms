@@ -13,6 +13,7 @@ import {
   Follow,
   Note,
   Person,
+  PUBLIC_COLLECTION,
   Tombstone,
   Update,
 } from '@fedify/vocab';
@@ -201,6 +202,7 @@ function note(from: Peer, n: number, content: string, inReplyTo = POST_ID): Note
     attribution: new URL(from.id),
     content,
     replyTarget: new URL(inReplyTo),
+    to: PUBLIC_COLLECTION,
     published: Temporal.Instant.from('2026-09-20T11:00:00Z'),
   });
 }

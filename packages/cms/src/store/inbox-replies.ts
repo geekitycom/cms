@@ -135,6 +135,63 @@ export function ownNoteOf(
   return authors.some((author) => uriOf(author) === sender) ? { id, object } : undefined;
 }
 
+const PUBLIC = 'https://www.w3.org/ns/activitystreams#Public';
+
+/**
+ * Whether an address, or one in a list of them, is the Public collection.
+ *
+ * ActivityPub lets it be spelled in full, as `as:Public` and as `Public`. The
+ * bare word is a relative URL to a JSON-LD reader, so it may also have been
+ * resolved against `base`, the id of the document that said it.
+ */
+export function namesPublic(address: unknown, base: string | null): boolean {
+  if (Array.isArray(address)) return address.some((one) => namesPublic(one, base));
+  if (isRecord(address)) return namesPublic(address['id'] ?? address['@id'], base);
+  if (typeof address !== 'string') return false;
+  return (
+    [PUBLIC, 'as:Public', 'Public'].includes(address) ||
+    (base !== null && address === URL.parse('Public', base)?.href)
+  );
+}
+
+/** Whether `to` or `cc` of an activity, or of the object it embeds, names the Public collection. */
+export function isPublicActivity(json: string): boolean {
+  const activity = parsedRecord(json);
+  if (activity === undefined) return false;
+  const base = uriOf(activity['id']);
+  return [activity, activity['object']].some((said) => isAddressedToPublic(said, base));
+}
+
+function isAddressedToPublic(said: unknown, base: string | null): boolean {
+  return isRecord(said) && namesPublic([said['to'], said['cc']], base);
+}
+
+/** The properties of an activity that name what it is about, or embed it. */
+const OBJECTS = ['object', 'instrument', 'result', 'target', 'origin'] as const;
+
+/** What an embedded object that is not public keeps, beside its own {@link OBJECTS}. */
+const NAMES = ['@context', 'id', '@id', 'type', '@type', 'actor'] as const;
+
+/**
+ * An activity without the words of the objects it embeds that are not
+ * addressed to the public. Each keeps what names it and what it is about, so
+ * the `Follow` in an `Undo` still says who followed whom.
+ */
+export function withoutPrivateObjects(activity: Record<string, unknown>): Record<string, unknown> {
+  const base = uriOf(activity['id']);
+  const objectsOf = (one: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(
+      OBJECTS.filter((name) => name in one).map((name) => [name, withoutWords(one[name])]),
+    );
+  const withoutWords = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(withoutWords);
+    if (!isRecord(value) || isAddressedToPublic(value, base)) return value;
+    const names = NAMES.filter((name) => name in value).map((name) => [name, value[name]]);
+    return { ...Object.fromEntries(names), ...objectsOf(value) };
+  };
+  return { ...activity, ...objectsOf(activity) };
+}
+
 function onSameOrigin(left: string, right: string): boolean {
   if (!URL.canParse(left) || !URL.canParse(right)) return false;
   const { origin } = new URL(left);

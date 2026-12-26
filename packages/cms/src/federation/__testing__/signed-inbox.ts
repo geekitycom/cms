@@ -181,6 +181,12 @@ export async function restart(box: Site, edit?: () => Promise<void>): Promise<Si
   return await boot(box);
 }
 
+/** Run the work a serving site does on start, without listening on a port. */
+export async function serve(box: Site): Promise<void> {
+  const { port } = await box.cms.serve();
+  assert.ok(port > 0);
+}
+
 /** Deliver one activity to the user's inbox, signed by `from`; the status it was answered with. */
 export async function send(box: Site, from: Peer, activity: Json): Promise<number> {
   const request = new Request(`${ACTOR}inbox/`, {
@@ -233,6 +239,45 @@ export async function reply(
   extra: Json = {},
 ): Promise<void> {
   await deliver(box, from, activity(from, 'Create', note(from, n, text, extra)));
+}
+
+const QUOTE_CONTEXT = [
+  AS,
+  {
+    QuoteRequest: 'https://w3id.org/fep/044f#QuoteRequest',
+    quote: { '@id': 'https://w3id.org/fep/044f#quote', '@type': '@id' },
+  },
+];
+
+/** Ask to quote the post in note `n`, named by its id or embedded as `instrument`. */
+export async function requestQuote(
+  box: Site,
+  from: Peer,
+  n: number,
+  instrument: unknown = noteId(from, n),
+): Promise<void> {
+  await deliver(box, from, {
+    '@context': QUOTE_CONTEXT,
+    id: `${from.id}/quote_requests/${String(n)}`,
+    type: 'QuoteRequest',
+    object: POST,
+    instrument,
+  });
+}
+
+/** Deliver note `n`, which quotes the post and answers nothing unless `extra` says so. */
+export async function quote(
+  box: Site,
+  from: Peer,
+  n: number,
+  text: string,
+  extra: Json = {},
+): Promise<void> {
+  const said = note(from, n, text, { inReplyTo: undefined, quote: POST, ...extra });
+  await deliver(box, from, {
+    ...activity(from, 'Create', said, 'to' in extra ? { to: extra['to'] } : {}),
+    '@context': QUOTE_CONTEXT,
+  });
 }
 
 export async function follow(box: Site, from: Peer): Promise<void> {

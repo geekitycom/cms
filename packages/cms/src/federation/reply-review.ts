@@ -22,13 +22,26 @@ import type {
   ReviewMark,
 } from '../store/admin-store.ts';
 import { ownerOf, ownersOf } from '../store/id-owners.ts';
-import { editedNoteOf, guessedName, ownNoteOf, replyFrom, uriOf } from '../store/inbox-replies.ts';
+import {
+  editedNoteOf,
+  guessedName,
+  isPublicActivity,
+  ownNoteOf,
+  replyFrom,
+  uriOf,
+} from '../store/inbox-replies.ts';
 import type { Reply } from '../store/inbox-replies.ts';
 import { messageOf } from '../util/errors.ts';
 import { createSerialQueue } from '../util/queue.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { objectIdsOf, readObjectIds } from './object-ids.ts';
-import { refuseReply, removeRefusedLines, showReplies } from './records.ts';
+import {
+  readInboxLog,
+  refuseReply,
+  removeNote,
+  removeRefusedLines,
+  showReplies,
+} from './records.ts';
 import type { FederationRecords, LoggedActivity } from './records.ts';
 import { readRefusedNotes } from './refused-notes.ts';
 import type { RefusedNote } from './refused-notes.ts';
@@ -52,10 +65,18 @@ export interface ReplyReview {
   /** Hold or announce a reply that was logged, and decide what waited for it. */
   received(reply: LoggedActivity): Promise<void>;
   deleted(actorId: string, objectId: string): Promise<void>;
+  /**
+   * Take the new words of a stored reply. An edit that is not addressed to the
+   * public takes the reply off the site, its log line included.
+   */
   edited(actorId: string, json: string): Promise<void>;
   /** Decide the replies that arrived before this document did. */
   documentChanged(document: Document): Promise<void>;
-  /** Finish the deletes a stop interrupted, then decide what is undecided in the background. */
+  /**
+   * Finish the deletes a stop interrupted and drop the comments an earlier
+   * version made from private notes, then decide what is undecided in the
+   * background.
+   */
   start(): Promise<void>;
   stop(): void;
   settled(): Promise<void>;
@@ -223,6 +244,37 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     await removeRefusedLines(records);
   }
 
+  /**
+   * The log is read only when a comment has no `Create` in the index, which
+   * holds public ones, so a site without such a comment pays nothing.
+   */
+  async function dropPrivateComments(): Promise<void> {
+    const held = new Map(
+      admin
+        .listComments({})
+        .filter(({ source, migrated }) => source === 'activitypub' && migrated !== true)
+        .flatMap((comment) =>
+          comment.origin === undefined ? [] : [[comment.origin, comment] as const],
+        ),
+    );
+    const notes = [...held.keys()];
+    for (let at = 0; at < notes.length; at += OWNERS_PAGE) {
+      for (const row of admin.listActivitiesAbout(notes.slice(at, at + OWNERS_PAGE))) {
+        const note = ownNoteOf(row.json);
+        if (note !== undefined) held.delete(note.id);
+      }
+    }
+    if (held.size === 0) return;
+    for (const { json } of readInboxLog(config.contentDir)) {
+      const note = ownNoteOf(json);
+      const comment = note === undefined ? undefined : held.get(note.id);
+      if (note === undefined || comment === undefined || isPublicActivity(json)) continue;
+      if (uriOf(note.object['attributedTo']) !== comment.actor) continue;
+      held.delete(note.id);
+      await deleteComment(records, comment.id);
+    }
+  }
+
   async function settleInBackground(targets: () => Iterable<string>): Promise<void> {
     try {
       await queue.run(() => settle(targets()));
@@ -264,6 +316,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     async start() {
       stopped = false;
       await queue.run(finishDeletes);
+      await queue.run(dropPrivateComments);
       void settleInBackground(() => admin.listUndecidedTargets());
     },
 
@@ -285,6 +338,11 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       if (note === undefined) return;
       await queue.run(async () => {
         const held = heldFrom(actorId, note.id);
+        if (!isPublicActivity(json)) {
+          await removeNote(records, { id: note.id, actor: actorId });
+          if (held !== undefined) await deleteComment(records, held.id);
+          return;
+        }
         if (held !== undefined)
           await updateComment(records, held.id, { content: contentOf(note.html) });
       });

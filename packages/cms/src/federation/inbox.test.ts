@@ -17,6 +17,7 @@ import {
   Like,
   Note,
   Person,
+  PUBLIC_COLLECTION,
   Undo,
 } from '@fedify/vocab';
 
@@ -611,6 +612,7 @@ describe('the inbound activity log', () => {
           attribution: new URL(REMOTE_ACTOR),
           content: 'Good post.',
           replyTarget: new URL(`${BASE_URL}/2026/03/hello/`),
+          to: PUBLIC_COLLECTION,
         }),
       }),
     );
@@ -928,6 +930,7 @@ describe('the federation files', () => {
           attribution: new URL(REMOTE_ACTOR),
           content: 'Good post.',
           replyTarget: new URL(`${BASE_URL}/2026/03/hello/`),
+          to: PUBLIC_COLLECTION,
         }),
       }),
     );

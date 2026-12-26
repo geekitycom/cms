@@ -477,6 +477,20 @@ function listingEntry(item) {
   };
 }
 
+/** Whether an activity, or the object in it, is addressed to the Public collection. */
+function isPublic(activity) {
+  // `Public` alone is a relative URL, so it may be resolved against the id.
+  const publics = [
+    'https://www.w3.org/ns/activitystreams#Public',
+    'as:Public',
+    'Public',
+    URL.parse('Public', uriOf(activity.id))?.href,
+  ];
+  return [activity, activity.object]
+    .flatMap((said) => [said?.to, said?.cc].flat())
+    .some((address) => address && publics.includes(address.id ?? address));
+}
+
 /** Every activity in the log, oldest month first and in arrival order. */
 function activitiesIn(inbox) {
   const months = Object.keys(inbox ?? {}).sort();
@@ -557,6 +571,8 @@ function conversationIn(inbox, objectId, permalink) {
       const id = uriOf(note.id);
       const inReplyTo = uriOf(note.inReplyTo);
       if (id === undefined || inReplyTo === undefined || byOrigin.has(id)) continue;
+      // A log from an earlier version may hold replies sent to a few people.
+      if (!isPublic(activity)) continue;
       // A log written before the CMS kept this word has none, and shows.
       if ((activity.review ?? 'shown') !== 'shown') continue;
       notes.push({

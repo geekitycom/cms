@@ -17,10 +17,12 @@ import { reviewMark } from '../store/inbox.ts';
 import {
   activityObject,
   editedNoteOf,
+  isPublicActivity,
   ownNoteOf,
   REPLY_ACTIVITY_TYPE,
   replyTargetOf,
   uriOf,
+  withoutPrivateObjects,
 } from '../store/inbox-replies.ts';
 import { recordFollowerChange } from './follower-history.ts';
 import { readRefusedNotes, refuseNote } from './refused-notes.ts';
@@ -314,7 +316,9 @@ export function readInboxLog(contentDir: string): InboxLine[] {
  * `json` is the activity as compacted JSON-LD, which is what the handler has
  * and what the federation design keeps whole — nothing is picked out of it here
  * beyond the columns the index pages and counts by, because what a later phase
- * will want out of an activity is not knowable from here.
+ * will want out of an activity is not knowable from here. The exception is what
+ * is not addressed to the public, which {@link inboxRowFrom} leaves out: the
+ * content directory is published.
  *
  * An activity with no actor is dropped and nothing is written: Fedify has
  * already refused anything whose signature does not match its actor, so one
@@ -363,7 +367,10 @@ export async function appendInboxActivity(
 
     const review = await reviewOf(row, earlier, options.review);
     const file = inboxFile(contentDir, receivedAt);
-    writeFileAtomicallySync(file, inboxJsonl([...readInboxFile(file), { ...line, review }]));
+    writeFileAtomicallySync(
+      file,
+      inboxJsonl([...readInboxFile(file), { ...line, json: row.json, review }]),
+    );
     const logged = admin.logInboxActivity({ ...row, review });
     // A note the site read before its author delivered it is held once: the
     // delivery is what it was told, so the copy it fetched goes.
@@ -461,6 +468,22 @@ function identityOf(row: NewInboxActivity): string {
   );
 }
 
+/**
+ * Take a note's `Create` lines out of the log and the index, whatever the ids
+ * of the activities, because its author no longer addresses it to the public.
+ */
+export async function removeNote(
+  records: FederationRecords,
+  note: { readonly id: string; readonly actor: string },
+): Promise<void> {
+  await removeInboxActivities(
+    records,
+    records.admin
+      .listActivitiesAbout([note.id])
+      .filter((row) => isCreateOf(row, note.id, note.actor)),
+  );
+}
+
 /** Record that replies which waited are shown: the lines first, then the index. */
 export async function showReplies(
   records: FederationRecords,
@@ -529,7 +552,10 @@ function rewriteLog(
 
 /**
  * One line of the log as the index row it makes, or `undefined` when it is not
- * an activity the log keeps.
+ * an activity the log keeps: one with no actor, or a `Create` that is not
+ * addressed to the public. Any other activity is kept whoever it is addressed
+ * to, because a like or a follow says nothing about its audience, without the
+ * words of a private object it embeds.
  *
  * This is the only place a row is derived, and the live append and the boot
  * rebuild both go through it, so a row rebuilt from the log cannot say
@@ -549,17 +575,20 @@ export function inboxRowFrom(line: InboxLine): NewInboxActivity | undefined {
 
   const actorId = uriOf(parsed['actor']);
   if (actorId === null) return undefined;
+  const activityType = activityTypeOf(parsed['type']);
+  const isCreate = activityType === REPLY_ACTIVITY_TYPE;
+  if (isCreate && !isPublicActivity(line.json)) return undefined;
 
   return {
     activityId: uriOf(parsed['id']),
-    activityType: activityTypeOf(parsed['type']),
+    activityType,
     actorId,
     objectId: uriOf(parsed['object']),
     recipient: line.recipient,
     receivedAt: line.receivedAt,
     fetched: line.fetched,
     review: line.review,
-    json: line.json,
+    json: isCreate ? line.json : JSON.stringify(withoutPrivateObjects(parsed)),
   };
 }
 
@@ -615,7 +644,8 @@ export function rebuildFederationIndexes(records: FederationRecords): Federation
  * because the log did not exist as a file at all before: a log that is already
  * there wins outright and is not touched, and rows are written out only where
  * there is none. The lines it writes name no recipient, because the site they
- * came from had one actor and it is gone.
+ * came from had one actor and it is gone. What {@link inboxRowFrom} leaves out
+ * of the log is not written.
  *
  * The site actor's followers are **not** migrated. The one site actor was
  * replaced with one actor per user, and there is no honest answer to which
@@ -643,8 +673,10 @@ export function migrateFederationToFiles(records: FederationRecords): void {
         review: activity.review,
         json: activity.json,
       };
+      const row = inboxRowFrom(line);
+      if (row === undefined) continue;
       const month = inboxFile(contentDir, activity.receivedAt);
-      byMonth.set(month, [...(byMonth.get(month) ?? []), line]);
+      byMonth.set(month, [...(byMonth.get(month) ?? []), { ...line, json: row.json }]);
     }
     for (const [month, lines] of byMonth) writeFileAtomicallySync(month, inboxJsonl(lines));
   }

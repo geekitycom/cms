@@ -72,6 +72,32 @@ names its note by id alone, but does not show it and gives its sender no rights
 over the id. The same rule applies to lines already in the log when the site
 reads them.
 
+The site publishes its content directory, so the inbox log holds only what its
+sender made public:
+
+- A `Create` is logged, shown and counted only when `to` or `cc` of the note or
+  of the activity names the public collection. An unlisted post does. A direct
+  message, a followers-only reply and a note with no audience do not. The site
+  answers 202 to those and keeps nothing: no log line, no comment, no profile
+  and no notice.
+- The public collection has three spellings, and each counts:
+  `https://www.w3.org/ns/activitystreams#Public`, `as:Public` and `Public`.
+- Every other activity is logged whoever it is addressed to. Mastodon sends
+  likes, follows, undos and deletes with no public audience. When such an
+  activity embeds an object that is not public, the log keeps the object's id,
+  type and actor and leaves out its words.
+- When an author edits a public reply and the edit is not public, the reply
+  leaves the page, the moderation queue and the log. When an author makes a
+  private reply public, the reply shows only after its server delivers it again
+  as a `Create`, or the reply backfill reads it.
+
+A log written by an earlier version can hold lines that are not public. The
+server does not change them. It leaves them out of its index, so no page, feed,
+count, admin screen or `inbox_search` result has them. At its next start it also
+deletes the comments it made from them. The lines stay in the log file and in
+the git history. To remove them, delete the lines from the `.jsonl` file by hand
+and restart the server.
+
 The first account to use a note id owns it. Only the owner can withdraw the
 note with a `Delete` or an `Undo`. Only the account that sent a like or a boost
 can undo it.
@@ -582,6 +608,10 @@ own handlers.
   (`interactingObject`), the post (`interactionTarget`), and the author
   (`attributedTo`).
 - For anything else it replies `Reject` and stores nothing.
+
+A quote that is not public is approved too. The approval names the two posts and
+holds no words, and the quoting server decides who sees the quote. The quote
+itself is not shown or logged here, and the Quotes notice leaves its words out.
 
 Approvals are files, like followers.
 `content/_data/federation/{username}/quotes.json` holds one object per quote of

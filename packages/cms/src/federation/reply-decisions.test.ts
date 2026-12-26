@@ -28,6 +28,7 @@ import {
   reply,
   restart,
   send,
+  serve,
   serveNote,
   setRule,
   site,
@@ -49,12 +50,6 @@ function pending(box: Site, permalink?: string): string[] {
 
 function refusedFile(box: Site): string {
   return path.join(box.contentDir, '_data', 'federation', 'refusedNotes.json');
-}
-
-/** Run the work a serving site does on start, without listening on a port. */
-async function serve(box: Site): Promise<void> {
-  const { port } = await box.cms.serve();
-  assert.ok(port > 0);
 }
 
 describe('a reply logged before the site can decide about it', () => {

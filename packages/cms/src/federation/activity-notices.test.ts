@@ -226,6 +226,7 @@ function quoteRequest(id = REQUEST): Record<string, unknown> {
       id: QUOTE,
       type: 'Note',
       attributedTo: ADA.id,
+      to: ['https://www.w3.org/ns/activitystreams#Public'],
       content: '<p>This is <b>worth</b> reading.</p>',
       url: `${REMOTE_ORIGIN}/@ada/99`,
     },

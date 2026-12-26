@@ -233,6 +233,7 @@ async function populatedSite(): Promise<{ contentDir: string; dataDir: string; b
         id: 'https://remote.example/creates/1',
         type: 'Create',
         actor: ADA,
+        to: ['https://www.w3.org/ns/activitystreams#Public'],
         object: {
           id: 'https://remote.example/notes/1',
           type: 'Note',

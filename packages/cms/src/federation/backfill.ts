@@ -7,7 +7,6 @@ import {
   Note,
   Object as ActivityObject,
   Page,
-  PUBLIC_COLLECTION,
   Question,
 } from '@fedify/vocab';
 
@@ -23,7 +22,7 @@ import { heldComment, isWithheld } from '../comments/conversation.ts';
 import type { ConversationReader, ThreadReply } from '../comments/conversation.ts';
 import { isFederatedDocument } from '../content/served.ts';
 import type { FederationContextData } from './federation.ts';
-import { ownNoteOf } from '../store/inbox-replies.ts';
+import { namesPublic, ownNoteOf } from '../store/inbox-replies.ts';
 import { appendInboxActivity, removeInboxActivities } from './records.ts';
 import type { FederationRecords } from './records.ts';
 import type { ReplyReview } from './reply-review.ts';
@@ -221,7 +220,7 @@ async function replyOf(
   if (id === null || author === null || author.origin !== id.origin) return undefined;
   if (item.replyTargetId?.href !== noteId) return undefined;
   const audience = [...item.toIds, ...item.ccIds].map((address) => address.href);
-  if (!audience.includes(PUBLIC_COLLECTION.href)) return undefined;
+  if (!namesPublic(audience, id.href)) return undefined;
 
   return {
     id: id.href,

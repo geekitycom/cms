@@ -309,6 +309,10 @@ they arrive and which wait in the moderation queue:
 | `known` (default) | A reply shows at once when its author follows the site, or has a reply approved or already shown on a page. The rest wait. |
 | `hold`            | Every reply waits.                                                                                                         |
 
+The rule is for replies addressed to the public, unlisted ones included. A
+direct or followers-only reply never shows and never waits; see
+[what the inbox log holds](federation.md).
+
 The server applies the rule when a reply arrives, whether it was delivered to
 the inbox or fetched by the [reply backfill](federation.md#replies-to-fediverse-replies).
 It does not apply it when a page is drawn, so a reply already on a page stays
@@ -347,8 +351,8 @@ holds the note the next time it is delivered or fetched. Deleting a migrated
 fediverse comment adds an entry too, so remove that entry before you import the
 comment again.
 
-A fediverse reply is not held like a form comment because it is already public
-on its author's server and in their followers' timelines. Holding it hides
+A fediverse reply is not held like a form comment because a reply this section
+is about is already public on its author's server and in their followers' timelines. Holding it hides
 nothing. It only keeps it out of the thread on the page. The sender is also a
 signed actor, not an anonymous visitor. Spam and pile-ons come from accounts the
 site does not know, so under the default only their first reply waits. The
