@@ -186,6 +186,12 @@ export function withFileLock<T>(file: string, task: () => T | Promise<T>): Promi
  * {@link withFileLock}, held against other processes too by the lock file
  * beside the path. A task that needs two takes them in the order of their
  * paths, or two tasks can each wait for the other.
+ *
+ * The federation files need one at a time: the followers, the quotes, the inbox
+ * log, the refused notes and the comments are each let go before the next is
+ * taken, and a task that holds the log only reads the others. The one exception
+ * is a follow or an unfollow, which adds to `data/follower-history.jsonl` while
+ * it holds `followers.json`. Nothing that holds the history takes another lock.
  */
 export function withCrossProcessLock<T>(file: string, task: () => T | Promise<T>): Promise<T> {
   return withFileLock(file, async () => {

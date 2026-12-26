@@ -9,7 +9,11 @@ import type {
   NewInboxActivity,
   ReviewMark,
 } from '../store/admin-store.ts';
-import { readFileIfPresentSync, withFileLock, writeFileAtomicallySync } from '../files/atomic.ts';
+import {
+  readFileIfPresentSync,
+  withCrossProcessLock,
+  writeFileAtomicallySync,
+} from '../files/atomic.ts';
 import { appendJsonLineSync, readLinesSync, writeLinesSync } from '../files/json-lines.ts';
 import { messageOf } from '../util/errors.ts';
 import { nonEmptyStringOrNull } from '../util/forms.ts';
@@ -46,7 +50,7 @@ import type { RefusedNote, RefusedNotes } from './refused-notes.ts';
  * them:
  *
  * - **The file first, the index inside the same step.** Every writer takes
- *   {@link withFileLock} over the file it is about to change and writes the
+ *   {@link withCrossProcessLock} over the file it is about to change and writes the
  *   index before it lets go, so a follow and an unfollow arriving together
  *   cannot leave the index saying something the file does not. SQLite's
  *   transactions used to cover this and cover nothing here any more.
@@ -189,7 +193,7 @@ export async function addFollower(
   const unreadable = unreadableId(follower);
   if (unreadable !== undefined) throw new Error(`Not followed: ${unreadable}`);
 
-  return await withFileLock(file, async () => {
+  return await withCrossProcessLock(file, async () => {
     const held = readFollowers(contentDir, username);
     const existing = held.find((entry) => entry.actorId === follower.actorId);
     const stored: Follower = {
@@ -211,7 +215,7 @@ export async function addFollower(
         ? [...held, stored]
         : held.map((entry) => (entry.actorId === stored.actorId ? stored : entry));
 
-    writeFileAtomicallySync(file, followersJson(next));
+    writeFileAtomicallySync(file, followersJson(next), { durable: true });
     admin.putFollower(stored);
     if (existing === undefined) {
       await recordFollowerChange(dataDir, {
@@ -241,11 +245,11 @@ export async function removeFollower(
   const { admin, contentDir, dataDir } = records;
   const file = followersFile(contentDir, username);
 
-  return await withFileLock(file, async () => {
+  return await withCrossProcessLock(file, async () => {
     const held = readFollowers(contentDir, username);
     const next = held.filter((entry) => entry.actorId !== actorId);
     const unfollowed = next.length !== held.length;
-    if (unfollowed) writeFileAtomicallySync(file, followersJson(next));
+    if (unfollowed) writeFileAtomicallySync(file, followersJson(next), { durable: true });
 
     const indexed = admin.deleteFollower(username, actorId);
     if (unfollowed) {
@@ -603,7 +607,7 @@ export async function removeRefusedLines(
 
 /** One lock for every month, because an activity can have its line in any of them. */
 function withLogLock<T>(contentDir: string, task: () => T | Promise<T>): Promise<T> {
-  return withFileLock(inboxDirectory(contentDir), task);
+  return withCrossProcessLock(inboxDirectory(contentDir), task);
 }
 
 /**

@@ -4,7 +4,13 @@ import path from 'node:path';
 import type { Context } from '@fedify/fedify';
 import { QuoteAuthorization } from '@fedify/vocab';
 
-import { readFileIfPresentSync, withFileLock, writeFileAtomicallySync } from '../files/atomic.ts';
+import {
+  readFileIfPresentSync,
+  withCrossProcessLock,
+  withFileLock,
+  writeFileAtomicallySync,
+} from '../files/atomic.ts';
+import { lockFileFor, withLockFile } from '../files/lock-file.ts';
 import type { User } from '../site/users.ts';
 import { actorId } from './actor.ts';
 import type { FederationContextData } from './federation.ts';
@@ -95,7 +101,7 @@ export async function authorizeQuote(
   now: Date,
 ): Promise<{ record: QuoteAuthorizationRecord; created: boolean }> {
   const file = quotesFile(contentDir, username);
-  return await withFileLock(file, () => {
+  return await withCrossProcessLock(file, () => {
     const held = readQuoteAuthorizations(contentDir, username);
     const existing = held.find((entry) => entry.quote === asked.quote && entry.post === asked.post);
     if (existing !== undefined) return { record: existing, created: false };
@@ -105,7 +111,7 @@ export async function authorizeQuote(
       ...asked,
       authorizedAt: now.toISOString(),
     };
-    writeFileAtomicallySync(file, quotesJson([...held, stored]));
+    writeFileAtomicallySync(file, quotesJson([...held, stored]), { durable: true });
     return { record: stored, created: true };
   });
 }
@@ -122,12 +128,16 @@ export async function revokeQuotes(
   const revoked: QuoteAuthorizationRecord[] = [];
   for (const username of federatedUsernames(contentDir)) {
     const file = quotesFile(contentDir, username);
-    await withFileLock(file, () => {
-      const held = readQuoteAuthorizations(contentDir, username);
-      const gone = held.filter(taken);
-      if (gone.length === 0) return;
-      writeFileAtomicallySync(file, quotesJson(held.filter((record) => !gone.includes(record))));
-      revoked.push(...gone);
+    await withFileLock(file, async () => {
+      // Most activities withdraw no quote, and those need no lock file.
+      if (!readQuoteAuthorizations(contentDir, username).some(taken)) return;
+      await withLockFile(lockFileFor(file), () => {
+        const held = readQuoteAuthorizations(contentDir, username);
+        const kept = held.filter((record) => !taken(record));
+        writeFileAtomicallySync(file, quotesJson(kept), { durable: true });
+        revoked.push(...held.filter(taken));
+        return Promise.resolve();
+      });
     });
   }
   return revoked;

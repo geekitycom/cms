@@ -217,7 +217,11 @@ window, one line gives the number of refusals it did not log.
 ### The index and the keys
 
 Each write updates the SQLite index in the same step, behind a lock on the
-file, so the file and the index always agree. The `followers` and `ap_inbox`
+file, so the file and the index always agree. A command such as `geekity resend`
+is a process of its own, so the lock is a file beside the one it protects, such
+as `followers.json.lock`, and both processes keep to it. The followers, the
+quote approvals and the inbox log are flushed to the disk before a change
+counts, so a power cut leaves the old file or the new one. The `followers` and `ap_inbox`
 tables are only an index. Every boot empties them and reads them back from the
 files. You can therefore edit `followers.json` by hand and restart, and
 deleting the database loses nothing. A follower whose `actorId` or `inboxId` is
