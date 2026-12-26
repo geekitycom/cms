@@ -280,8 +280,17 @@ The reason is one of these:
 
 Many refusals are expected. For example, an actor whose account was deleted
 signs its `Delete` with a key that is gone, so the key fetch returns 410. The
-server logs only the first refusal from a keyId in five minutes. After that
-window, one line gives the number of refusals it did not log.
+server logs only the first refusal from a keyId in five minutes. A refusal
+without a keyId is counted by its actor instead. When the five minutes are
+over, one line gives the number of refusals it did not log.
+
+The log names at most 1,000 senders at a time. When more are refused, one line
+says so, and the refusals of the others are only counted. That count is logged
+after five minutes too.
+
+Each value in a line comes from the request. The server removes control
+characters and invisible formatting characters from it, and cuts it at 200
+characters. A value that was cut ends with `…`.
 
 ### The index and the keys
 
