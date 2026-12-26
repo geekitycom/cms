@@ -19,9 +19,11 @@ import { readFileIfPresentSync } from '../files/atomic.ts';
 import { dropOldestUnplaced, MAX_UNPLACED_REPLIES } from './unplaced-replies.ts';
 import { readFollowerChanges } from './follower-history.ts';
 import { signedInAs } from './__testing__/session.ts';
+import { authorizeQuote, readAllQuoteAuthorizations, revokeQuotes } from './quotes.ts';
 import {
   addFollower,
   appendInboxActivity,
+  federatedUsernames,
   followersFile,
   inboxFile,
   migrateFederationToFiles,
@@ -886,6 +888,43 @@ describe('rebuilding the indexes from the files', () => {
       1,
       'the index was emptied before the read failed',
     );
+  });
+});
+
+describe('a user named inbox, on a site made before the name was refused', () => {
+  it('keeps their followers after a rebuild, beside the inbox log', async () => {
+    const site = await records();
+    await addFollower(site, 'inbox', ada());
+    await appendInboxActivity(site, likeJson());
+
+    const report = rebuildFederationIndexes(site);
+
+    assert.deepEqual(report, { followers: 1, activities: 1 });
+    assert.equal(site.admin.countFollowers('inbox'), 1);
+  });
+
+  it('has their quote approvals read, and can lose them', async () => {
+    const { contentDir } = await records();
+    const quote = `${ADA}/statuses/1`;
+    await authorizeQuote(
+      contentDir,
+      'inbox',
+      { quote, post: 'https://blog.example/one/', request: `${ADA}/quotes/1`, actor: ADA },
+      new Date('2026-09-14T10:00:00Z'),
+    );
+
+    assert.deepEqual(
+      readAllQuoteAuthorizations(contentDir).map((one) => one.quote),
+      [quote],
+    );
+    assert.equal((await revokeQuotes(contentDir, () => true)).length, 1);
+    assert.deepEqual(readAllQuoteAuthorizations(contentDir), []);
+  });
+
+  it('is nobody on a site with only the log', async () => {
+    const site = await records();
+    await appendInboxActivity(site, likeJson());
+    assert.deepEqual(federatedUsernames(site.contentDir), []);
   });
 });
 

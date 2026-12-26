@@ -433,6 +433,8 @@ It applies the same rules as the setup form:
 - The username does not match an existing username when case is ignored and
   dots count as dashes. `Ada` is refused when `ada` exists, and `a.da` is
   refused when `a-da` exists.
+- The username is not `inbox`, in any case. The site keeps its inbox log under
+  that name.
 - The password is at least 8 characters.
 
 ```sh

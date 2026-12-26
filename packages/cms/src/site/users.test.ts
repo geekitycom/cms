@@ -22,6 +22,7 @@ import {
   findUserByIdentifier,
   listUsers,
   removeUserRecord,
+  ReservedUsernameError,
   setUserActorId,
   setUserAdminTheme,
   setUserEmail,
@@ -323,6 +324,18 @@ describe('a name that is taken', () => {
     assert.equal(countUsers(dataDir), 1, 'and nothing was written');
 
     await createUser({ dataDir, username: 'hopper', password: 'a name nobody held' });
+  });
+
+  it('is refused when it is the shared inbox’s directory, in any case', async () => {
+    const dataDir = await temporaryDir();
+    for (const username of ['inbox', 'Inbox']) {
+      await assert.rejects(
+        createUser({ dataDir, username, password: 'correct horse battery' }),
+        ReservedUsernameError,
+      );
+    }
+    assert.equal(countUsers(dataDir), 0);
+    await createUser({ dataDir, username: 'inbox.ada', password: 'correct horse battery' });
   });
 
   it('is free again when the deleted user never had a fediverse account', async () => {

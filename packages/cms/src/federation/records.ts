@@ -40,6 +40,7 @@ import {
   withoutPrivateObjects,
   withRevision,
 } from '../store/inbox-replies.ts';
+import { RESERVED_USERNAME } from '../site/users.ts';
 import { fitToLog } from './activity-size.ts';
 import { recordFollowerChange } from './follower-history.ts';
 import { readRefusedNotes, refuseNote } from './refused-notes.ts';
@@ -90,8 +91,8 @@ export const INBOX_DIRECTORY = `${FEDERATION_DATA_DIRECTORY}/inbox`;
  * key files, and a directory nobody can match to a person would be worse than
  * one with an unusual name in it.
  *
- * `inbox` is not a username: it is where the shared log lives, and
- * `content/authors.ts` reserves the path for exactly that reason. A name that
+ * `inbox` is where the shared log lives, so no new user can take the name. A
+ * user who already had it keeps their files there, beside the log. A name that
  * could climb out of the directory is refused rather than sanitised, because
  * sanitising two different usernames into one directory would merge two
  * people's followers.
@@ -129,9 +130,15 @@ export function federatedUsernames(contentDir: string): string[] {
   }
 
   return entries
-    .filter((entry) => entry.isDirectory() && entry.name !== 'inbox')
+    .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
+    .filter((name) => name !== RESERVED_USERNAME || inboxHoldsUserFiles(contentDir))
     .sort();
+}
+
+/** Whether `inbox` is a user's directory too: the log's files are `.jsonl`, a user's `.json`. */
+function inboxHoldsUserFiles(contentDir: string): boolean {
+  return readdirSync(inboxDirectory(contentDir)).some((name) => name.endsWith('.json'));
 }
 
 /** The absolute path of one site's `content/_data/federation/inbox`. */

@@ -64,6 +64,10 @@ The files are in git beside the posts. An Eleventy build of the same content
 directory sees the followers as `federation.{username}.followers` and the log as
 `federation.inbox`.
 
+A new user cannot be called `inbox`, because the log has that directory. A user
+who had the name before it was refused keeps it. Their files stay in that
+directory, beside the log.
+
 - A `Follow` appends to `followers.json`.
 - An `Undo(Follow)`, or an account's `Delete` of itself, removes the entry. An
   `Undo` can carry the `Follow` or name it by id. It removes the sender's follow

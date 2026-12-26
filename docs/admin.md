@@ -880,6 +880,8 @@ Adding a user enforces the same rules as `/admin/setup` and
 - a username of 1 to 64 letters, digits, dots, dashes or underscores
 - a username that does not match an existing username when case is ignored and
   dots count as dashes
+- a username other than `inbox`, in any case, because
+  `content/_data/federation/inbox/` holds the site's inbox log
 - a password of at least 8 characters
 
 If you tick **Generate one instead**, the server makes the password with

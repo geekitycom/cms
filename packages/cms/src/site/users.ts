@@ -211,6 +211,23 @@ export interface CreateUserInput {
   onlyIfNoUsers?: boolean | undefined;
 }
 
+/**
+ * The one name no new user can take: a user's fediverse files live in a
+ * directory named after them, and the directory `inbox` holds the site's log.
+ */
+export const RESERVED_USERNAME = 'inbox';
+
+/** What is wrong with {@link RESERVED_USERNAME} as a username, or `undefined` for any other name. */
+export function reservedUsernameProblem(username: string): string | undefined {
+  if (fileToken(username) !== RESERVED_USERNAME) return undefined;
+  return `The site keeps its inbox log under the name "${RESERVED_USERNAME}". Pick another name.`;
+}
+
+/** Thrown for a name {@link reservedUsernameProblem} refuses. */
+export class ReservedUsernameError extends Error {
+  override readonly name = 'ReservedUsernameError';
+}
+
 /** Thrown when a username is already taken. Usernames are the login key. */
 export class DuplicateUsernameError extends Error {
   override readonly name = 'DuplicateUsernameError';
@@ -360,7 +377,8 @@ export class SetupClosedError extends Error {
  * from a taken one only by case or punctuation: such names share a key file
  * under `data/keys`, and fediverse servers treat handles that differ only by
  * case as one account; and {@link RetiredUsernameError} when a deleted user's
- * fediverse account held it. Throws
+ * fediverse account held it. Throws {@link ReservedUsernameError} for the
+ * name the site keeps for itself. Throws
  * {@link SetupClosedError} when `onlyIfNoUsers` is set and the file already
  * holds somebody. Both checks are inside the write, not before it, which is
  * what makes the first the rule the `UNIQUE` index used to be: two requests
@@ -368,6 +386,8 @@ export class SetupClosedError extends Error {
  * second one reads the first one's work and is refused.
  */
 export async function createUser(input: CreateUserInput): Promise<User> {
+  const reserved = reservedUsernameProblem(input.username);
+  if (reserved !== undefined) throw new ReservedUsernameError(reserved);
   const hash = await hashPassword(input.password);
   const email = (input.email ?? '').trim();
   let created: StoredUser | undefined;
