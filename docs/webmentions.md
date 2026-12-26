@@ -24,7 +24,8 @@ The sender records one outcome per link:
 
 - `sent`
 - `none`, for a page that takes no webmentions
-- `failed`
+- `failed`, with the reason. When the endpoint refuses, the reason is its status
+  and the error text it answered with, if it sent JSON or plain text
 
 `/admin/federation` shows the outcomes per post. The Resend button there queues
 a job that sends them again from the file as it reads when the job runs.
@@ -393,10 +394,13 @@ A post selects targets in one of two ways:
 - **By its tags.** A post tagged `indienews` is sent to the target whose `tag`
   is `indienews`. The WordPress IndieNews plugin worked the same way.
 
-The default theme links to each selected target at the start of the Published
+The default theme links to each selected target at the end of the Published
 line, inside the post's `h-entry`, as `<a class="u-syndication"
 href="https://news.indieweb.org/en">IndieNews</a>`. IndieNews and Bridgy
-Publish check for that link when they fetch the post. When the post is
+Publish check for that link when they fetch the post. A theme of your own must
+print it after the post's copies. IndieNews reads the last `u-syndication` link
+to its own site as the target, and refuses an update when that link is the
+copy. When the post is
 published or updated, the sender adds each selected target to the pages it
 notifies. It adds the post that a reply answers in the same way. Nothing is
 sent while a page is served.

@@ -79,6 +79,7 @@ interface Sent {
 const started: Cms[] = [];
 const temporaryDirs: string[] = [];
 const sent: Sent[] = [];
+let refusal: (() => Response) | undefined;
 const requested: string[] = [];
 
 let verifyingAgainst: Cms | undefined;
@@ -94,6 +95,7 @@ after(async () => {
 
 beforeEach(() => {
   sent.length = 0;
+  refusal = undefined;
   requested.length = 0;
   verified.length = 0;
   verifyingAgainst = undefined;
@@ -132,7 +134,7 @@ function routeTheWeb(): () => void {
         });
         return new Response('{}', { status: 201, headers: { location: SILO_COPY } });
       }
-      if (url === BROKEN_ENDPOINT) return new Response('no', { status: 500 });
+      if (url === BROKEN_ENDPOINT) return refusal?.() ?? new Response(null, { status: 500 });
       if (url !== FRIENDLY_ENDPOINT) return new Response('missing', { status: 404 });
 
       const body = new URLSearchParams(await request.text());
@@ -369,6 +371,58 @@ describe('sending to an endpoint inside this network', () => {
     assert.equal(outcome?.status, 'failed');
     assert.match(outcome.error ?? '', /not a public address/);
   });
+});
+
+describe('recording why an endpoint refused', () => {
+  async function errorFor(answer: () => Response): Promise<string | null | undefined> {
+    refusal = answer;
+    const cms = await site({ files: { 'posts/hello-world.md': linkingPost() } });
+    const report = await cms.webmentions.send('posts/hello-world.md');
+    return report?.sent.find((one) => one.target === BROKEN)?.error;
+  }
+
+  function json(value: unknown): () => Response {
+    return () => Response.json(value, { status: 400 });
+  }
+
+  it('keeps the code and description of a JSON error, as IndieNews answers', async () => {
+    assert.equal(
+      await errorFor(
+        json({ error: 'target_mismatch', error_description: 'The URL did not\n match.' }),
+      ),
+      `${BROKEN_ENDPOINT} answered 400: target_mismatch: The URL did not match.`,
+    );
+  });
+
+  it('keeps a plain text answer', async () => {
+    assert.equal(
+      await errorFor(() => new Response('No link found.\n', { status: 400 })),
+      `${BROKEN_ENDPOINT} answered 400: No link found.`,
+    );
+  });
+
+  it('cuts a long answer short', async () => {
+    const error = await errorFor(json({ error: 'x'.repeat(5000) }));
+
+    assert.equal(error, `${BROKEN_ENDPOINT} answered 400: ${'x'.repeat(300)}…`);
+  });
+
+  for (const [what, answer] of [
+    [
+      'an HTML page',
+      () => new Response('<h1>No</h1>', { status: 400, headers: { 'content-type': 'text/html' } }),
+    ],
+    ['JSON without an error', json({ status: 'refused' })],
+    [
+      'broken JSON',
+      () => new Response('{', { status: 400, headers: { 'content-type': 'application/json' } }),
+    ],
+    ['an empty body', () => new Response(null, { status: 400 })],
+  ] as const) {
+    it(`records the status alone for ${what}`, async () => {
+      assert.equal(await errorFor(answer), `${BROKEN_ENDPOINT} answered 400`);
+    });
+  }
 });
 
 describe('sending webmentions to a bare URL (TASK-194 AC #5)', () => {

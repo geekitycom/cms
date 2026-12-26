@@ -40,6 +40,7 @@ import { requestPublic } from './fetch-public.ts';
 import { externalLinks, externalTarget } from './links.ts';
 import { checkWebmentionRequest, verifyWebmention } from './receive.ts';
 import type { WebmentionOutcome } from './receive.ts';
+import { refusalReason } from './refusal-reason.ts';
 import { postSyndicatedAt, selectedTargets, syndicationTargetsReader } from './syndication.ts';
 import { SYNDICATION_FRONT_MATTER_KEY } from '../content/syndicate-to.ts';
 import type { SyndicationTarget } from '../content/syndicate-to.ts';
@@ -273,7 +274,11 @@ export function createWebmentionService(
     };
     if (!answered.ok) return failed(answered.reason);
     const { response, url } = answered;
-    if (!response.ok) return failed(`${endpoint} answered ${String(response.status)}`);
+    if (!response.ok) {
+      const reason = await refusalReason(response);
+      const status = `${endpoint} answered ${String(response.status)}`;
+      return failed(reason === undefined ? status : `${status}: ${reason}`);
+    }
 
     return {
       sent: record(slug, source, target, endpoint, 'sent', null),

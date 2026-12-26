@@ -424,13 +424,13 @@ describe('the site menu (AC #2, TASK-105)', () => {
 });
 
 describe('the IndieNews link (AC #3, as a TASK-155 syndication target)', () => {
-  it('opens the Published line of a post tagged indienews and of no other', async () => {
+  it('ends the Published line of a post tagged indienews and of no other', async () => {
     const cms = await sharedSite();
 
     assert.match(
       eContent(await body(cms, '/2026/09/hello/')),
-      /<a class="u-syndication small" href="https:\/\/news\.indieweb\.org\/en">IndieNews<\/a>\s*<a href="\/2026\/09\/hello\/" class="u-url">/,
-      'the target link does not open the Published paragraph',
+      /<a class="u-syndication small" href="https:\/\/news\.indieweb\.org\/en">IndieNews<\/a>\s*<\/p>/,
+      'the target link does not end the Published paragraph',
     );
     assert.doesNotMatch(
       await body(cms, '/2026/09/newer/'),
