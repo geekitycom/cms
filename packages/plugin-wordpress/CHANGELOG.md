@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.18.0](https://github.com/geekitycom/cms/compare/plugin-wordpress-v0.17.0...plugin-wordpress-v0.18.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cms:** addressHash is no longer in content/_data/comments. It is stored beside the commenter's email in data/comments.
+
+### Bug Fixes
+
+* **cms:** keep the address hash out of the published comment file ([66c9478](https://github.com/geekitycom/cms/commit/66c947874d08b65c6fc9f5a35a2043f620612ee2))
+* **plugin-wordpress:** bring imported comments back from a post outside the export ([e83db32](https://github.com/geekitycom/cms/commit/e83db3233c72a650b2915ed932c831e6e3e74466))
+* **plugin-wordpress:** put imported comments back on the post the export lists ([ec34e5b](https://github.com/geekitycom/cms/commit/ec34e5b949abf9301727375994a5822ef14c2784))
+
 ## [0.17.0](https://github.com/geekitycom/cms/compare/plugin-wordpress-v0.16.0...plugin-wordpress-v0.17.0) (2026-12-19)
 
 
