@@ -143,7 +143,7 @@ export interface CommentRecords {
   readonly admin: AdminStore;
   /** The content directory the files live under. */
   readonly contentDir: string;
-  /** The data directory the commenters' emails live under. */
+  /** The data directory the commenters' emails and address hashes live under. */
   readonly dataDir: string;
 }
 
@@ -252,14 +252,13 @@ function laidOut(comments: readonly CommentRecord[], kept: readonly KeptEntry[])
 
 /**
  * Write one post's comments: the emails and address hashes to `data/`,
- * everything else to `content/`. Called inside the lock on the post's comment
- * file, which is the lock on both, because nothing writes the private file but
- * this.
+ * everything else to `content/`. Called inside the lock on the post's comment file,
+ * which covers both: once boot is done, only this module writes the private
+ * file.
  *
- * `data/` goes first, so a crash between the two writes leaves an email in
- * both places or in `data/` alone, and never in neither. `leaving` are the
- * emails of ids this write takes out of the comment file, which `data/` holds
- * until that file is written.
+ * `data/` goes first, so a crash between the writes never loses an email or a
+ * hash. `leaving` holds what `data/` has under ids this write renames away,
+ * kept there until the comment file is written.
  */
 function writePost(
   records: Pick<CommentRecords, 'contentDir' | 'dataDir'>,
@@ -316,7 +315,6 @@ export function mergedContact(first: CommentContact, second: CommentContact): Co
   return { email, notify, addressHash: first.addressHash ?? second.addressHash };
 }
 
-/** Refuse an id that a write brings to a post and that is not a key. */
 function assertKeys(file: string, ids: Iterable<string>): void {
   for (const id of ids) {
     if (!isKey(id)) {
@@ -328,7 +326,7 @@ function assertKeys(file: string, ids: Iterable<string>): void {
 /**
  * What a private file holds, by comment id. A missing file holds nothing; one
  * that is not JSON of that shape throws, naming the file, so nothing writes
- * over or removes emails that cannot be read back from anywhere else.
+ * over or removes what cannot be read back from anywhere else.
  */
 export function contactsIn(file: string): Map<string, CommentContact> {
   const contacts = new Map<string, CommentContact>();
@@ -552,9 +550,9 @@ async function takeOffOtherPosts(
 
 /**
  * Give comments on one post new ids: each one `renames` maps keeps its place
- * under its new id, its email in `data/` follows it, and every reply naming
+ * under its new id, what `data/` holds for it follows it, and every reply naming
  * its old id names the new one. Refuses a new id that is not a key or that the
- * post already holds. Stopped at any point and run again, it keeps every email.
+ * post already holds. Stopped at any point and run again, it keeps every email and address hash.
  */
 export async function renameComments(
   records: CommentRecords,

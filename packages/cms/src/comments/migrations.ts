@@ -68,7 +68,7 @@ export function migrateCommentEmails(
       const addressHash = nonEmptyStringOrNull(entry['addressHash']);
       const id = entry['id'];
       if (typeof id === 'string' && id !== '' && (email !== null || addressHash !== null)) {
-        merge(found, id, { email, notify: entry['notify'] === true, addressHash });
+        fillIn(found, id, { email, notify: entry['notify'] === true, addressHash });
       }
       const kept = without(without(entry, 'notify'), 'addressHash');
       if (author !== undefined) kept['author'] = without(author, 'email');
@@ -79,7 +79,7 @@ export function migrateCommentEmails(
     const privateFile = dataPath(records.dataDir, COMMENT_EMAILS, name);
     const contacts = contactsOrSkip(privateFile);
     if (contacts === undefined) continue;
-    for (const [id, contact] of found) merge(contacts, id, contact);
+    for (const [id, contact] of found) fillIn(contacts, id, contact);
     if (contacts.size > 0) {
       writeFileAtomicallySync(privateFile, contactsJson(contacts), {
         mode: COMMENT_EMAILS_FILE_MODE,
@@ -97,8 +97,7 @@ export function migrateCommentEmails(
   return { files };
 }
 
-/** Add what is known about a comment to what is held, which wins. */
-function merge(held: Map<string, CommentContact>, id: string, contact: CommentContact): void {
+function fillIn(held: Map<string, CommentContact>, id: string, contact: CommentContact): void {
   const already = held.get(id);
   held.set(id, already === undefined ? contact : mergedContact(already, contact));
 }
@@ -177,7 +176,7 @@ export function migrateCommentKeys(
       if (isKey(id)) keyed.set(id, contact);
     }
     for (const [id, contact] of contacts) {
-      if (!isKey(id)) merge(keyed, repliesKey(id), contact);
+      if (!isKey(id)) fillIn(keyed, repliesKey(id), contact);
     }
     const stale = [...contacts.keys()].some((id) => !isKey(id));
 

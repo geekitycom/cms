@@ -392,3 +392,13 @@ export function visibleReply(
 export function isWithheld(reply: ThreadReply): reply is WithheldReply {
   return 'withheld' in reply;
 }
+
+/** The URL that names a stored comment: its own page, or where it was written. */
+export function guidOf(
+  comment: Pick<PostComment, 'source' | 'id' | 'origin' | 'url'>,
+  baseUrl: string,
+): string {
+  return comment.source === 'comment'
+    ? absoluteUrl(commentPageHref(comment.id), baseUrl)
+    : (comment.origin ?? comment.url ?? comment.id);
+}

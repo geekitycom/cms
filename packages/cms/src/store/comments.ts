@@ -125,9 +125,9 @@ export interface CommentRecord {
   /**
    * A salted hash of the address it came from, or `null`.
    *
-   * The address itself is not kept. The hash is enough to see that two comments
-   * came from one place, which is what a moderator is actually asking, and it
-   * is stored beside the email under `data/`, because a reader is not asking.
+   * The address itself is not kept: the hash is enough to see that two comments
+   * came from one place. It is stored under `data/`, never in `content/`, which
+   * is published.
    */
   addressHash: string | null;
   /** The comment it answers, or `null` for one answering the post itself. */

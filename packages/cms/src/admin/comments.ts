@@ -3,11 +3,12 @@ import type { Context, Hono } from 'hono';
 import { forgetDeletedReply } from '../federation/reply-review.ts';
 import { postLabel } from '../content/post-type.ts';
 import { isModerationAction, moderateComment } from '../comments/moderate.ts';
+import { guidOf } from '../comments/conversation.ts';
 import { writeReplyPost } from '../comments/reply-post.ts';
 import type { CommentRecords } from '../comments/records.ts';
 import type { GeekityEnv } from '../web/env.ts';
 import { stringOrEmpty } from '../util/forms.ts';
-import { pageCount } from '../web/pagination.ts';
+import { pageAsked, pageCount } from '../web/pagination.ts';
 import { documentSite } from '../web/document-site.ts';
 import { DOCUMENT_SCREENS, documentEditorPath } from './documents.ts';
 import type { AdminRender } from './documents.ts';
@@ -128,8 +129,7 @@ export function mountCommentsScreen(
     const status = statusOf(c.req.query('status'));
     const counts = c.var.admin.countCommentsByStatus();
     const pages = pageCount(counts[status], COMMENTS_PER_PAGE);
-    const asked = Math.trunc(Number(c.req.query('page') ?? '1')) || 1;
-    const page = Math.min(Math.max(1, asked), pages);
+    const page = pageAsked(c.req.query('page'), pages);
     const rows = c.var.admin
       .listComments({
         status,
@@ -239,7 +239,7 @@ export function mountCommentsScreen(
 
     const written = await writeReplyPost(documentSite(c), {
       document,
-      answered: { ...parent, guid: parent.origin ?? parent.url ?? parent.id },
+      answered: { ...parent, guid: guidOf(parent, c.var.config.baseUrl) },
       body: markdown,
       listed: stringOrEmpty(body[COMMENT_ADMIN_FIELDS.listed]) !== '',
     });

@@ -217,7 +217,6 @@ export interface SubmitCommentOptions {
   now: Date;
 }
 
-/** The rate limiter a comment is counted by. */
 export interface CommentThrottle {
   /**
    * Seconds before this address may post again, or `undefined` once this
@@ -352,12 +351,14 @@ export function normalizeWebsite(value: string): string | undefined {
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined;
   if (url.hostname === '') return undefined;
+  // An email address typed here would become a link to its mail host.
+  if (!named && url.username !== '') return undefined;
   url.username = '';
   url.password = '';
   return url.href;
 }
 
-/** A dotted host, a port and the end of the authority: no scheme has a dot and a number after it. */
+/** A dotted host and port, such as `example.com:8080`, which `new URL` would read as a scheme and a path. */
 const HOST_AND_PORT = /^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+:\d{1,5}(?:[/?#]|$)/;
 
 /**

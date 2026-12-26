@@ -66,6 +66,14 @@ describe('the Messages screen', () => {
     assert.match(html, /Say hello/, 'the page the form was on');
   });
 
+  it('shows the nearest page there is for a page number it does not have', async () => {
+    const { agent } = await siteWith();
+
+    for (const page of ['1e400', '2', '0', 'two']) {
+      assert.match(await screen(agent, `${MESSAGES_PATH}?page=${page}`), /Ada Lovelace/, page);
+    }
+  });
+
   it('is in the admin navigation', async () => {
     const { agent } = await siteWith([]);
     const html = await screen(agent, '/admin');

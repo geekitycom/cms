@@ -1150,6 +1150,7 @@ describe('the website a commenter gives', () => {
   it('is still refused when it is no web address', () => {
     for (const value of [
       'mailto:ada@example.com',
+      'ada@example.com',
       'javascript:1',
       'tel:911',
       'ftp://ada.example/',

@@ -25,9 +25,7 @@ import { COMMENT_SALT, dataPath } from '../files/data-files.ts';
  *    reviewable: a salted hash of where a submission came from, so a run from
  *    one machine is visible without a reader's home address being written down.
  *
- * The fourth, the per-address rate limit, is in `web/throttle.ts` with the
- * login form's: `createRequestLimit` for a comment and `createLoginThrottle`
- * for a contact message.
+ * The fourth, the per-address rate limit, is in `web/throttle.ts`.
  */
 
 /**

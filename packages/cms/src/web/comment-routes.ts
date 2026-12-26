@@ -218,7 +218,6 @@ function refusedPage(
   });
 }
 
-/** What a refusal about the submission as a whole tells the person. */
 const REFUSAL_MESSAGES: Partial<Record<CommentRefusal['kind'], string>> = {
   'rate-limited': 'That is a lot of comments in a short time. Try again in a few minutes.',
   'too-quick': 'That was posted faster than anybody types. Try again.',

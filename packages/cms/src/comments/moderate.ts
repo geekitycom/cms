@@ -78,8 +78,8 @@ export async function moderateComment(options: ModerateCommentOptions): Promise<
   const status: CommentStatus = action === 'approve' ? 'approved' : 'spam';
   if (held.status === status) return { kind: 'unchanged', comment: held };
 
-  // Read again inside the file's lock, so of two moderators who act at once
-  // only the first moves the comment.
+  // Read again inside the file's lock, so when two moderators choose the
+  // same status at once only the first moves the comment.
   let before: CommentStatus = held.status;
   const moved = await updateComment(records, id, {
     status: (current) => {

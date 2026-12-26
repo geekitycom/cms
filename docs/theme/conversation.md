@@ -222,7 +222,9 @@ without an `excerpt` are a facepile under the list. The heading counts both.
 
 ### A closed post
 
-No key says that a post has stopped taking comments. **A closed post is a post
+No key says that a post has stopped taking comments, except on the answer to a
+comment sent after it closed, which has
+[`closedComment`](comment-form.md#when-a-submission-is-refused). **A closed post is a post
 without `commentForm`.** The CMS puts the form on the context only while the
 site switch, the setting for the document's type, the closing window and the
 document's own front matter all allow comments. A closed page works the same

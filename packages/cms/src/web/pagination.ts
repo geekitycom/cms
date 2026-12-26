@@ -48,6 +48,16 @@ export function pageCount(total: number, size: number): number {
 }
 
 /**
+ * The one-based page a `?page=` query asks for, kept to the pages there are. A
+ * listing that has not counted them is kept to a number SQLite takes as an
+ * offset.
+ */
+export function pageAsked(query: string | undefined, pages = 1_000_000): number {
+  const asked = Math.trunc(Number(query ?? '1')) || 1;
+  return Math.min(Math.max(1, asked), pages);
+}
+
+/**
  * The page count and the pager URLs for a listing.
  *
  * An empty listing still has one page, so the home page of a site with no
