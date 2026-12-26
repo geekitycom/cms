@@ -200,11 +200,11 @@ the old media URLs matter.
 ### Comments and reactions
 
 For each post or page the import writes, every comment WordPress kept on it
-goes into the post's comment file, `_data/comments/<slug>.json`. The site's own
-comments go to the same file. This covers form comments, and the likes,
-reposts, replies, mentions, bookmarks and pingbacks that the ActivityPub and
-Webmention plugins stored as comments. Each one appears under the post the
-same way as a comment the site received itself:
+goes into the post's comment file in `_data/comments/`, which is named after
+the post's permalink. The site's own comments go to the same file. This covers
+form comments, and the likes, reposts, replies, mentions, bookmarks and
+pingbacks that the ActivityPub and Webmention plugins stored as comments. Each
+one appears under the post the same way as a comment the site received itself:
 
 | WordPress                                                 | Here                                                           |
 | --------------------------------------------------------- | -------------------------------------------------------------- |

@@ -158,6 +158,7 @@ export async function importWordPressContent(options: {
   for (const comment of comments) {
     byPost.set(comment.permalink, [...(byPost.get(comment.permalink) ?? []), comment]);
   }
+  await followCommentFileNames(context.site, byPost, posts, record, data);
   for (const [permalink, onPost] of byPost) {
     rows.push(...(await writeComments(context.site, permalink, onPost, record, data)));
   }
@@ -339,6 +340,96 @@ async function writeEntries(
   return rows;
 }
 
+/**
+ * Bring a record kept under comment files named by slug to the names they
+ * have now. Two posts with one slug shared a file and its entry here, so each
+ * comment goes to the post the export has it on, on the site and in the
+ * record; one the export has nowhere stays with the post the file was for.
+ */
+async function followCommentFileNames(
+  site: PluginSite,
+  imported: ReadonlyMap<Permalink, readonly ImportedComment[]>,
+  posts: readonly ImportedPost[],
+  record: ImportRecord,
+  data: PluginDataFolder,
+): Promise<void> {
+  const permalinks = new Set([
+    ...posts.map((post) => post.permalink),
+    ...imported.keys(),
+    ...record.commentPosts.values(),
+  ]);
+  const held = new Map([...permalinks].map((permalink) => [permalink, site.comments(permalink)]));
+  const byFile = new Map([...held].map(([permalink, { file }]) => [file, permalink]));
+  const bySlugFile = new Map(posts.map(({ permalink }) => [slugFileOf(permalink), permalink]));
+
+  const outdated: ContentPath[] = [];
+  for (const file of record.comments.keys()) {
+    const permalink = byFile.get(file);
+    if (permalink === undefined) outdated.push(file);
+    else if (!record.commentPosts.has(file)) record.commentPosts.set(file, permalink);
+  }
+  if (outdated.length === 0) return;
+
+  const postOf = new Map<CommentId, Permalink>();
+  for (const [permalink, comments] of imported) {
+    for (const { comment, formerId } of comments) {
+      for (const id of [comment.id, formerId, repliesKey(formerId)]) postOf.set(id, permalink);
+    }
+  }
+
+  const recordedIds = new Set(
+    outdated.flatMap((file) => [...(record.comments.get(file)?.keys() ?? [])]).map(keyOfRecorded),
+  );
+  const misplaced = new Map<Permalink, PluginComment[]>();
+  for (const [permalink, { comments }] of held) {
+    for (const comment of comments) {
+      const home = postOf.get(comment.id);
+      if (home === undefined || home === permalink || !recordedIds.has(comment.id)) continue;
+      misplaced.set(home, [...(misplaced.get(home) ?? []), comment]);
+    }
+  }
+  for (const [permalink, comments] of misplaced) await site.putComments(permalink, comments);
+
+  for (const file of outdated) {
+    const fallback = record.commentPosts.get(file) ?? bySlugFile.get(file);
+    const hashes = record.comments.get(file) ?? new Map<CommentId, Sha256>();
+    const wordPressIds = record.commentWordPressIds.get(file);
+    for (const [id, hash] of [...hashes]) {
+      const permalink = postOf.get(id) ?? fallback;
+      const now = permalink === undefined ? undefined : held.get(permalink)?.file;
+      if (permalink === undefined || now === undefined) continue;
+      record.comments.set(
+        now,
+        (record.comments.get(now) ?? new Map<CommentId, Sha256>()).set(id, hash),
+      );
+      record.commentPosts.set(now, permalink);
+      const wordPressId = wordPressIds?.get(id);
+      if (wordPressId !== undefined) {
+        record.commentWordPressIds.set(
+          now,
+          (record.commentWordPressIds.get(now) ?? new Map<CommentId, number>()).set(
+            id,
+            wordPressId,
+          ),
+        );
+      }
+      hashes.delete(id);
+      wordPressIds?.delete(id);
+    }
+    if (hashes.size > 0) continue;
+    record.comments.delete(file);
+    record.commentPosts.delete(file);
+    record.commentWordPressIds.delete(file);
+  }
+  await saveRecord(data, record);
+}
+
+/** The comment file a post had while files were named by slug. */
+function slugFileOf(permalink: Permalink): ContentPath {
+  const slug = permalink.split('/').findLast((segment) => segment !== '') ?? '';
+  return `_data/comments/${encodeURIComponent(slug)}.json`;
+}
+
 async function writeComments(
   site: PluginSite,
   permalink: string,
@@ -417,18 +508,11 @@ async function pruneComments(
   const formerIds = new Map(
     [...imported.values()].flat().map(({ comment, formerId }) => [comment.id, formerId]),
   );
-  let legacyPostsByFile: Map<ContentPath, Permalink> | undefined;
 
   const rows: ReportRow[] = [];
   let changed = false;
   for (const [file, recorded] of [...record.comments]) {
-    let permalink = record.commentPosts.get(file);
-    if (permalink === undefined) {
-      legacyPostsByFile ??= new Map(
-        posts.map((post) => [site.comments(post.permalink).file, post.permalink]),
-      );
-      permalink = legacyPostsByFile.get(file);
-    }
+    const permalink = record.commentPosts.get(file);
     if (permalink === undefined) continue;
     const item = items.get(permalink);
     const kept = new Set((imported.get(permalink) ?? []).map(({ comment }) => comment.id));
