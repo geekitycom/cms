@@ -13,12 +13,11 @@ const BY_REPLIES_KEY_SQL = `
 export function replyReader(index: IndexDatabase): ReplyReader {
   return {
     listRepliesTo(targets) {
-      const wanted = [...new Set(targets)];
-      if (wanted.length === 0) return [];
+      if (targets.length === 0) return [];
       return selectNewestFirst(
         index,
-        ["type = 'post'", SERVED_CLAUSE, `in_reply_to IN (${wanted.map(() => '?').join(', ')})`],
-        [nowKey(index), ...wanted],
+        ["type = 'post'", SERVED_CLAUSE, 'in_reply_to IN (SELECT value FROM json_each(?))'],
+        [nowKey(index), JSON.stringify(targets)],
         {},
       );
     },

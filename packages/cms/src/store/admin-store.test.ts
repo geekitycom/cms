@@ -689,6 +689,17 @@ describe('the reply index', () => {
     assert.deepEqual(admin.listActivitiesAbout([]), []);
   });
 
+  it('takes more ids at once than SQLite takes variables', async () => {
+    const admin = await store();
+    const created = admin.logInboxActivity(reply());
+    const others = Array.from(
+      { length: 40_000 },
+      (_, index) => `https://remote.example/likes/${String(index)}`,
+    );
+
+    assert.deepEqual(admin.listActivitiesAbout([...others, POST]), [created]);
+  });
+
   it('keeps the arrival time it is given, so a rebuild puts the log’s own times back', async () => {
     const admin = await store();
 

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
 import { openAdminStore } from '../store/admin-store.ts';
-import type { AdminStore, CommentStatus } from '../store/admin-store.ts';
+import type { AdminStore, CommentStatus, NewInboxActivity } from '../store/admin-store.ts';
 import { openContentStore } from '../content/index.ts';
 import type { ContentStore } from '../content/store.ts';
 import { parseDocument } from '../content/parser.ts';
@@ -584,6 +584,75 @@ function indexComment(
     notify: false,
   });
 }
+
+describe('a post with more activities than SQLite takes variables', () => {
+  const MANY = 17_000;
+  const actorOf = (index: number) => `https://remote.example/users/u${String(index % 20)}`;
+
+  async function site(activity: (index: number) => NewInboxActivity): Promise<Cms> {
+    const contentDir = await temporaryDir('geekity-many-content-');
+    await mkdir(path.join(contentDir, 'posts'), { recursive: true });
+    await writeFile(
+      path.join(contentDir, 'posts', '2026-09-02-hello.md'),
+      "---\ntitle: Hello\ndate: '2026-09-02T09:00:00Z'\npermalink: /2026/09/hello/\n---\n",
+    );
+    const cms = createCms({
+      contentDir,
+      dataDir: await temporaryDir('geekity-many-data-'),
+      baseUrl: BASE_URL,
+      watch: false,
+    });
+    started.push(cms);
+    await cms.sync();
+    cms.admin.replaceInboxActivities(Array.from({ length: MANY }, (_, index) => activity(index)));
+    return cms;
+  }
+
+  it('serves the page of a post with that many likes', async () => {
+    const cms = await site((index) => {
+      const id = `https://remote.example/likes/${String(index)}`;
+      const actor = actorOf(index);
+      return {
+        activityId: id,
+        activityType: 'Like',
+        actorId: actor,
+        objectId: POST,
+        json: JSON.stringify({ id, type: 'Like', actor, object: POST }),
+      };
+    });
+
+    assert.equal((await cms.app.request('/2026/09/hello/')).status, 200);
+  });
+
+  it('serves the page of a post with that many replies', async () => {
+    const cms = await site((index) => {
+      const note = `https://remote.example/notes/${String(index)}`;
+      const id = `${note}/activity`;
+      const actor = actorOf(index);
+      return {
+        activityId: id,
+        activityType: 'Create',
+        actorId: actor,
+        objectId: note,
+        json: JSON.stringify({
+          id,
+          type: 'Create',
+          actor,
+          object: {
+            id: note,
+            type: 'Note',
+            attributedTo: actor,
+            url: `https://remote.example/@ada/${String(index)}`,
+            content: '<p>Hi.</p>',
+            inReplyTo: POST,
+          },
+        }),
+      };
+    });
+
+    assert.equal((await cms.app.request('/2026/09/hello/')).status, 200);
+  });
+});
 
 describe('a post federated again under a fresh id (TASK-417 AC #3)', () => {
   const REISSUED = `${POST}?v=2`;
