@@ -20,7 +20,7 @@ Commit that release-please can read.
 
 ## Before the first task
 
-1. `backlog instructions overview`, then `backlog instructions task-execution`.
+1. `backlog agent-instructions`, then `backlog agent-instructions task-execution`.
 2. Resolve the scope to an ordered list of milestones and, inside each, an ordered
    list of tasks: `backlog task list -m <id> --plain`, then `backlog task view` on
    each and order by `Dependencies`, then by ordinal. A task that is already Done is

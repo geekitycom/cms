@@ -9,8 +9,8 @@ You are building TASK-[id] in the repository at [absolute path of the repo root]
 [branch]. Work only on this task.
 
 Read first, in this order:
-1. `backlog instructions overview`, `backlog instructions task-execution`, and
-   `backlog instructions task-finalization`.
+1. `backlog agent-instructions`, `backlog agent-instructions task-execution`, and
+   `backlog agent-instructions task-finalization`.
 2. `backlog task view TASK-[id] --plain`, then every file under References and
    Documentation on it, including the decision it cites.
 3. CLAUDE.md at the repo root.

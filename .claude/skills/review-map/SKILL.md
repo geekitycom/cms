@@ -11,7 +11,7 @@ Arguments: $ARGUMENTS
 
 The output is a ranked queue. `/review-area` with no arguments takes the top of it.
 
-Run `backlog instructions overview` and `backlog instructions task-creation` first.
+Run `backlog agent-instructions` and `backlog agent-instructions task-creation` first.
 
 ## What gets written
 
@@ -67,7 +67,7 @@ This is the only Fable call. Do not use Fable for inventory or drafting.
 
 ## 4. Write Backlog
 
-1. Create or update the `Review map` doc (`backlog doc create "Review map" -t specification`, then `backlog doc update <id> --content`). It holds the scoring rules from step 2, the area table (id, title, scores, risk, lenses, last reviewed: date and commit, or "never"), the files and entry points of each area, and any uncovered entry points.
+1. Create or update the `Review map` doc (`backlog doc create "Review map"`, then `backlog doc edit <id> --content`). It holds the scoring rules from step 2, the area table (id, title, scores, risk, lenses, last reviewed: date and commit, or "never"), the files and entry points of each area, and any uncovered entry points.
 2. Find the cycle milestone: an active milestone named `Code review …`. If none has To Do `review-area` tasks, add `Code review YYYY-MM` with `backlog milestone add`.
 3. For each area, look for an existing `review-area` task with its id in the title (`backlog task list --labels review-area --plain`):
    - To Do: update its ordinal, priority, and description.

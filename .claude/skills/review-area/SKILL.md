@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Arguments: $ARGUMENTS
 
-Run `backlog instructions overview` and `backlog instructions task-execution` first, and `backlog instructions task-finalization` before step 6.
+Run `backlog agent-instructions` and `backlog agent-instructions task-execution` first, and `backlog agent-instructions task-finalization` before step 6.
 
 ## 0. Pick the area and set up
 
