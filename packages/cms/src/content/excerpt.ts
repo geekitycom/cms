@@ -27,12 +27,33 @@ export function feedExcerpt(document: Pick<Document, 'description' | 'html'>): s
  * The first paragraph of some HTML that has words in it, as plain text, cut
  * where WordPress cuts an excerpt. What a post falls back to when it carries
  * no `description`, and what a comment — which never carries one — always
- * uses. A paragraph holding only a picture is passed over.
+ * uses. A paragraph holding only a picture is passed over, and so is anything
+ * before the first paragraph, such as a code block. HTML with no paragraph
+ * gives the start of all its text.
  */
 export function excerptFromHtml(html: string): string {
-  const paragraphs = [...html.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)].map((match) => match[1] ?? '');
-  const texts = (paragraphs.length === 0 ? [html] : paragraphs).map(plainText);
-  return cutWords(texts.find((text) => text !== '') ?? '');
+  let found = false;
+  for (const paragraph of paragraphsOf(html)) {
+    found = true;
+    const text = plainText(paragraph);
+    if (text !== '') return cutWords(text);
+  }
+  return found ? '' : cutWords(plainText(html));
+}
+
+/** The markup inside each paragraph, read in one pass: a post or a remote reply can be long. */
+function* paragraphsOf(html: string): Generator<string> {
+  const opening = /<p(?=[\s/>])/gi;
+  const closing = /<\/p>/gi;
+  while (opening.exec(html) !== null) {
+    const tagEnd = html.indexOf('>', opening.lastIndex);
+    if (tagEnd === -1) return;
+    closing.lastIndex = tagEnd + 1;
+    const end = closing.exec(html);
+    yield html.slice(tagEnd + 1, end?.index);
+    if (end === null) return;
+    opening.lastIndex = closing.lastIndex;
+  }
 }
 
 export function repostExcerpt(extra: Readonly<Record<string, unknown>>): string {

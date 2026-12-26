@@ -49,6 +49,28 @@ describe('excerptFromHtml', () => {
       'With all the advances.',
     );
   });
+
+  it('starts at the first paragraph when a code block comes before it', () => {
+    assert.equal(excerptFromHtml('<pre>code</pre><p>Words.</p>'), 'Words.');
+    assert.equal(excerptFromHtml('<pre>code</pre>\n<p class="lead">Words.</p>'), 'Words.');
+  });
+
+  it('reads a paragraph with no end tag to the end', () => {
+    assert.equal(excerptFromHtml('<pre>code</pre><p>Words.'), 'Words.');
+  });
+
+  it('is the text of the whole when there is no paragraph', () => {
+    assert.equal(excerptFromHtml('<pre>only code</pre>'), 'only code');
+  });
+
+  it('reads a megabyte of code blocks in under a second', () => {
+    const block = '<pre>a</pre>';
+    const html = block.repeat(Math.floor((1024 * 1024) / block.length));
+    const from = performance.now();
+    excerptFromHtml(html);
+    const took = performance.now() - from;
+    assert.ok(took < 1000, `took ${took.toFixed(0)} ms`);
+  });
 });
 
 describe('repostExcerpt', () => {
