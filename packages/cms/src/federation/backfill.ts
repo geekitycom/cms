@@ -243,7 +243,7 @@ export interface CreateReplyBackfillOptions {
   readonly config: Pick<ResolvedConfig, 'now' | 'contentDir' | 'dataDir'>;
   readonly settings: Pick<SettingsRegistry, 'values'>;
   readonly load: RepliesLoader;
-  readonly review?: Pick<ReplyReview, 'received'> | undefined;
+  readonly review?: Pick<ReplyReview, 'decide' | 'received'> | undefined;
   /** Told the author of every reply logged, so the thread can name them. */
   readonly heard?: ((actorId: string) => void) | undefined;
   /** Defaults to the real interval timer. */
@@ -345,8 +345,10 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
         const logged = await appendInboxActivity(records, createOf(note), {
           fetched: true,
           receivedAt: config.now().toISOString(),
+          review: options.review?.decide,
         });
-        if (logged !== undefined) await options.review?.received(logged);
+        if (logged === undefined) continue;
+        await options.review?.received(logged);
         options.heard?.(note.actorId);
         if (parent.depth < BACKFILL_DEPTH) queue.push({ id: note.id, depth: parent.depth + 1 });
       }

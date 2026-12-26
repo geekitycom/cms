@@ -109,6 +109,9 @@ describe('the inspect tools', () => {
     const [like] = rows(await call(cms, token, 'inbox_search', { type: 'Like' }), 'activities');
     assert.equal(like?.['activity'], undefined, 'no JSON unless asked');
     assert.equal((like?.['post'] as Row | null)?.['slug'], 'hello');
+    assert.equal(like?.['review'], null, 'a like is not reviewed');
+    const [create] = rows(await call(cms, token, 'inbox_search', { type: 'Create' }), 'activities');
+    assert.equal(create?.['review'], 'shown');
 
     const [withJson] = rows(
       await call(cms, token, 'inbox_search', { id: like?.['id'], includeJson: true }),

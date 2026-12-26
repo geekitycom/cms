@@ -44,6 +44,7 @@ import type {
   DeliveryStatus,
   Follower,
   InboxActivity,
+  ReplyDecision,
   Relay,
   RelayState,
   WebmentionSendStatus,
@@ -150,6 +151,9 @@ export function mountFederationScreen(
     const users = listUsers(c.var.config.dataDir);
     const targets = syndicationTargetsReader(c.var.config.contentDir);
     const siteLanguage = c.var.siteAtRequestStart.language;
+    // The log holds the follow traffic as well, and only a fraction of it
+    // survives {@link inboxRows}, so more is read than is shown.
+    const recent = admin.listInboxActivities({ limit: FEDERATION_RECENT * 4 });
 
     return render(c, ADMIN_TEMPLATES.federation, {
       section: 'federation',
@@ -175,10 +179,9 @@ export function mountFederationScreen(
             .map((follower) => followerRow(follower)),
         }),
       ),
-      // The inbox log holds the follow traffic as well, and only a fraction of
-      // it survives {@link inboxRows}, so more is read than is shown.
-      inbox: inboxRows(admin.listInboxActivities({ limit: FEDERATION_RECENT * 4 }), {
+      inbox: inboxRows(recent, {
         followers: admin.listFollowers(),
+        decisions: admin.replyDecisions(recent.map(({ id }) => id)),
         post,
       }),
       relayRetryUrl: RELAY_RETRY_PATH,
@@ -577,6 +580,8 @@ export interface InboxRow {
    * only ever arrive delivered.
    */
   readonly via: ReplyVia | null;
+  /** Whether the site shows a reply. `null` for a like or a boost. */
+  readonly decision: ReplyDecision | null;
 }
 
 /**
@@ -605,6 +610,8 @@ export interface LocalPost {
 export interface InboxRowsContext {
   /** The site's followers, so a familiar actor is shown by name. */
   readonly followers: readonly Follower[];
+  /** Where each reply stands, by row id. */
+  readonly decisions: ReadonlyMap<number, ReplyDecision>;
   /** Resolve one of the site's ActivityStreams object ids to a post. */
   readonly post: (objectId: string | null) => LocalPost | null;
 }
@@ -647,6 +654,7 @@ export function inboxRows(
       remoteUrl: object === null ? activity.activityId : (object.url ?? object.id),
       post: context.post(object === null ? activity.objectId : object.inReplyTo),
       via: viaOf(activity),
+      decision: context.decisions.get(activity.id) ?? null,
     });
   }
 

@@ -627,10 +627,9 @@ describe('the inbound activity log', () => {
     // comments feeds possible without reading every activity ever received.
     assert.equal(logged.inReplyTo, `${BASE_URL}/2026/03/hello/`);
     assert.equal(instance.admin.countRepliesTo(`${BASE_URL}/2026/03/hello/`), 1);
-    assert.deepEqual(
-      instance.admin.listReplies().map((entry) => entry.objectId),
-      [`${REMOTE_ORIGIN}/notes/1`],
-    );
+    // A stranger's reply waits, so it is not on the list of shown ones.
+    assert.equal(logged.review, 'waiting');
+    assert.deepEqual(instance.admin.listReplies(), []);
   });
 
   it('indexes a Like as no reply at all', async () => {

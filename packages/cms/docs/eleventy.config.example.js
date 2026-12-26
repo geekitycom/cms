@@ -525,6 +525,12 @@ function conversationIn(inbox, objectId, permalink) {
   const mentions = [];
   const reacted = new Set();
   const held = new Map();
+  const storedComments = storedCommentsFor(permalink);
+  // A fediverse reply that waited for review is a comment here, named by the
+  // note it came from. The comment's status decides, not the logged copy.
+  const byOrigin = new Map(
+    storedComments.filter(({ origin }) => origin).map(({ origin, id }) => [origin, id]),
+  );
 
   const author = (actorId) => {
     const handle = handleOf(actorId);
@@ -550,7 +556,9 @@ function conversationIn(inbox, objectId, permalink) {
       const note = activity.object;
       const id = uriOf(note.id);
       const inReplyTo = uriOf(note.inReplyTo);
-      if (id === undefined || inReplyTo === undefined) continue;
+      if (id === undefined || inReplyTo === undefined || byOrigin.has(id)) continue;
+      // A log written before the CMS kept this word has none, and shows.
+      if ((activity.review ?? 'shown') !== 'shown') continue;
       notes.push({
         id,
         source: 'activitypub',
@@ -559,7 +567,7 @@ function conversationIn(inbox, objectId, permalink) {
         url: uriOf(note.url) ?? id,
         content: sanitizeComment(textOf(note.content) ?? ''),
         published: textOf(note.published) ?? activity.receivedAt ?? '',
-        inReplyTo,
+        inReplyTo: byOrigin.get(inReplyTo) ?? inReplyTo,
         status: 'published',
         replies: [],
       });
@@ -593,7 +601,7 @@ function conversationIn(inbox, objectId, permalink) {
   // came from, so its `url` is that page rather than an anchor here; a repost
   // is a boost by another name and joins them; and a mention is neither an
   // answer nor a reaction, so it gets a list of its own.
-  for (const stored of storedCommentsFor(permalink)) {
+  for (const stored of storedComments) {
     if (stored.status !== 'approved') {
       held.set(stored.id, stored.inReplyTo ?? root);
       continue;

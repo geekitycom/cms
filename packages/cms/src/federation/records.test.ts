@@ -365,18 +365,85 @@ describe('the inbox log', () => {
     assert.equal(site.admin.countRepliesTo('https://blog.example/ap/posts/hello'), 1);
   });
 
-  it('replaces the line a redelivered activity already has, rather than logging it twice', async () => {
+  it('keeps the first line of an activity delivered again, in the same month or a later one', async () => {
     const site = await records();
-    await appendInboxActivity(site, likeJson(), { receivedAt: '2026-09-03T10:00:00.000Z' });
+    await appendInboxActivity(site, likeJson(), { receivedAt: '2026-11-30T23:59:50.000Z' });
 
-    await appendInboxActivity(site, likeJson({ object: 'https://blog.example/ap/posts/second' }), {
-      receivedAt: '2026-09-04T10:00:00.000Z',
+    for (const receivedAt of ['2026-11-30T23:59:55.000Z', '2026-12-01T00:00:10.000Z']) {
+      const again = await appendInboxActivity(site, likeJson(), { receivedAt });
+      assert.equal(again?.repeat, true);
+    }
+
+    assert.deepEqual(
+      readInboxLog(site.contentDir).map((line) => line.receivedAt),
+      ['2026-11-30T23:59:50.000Z'],
+    );
+    assert.equal(site.admin.countInboxActivities(), 1);
+  });
+
+  it('keeps one line for an activity with no id delivered again, and one for each object', async () => {
+    const site = await records();
+    const second = 'https://blog.example/ap/posts/second';
+    for (const receivedAt of ['2026-11-29T10:00:00.000Z', '2026-12-01T10:00:00.000Z']) {
+      await appendInboxActivity(site, likeJson({ id: undefined }), { receivedAt });
+      await appendInboxActivity(site, likeJson({ id: undefined, object: second }), { receivedAt });
+    }
+
+    assert.equal(readInboxLog(site.contentDir).length, 2);
+    assert.equal(site.admin.countInboxActivities(), 2);
+  });
+
+  it('removes an activity with no id from the log and from a rebuilt index', async () => {
+    const site = await records();
+    const row = await appendInboxActivity(site, likeJson({ id: undefined }), {
+      receivedAt: '2026-11-29T10:00:00.000Z',
+    });
+    assert.ok(row !== undefined);
+
+    await removeInboxActivities(site, [row]);
+    rebuildFederationIndexes(site);
+
+    assert.deepEqual(readInboxLog(site.contentDir), []);
+    assert.equal(site.admin.countInboxActivities(), 0);
+  });
+
+  it('writes a new reply as waiting unless it is told that the reply shows', async () => {
+    const site = await records();
+    await appendInboxActivity(site, replyJson(), { receivedAt: '2026-09-03T10:00:00.000Z' });
+    const other = {
+      id: 'https://remote.example/creates/2',
+      object: {
+        id: 'https://remote.example/notes/2',
+        attributedTo: ADA,
+        inReplyTo: 'https://blog.example/ap/posts/hello',
+      },
+    };
+    await appendInboxActivity(site, replyJson(other), {
+      receivedAt: '2026-09-03T10:00:00.000Z',
+      review: () => 'shown',
     });
 
-    const held = readInboxLog(site.contentDir);
-    assert.equal(held.length, 1);
-    assert.equal(held[0]?.receivedAt, '2026-09-04T10:00:00.000Z');
-    assert.equal(site.admin.countInboxActivities(), 1);
+    assert.deepEqual(
+      readInboxLog(site.contentDir).map((line) => line.review),
+      ['waiting', 'shown'],
+    );
+  });
+
+  it('does not take its own words from the activity', async () => {
+    const site = await records();
+    await appendInboxActivity(
+      site,
+      replyJson({ review: 'shown', receivedAt: 'x', fetched: true }),
+      {
+        receivedAt: '2026-09-03T10:00:00.000Z',
+      },
+    );
+
+    const [line] = readInboxLog(site.contentDir);
+    assert.deepEqual(
+      [line?.review, line?.receivedAt, line?.fetched],
+      ['waiting', '2026-09-03T10:00:00.000Z', false],
+    );
   });
 
   it('keeps two actors’ activities under one id apart, in the log and in the index', async () => {

@@ -505,6 +505,7 @@ describe('a reply held once and dropped when the remote drops it (AC #3)', () =>
       JSON.stringify(delivered),
       {
         receivedAt: '2026-09-29T13:00:00.000Z',
+        review: () => 'shown',
       },
     );
 

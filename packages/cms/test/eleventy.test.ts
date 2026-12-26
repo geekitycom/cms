@@ -400,6 +400,7 @@ describe('the fixtures content directory under Eleventy', () => {
     assert.deepEqual(inbox, [
       'Like from https://remote.example/users/ada in 2026-09',
       'Create from https://remote.example/users/grace in 2026-09',
+      'Create from https://remote.example/users/grace in 2026-09',
     ]);
   });
 
@@ -424,6 +425,7 @@ describe('the fixtures content directory under Eleventy', () => {
     // the same reason the CMS does.
     assert.ok(!html.includes('alert(1)'), 'the script the note carried is gone');
     assert.ok(!html.includes('javascript:'), 'and so is the script URL');
+    assert.ok(!html.includes('Waiting in the log.'), 'a reply that waits is not built');
   });
 
   it('threads a native comment from _data/comments into the same conversation', async () => {

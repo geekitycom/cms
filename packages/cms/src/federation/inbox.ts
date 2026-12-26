@@ -22,7 +22,7 @@ import {
 } from '@fedify/vocab';
 import type { Actor } from '@fedify/vocab';
 
-import type { InboxActivity, NewFollower } from '../store/admin-store.ts';
+import type { NewFollower } from '../store/admin-store.ts';
 import { holdOutbound } from '../dev-mode.ts';
 import { listUsers, primaryUser } from '../site/users.ts';
 import type { User } from '../site/users.ts';
@@ -42,7 +42,7 @@ import type { FederationContextData } from './federation.ts';
 import { authorizeQuote, quoteAuthorization, revokeQuotes } from './quotes.ts';
 import { profileFrom, senderOf } from './profiles.ts';
 import { addFollower, appendInboxActivity, removeFollower } from './records.ts';
-import type { FederationRecords } from './records.ts';
+import type { FederationRecords, LoggedActivity } from './records.ts';
 import { acceptRelay, rejectRelay } from './relays.ts';
 
 /** What an inbox handler is handed: a Fedify context over the CMS's stores. */
@@ -374,15 +374,9 @@ export async function handleLoggedActivity(
   context: SiteInboxContext,
   activity: Like | Announce | Create,
 ): Promise<void> {
-  const seen =
-    activity.id !== null &&
-    context.data.admin.searchInboxActivities(
-      { activityId: activity.id.href, actor: activity.actorId?.href },
-      { limit: 1 },
-    ).items.length > 0;
   const logged = await logActivity(context, activity);
   if (logged === undefined) return;
-  if (!seen && !(activity instanceof Create)) await noticeReaction(context, activity);
+  if (!logged.repeat && !(activity instanceof Create)) await noticeReaction(context, activity);
   context.data.actorProfiles.capture(logged.actorId);
   if (activity instanceof Create) await context.data.replies?.received(logged);
 }
@@ -411,7 +405,7 @@ export async function logActivity(
   context: SiteInboxContext,
   activity: Activity,
   recipient: string | undefined = context.recipient ?? undefined,
-): Promise<InboxActivity | undefined> {
+): Promise<LoggedActivity | undefined> {
   const sender = activity.actorId;
   if (sender === null) return undefined;
 
@@ -420,7 +414,10 @@ export async function logActivity(
     contextLoader: context.contextLoader,
   });
 
-  return await appendInboxActivity(recordsOf(context), JSON.stringify(json), { recipient });
+  return await appendInboxActivity(recordsOf(context), JSON.stringify(json), {
+    recipient,
+    review: context.data.replies?.decide,
+  });
 }
 
 /** The files this inbox writes, and the index over them. */

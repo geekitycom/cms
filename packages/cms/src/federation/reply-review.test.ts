@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -30,7 +30,7 @@ import { listUsers, setUserNotificationMode } from '../site/users.ts';
 import { writeSiteSettings } from '../__testing__/site-settings.ts';
 import { seedActorKeys, testKeyPair } from './__testing__/keys.ts';
 import { repliesKey } from '../content/guids.ts';
-import { appendInboxActivity, readInboxLog } from './records.ts';
+import { inboxFile, readInboxLog, rebuildFederationIndexes } from './records.ts';
 
 const BASE_URL = 'https://blog.example';
 const NOW = new Date('2026-09-20T12:00:00.000Z');
@@ -534,17 +534,22 @@ describe('the other two rules', () => {
   });
 });
 
+/** Log a reply as a version did that kept no decision beside it. */
 async function loggedEarlier(box: Site, n: number, content: string): Promise<void> {
-  await appendInboxActivity(
-    { admin: box.cms.admin, contentDir: box.contentDir, dataDir: box.dataDir },
-    JSON.stringify(
-      await new Create({
-        id: new URL(`${noteId(BOB, n)}/activity`),
-        actor: new URL(BOB.id),
-        object: note(BOB, n, content),
-      }).toJsonLd(),
-    ),
-  );
+  const receivedAt = NOW.toISOString();
+  const create = await new Create({
+    id: new URL(`${noteId(BOB, n)}/activity`),
+    actor: new URL(BOB.id),
+    object: note(BOB, n, content),
+  }).toJsonLd();
+  const file = inboxFile(box.contentDir, receivedAt);
+  await mkdir(path.dirname(file), { recursive: true });
+  await appendFile(file, `${JSON.stringify({ receivedAt, ...(create as object) })}\n`);
+  rebuildFederationIndexes({
+    admin: box.cms.admin,
+    contentDir: box.contentDir,
+    dataDir: box.dataDir,
+  });
 }
 
 describe('replies that arrived before the rule', () => {

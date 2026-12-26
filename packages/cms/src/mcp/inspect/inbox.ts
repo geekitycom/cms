@@ -30,7 +30,7 @@ export const inboxSearch = defineTool({
   name: 'inbox_search',
   title: 'Search the inbox log',
   description:
-    'Searches the activities the site received: likes, boosts, replies, quotes, follows, undos and deletes, newest first. Narrow by type, actor, object, reply target, recipient and time. Each row names the site post it was about, or null when its id matches none, which is why a reply does not show. Set includeJson to get each activity as it arrived.',
+    'Searches the activities the site received: likes, boosts, replies, quotes, follows, undos and deletes, newest first. Narrow by type, actor, object, reply target, recipient and time. Each row names the site post it was about, or null when its id matches none, which is why a reply does not show. Each reply says whether it is shown, waiting for review or spam. Set includeJson to get each activity as it arrived.',
   scope: 'inspect',
   annotations: READ_ONLY,
   inputSchema: {
@@ -87,6 +87,12 @@ export const inboxSearch = defineTool({
               },
               required: ['slug', 'permalink', 'title', 'editUrl', 'inThread'],
             }),
+            review: nullable({
+              type: 'string',
+              enum: ['shown', 'waiting', 'spam'],
+              description:
+                'Whether the site shows the reply. A reply waits for a moderator, or for the post or reply it answers to arrive. Null for anything but a reply.',
+            }),
             activity: { ...ANY_OBJECT, description: 'The activity as received, with includeJson.' },
           },
           required: [
@@ -100,6 +106,7 @@ export const inboxSearch = defineTool({
             'receivedAt',
             'fetched',
             'post',
+            'review',
           ],
         },
       },
@@ -125,6 +132,7 @@ export const inboxSearch = defineTool({
       at,
     );
     const post = postResolver(site);
+    const decisions = site.admin.replyDecisions(page.items.map((row) => row.id));
     const activities = page.items.map((row) => ({
       id: row.id,
       activityId: row.activityId,
@@ -136,6 +144,7 @@ export const inboxSearch = defineTool({
       receivedAt: row.receivedAt,
       fetched: row.fetched,
       post: post(row.inReplyTo ?? row.objectId),
+      review: decisions.get(row.id) ?? null,
       ...(args.includeJson === true ? { activity: JSON.parse(row.json) as object } : {}),
     }));
     return Promise.resolve({

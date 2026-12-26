@@ -652,6 +652,14 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE UNIQUE INDEX ap_inbox_activity_id ON ap_inbox (activity_id, actor_id);
     `,
   },
+  {
+    // An index of the log's own word, which the rebuild on the next boot fills.
+    version: 37,
+    sql: `
+      ALTER TABLE ap_inbox ADD COLUMN review TEXT;
+      CREATE INDEX ap_inbox_waiting ON ap_inbox (id) WHERE review = 'waiting';
+    `,
+  },
 ];
 
 export function openAdminDatabase(dataDir: string, now: Clock): DatabaseSync {

@@ -140,7 +140,7 @@ export async function site(
   return await boot({ contentDir, dataDir, clock: { at }, provider: createMemoryMailProvider() });
 }
 
-async function setRule(contentDir: string, rule: FediverseReplyRule): Promise<void> {
+export async function setRule(contentDir: string, rule: FediverseReplyRule): Promise<void> {
   await writeSiteSettings({
     contentDir,
     settings: {
@@ -159,6 +159,7 @@ async function boot(dirs: Omit<Site, 'cms'>): Promise<Site> {
       contentDir: dirs.contentDir,
       dataDir: dirs.dataDir,
       baseUrl: BASE,
+      port: 0,
       now: () => dirs.clock.at,
       hostLookup: () => Promise.resolve(['203.0.113.20']),
       federation: { queue: null, allowPrivateAddress: true },
@@ -181,7 +182,7 @@ export async function restart(box: Site, edit?: () => Promise<void>): Promise<Si
 }
 
 /** Deliver one activity to the user's inbox, signed by `from`; the status it was answered with. */
-async function send(box: Site, from: Peer, activity: Json): Promise<number> {
+export async function send(box: Site, from: Peer, activity: Json): Promise<number> {
   const request = new Request(`${ACTOR}inbox/`, {
     method: 'POST',
     headers: { 'content-type': 'application/activity+json' },

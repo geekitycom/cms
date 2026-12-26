@@ -26,18 +26,29 @@ replace them when a site outgrows them:
 | `deliveryTimeoutMs`   | `30000`                                     | How long one delivery POST is waited for before it is recorded as `failed`.                                                                                                                                       |
 | `citedReadWaitMs`     | `30000`                                     | How long a new post's `Create` waits for a page it cites that is still being read, so it goes out with the page's name. After that it goes out with the host form, and an `Update` follows once the page is read. |
 
-The CMS owns the followers and the inbox log. Both are files the site
-publishes (decision-9):
+The CMS owns the followers, the inbox log and the refused notes. They are files
+the site publishes (decision-9):
 
 | File                                                 | Contents                                                                                                                                            |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `content/_data/federation/{username}/followers.json` | One object per follower of that user: actor id, inbox, shared inbox, handle, name, icon, profile URL and follow time. Oldest follow first.          |
 | `content/_data/federation/inbox/{yyyy}-{mm}.jsonl`   | One compact JSON-LD activity per line. In front of each activity are the `receivedAt` time the log stamped and the `recipient` it was addressed to. |
+| `content/_data/federation/refusedNotes.json`         | The id and the author of each fediverse reply a moderator deleted, so it does not come back.                                                        |
 
 The inbox log is one chronological record of what this server received, so it
-is not split per user. Each line names its recipient. Both files are in git
-beside the posts. An Eleventy build of the same content directory sees them as
-`federation.{username}.followers` and `federation.inbox`.
+is not split per user. Each line names its recipient. A reply's line also has
+`review`, which says whether the reply shows or waits; see
+[Fediverse replies that wait for review](comments.md#fediverse-replies-that-wait-for-review).
+
+An activity is one line. When it is delivered again, in the same month or a
+later one, the first line stays and no other is written. Two activities are the
+same when they have the same id and the same actor. Two with no id are the same
+when they have the same type, actor and object. A note has one `Create` from its
+author, whatever the ids of the activities.
+
+The files are in git beside the posts. An Eleventy build of the same content
+directory sees the followers as `federation.{username}.followers` and the log as
+`federation.inbox`.
 
 - A `Follow` appends to `followers.json`.
 - An `Undo(Follow)`, or an actor's own `Delete`, removes the entry.
@@ -650,8 +661,8 @@ answers by its own URL, counted, given a `/replies/` feed, and listed on the
 federation screen. Its author's `Delete` removes it.
 
 The site never logs a note twice. The sweep skips a note that the inbox already
-holds, or that the site holds as a
-[migrated comment](comments.md#migrated-comments). When a note the sweep
+holds, that the site holds as a
+[migrated comment](comments.md#migrated-comments), or that a moderator deleted. When a note the sweep
 fetched first is later delivered, the delivery replaces the fetched line. The
 site reads an imported fediverse reply's collection by its note id, its
 `origin`.

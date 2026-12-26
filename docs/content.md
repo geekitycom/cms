@@ -110,6 +110,7 @@ the same directory reads all of it, and everything in it is public.
 | `content/_data/media.json`                           | The media library's alt text, keyed by upload.                                                              |
 | `content/_data/federation/{username}/followers.json` | Who follows that user.                                                                                      |
 | `content/_data/federation/inbox/{yyyy}-{mm}.jsonl`   | Every activity the inbox received, one per line.                                                            |
+| `content/_data/federation/refusedNotes.json`         | The ids of the fediverse replies a moderator deleted.                                                       |
 | `content/_data/comments/{name}.json`                 | Every comment left on one post, in every moderation state. [Comments](comments.md#comments) gives the name. |
 
 `data/` is private. It is gitignored. Copy it somewhere safe.

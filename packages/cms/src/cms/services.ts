@@ -547,6 +547,9 @@ export function createServices({
       followMovedWebmentions(admin, store, resolved.baseUrl);
     },
     (change) => delivery.handle(change),
+    async ({ next }) => {
+      if (next !== undefined) await replyReview.documentChanged(next);
+    },
     (change) => {
       replyNotices.handle(change);
     },
@@ -611,6 +614,15 @@ export function createServices({
       stop: () => content.stop(),
     },
     { name: 'self-contained posts', start: selfContainedPosts, stop: postsSelfContained },
+    // Before the first request, so a delete that was interrupted is finished.
+    {
+      name: 'reply review',
+      start: () => replyReview.start(),
+      stop: () => {
+        replyReview.stop();
+      },
+      settled: () => replyReview.settled(),
+    },
     // After the scan, because the catch-up reads the index: a post whose
     // date passed while nothing was running is published here, once.
     {

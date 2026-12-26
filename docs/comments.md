@@ -314,6 +314,17 @@ the inbox or fetched by the [reply backfill](federation.md#replies-to-fediverse-
 It does not apply it when a page is drawn, so a reply already on a page stays
 there when the rule changes.
 
+The answer is in the inbox log. A new reply's line has `"review": "shown"` or
+`"review": "waiting"` in it from the moment it is written. A line with no
+`review` is from a version that did not keep one, and its reply stays on the
+page. The post's page, the comments feeds, the Federation screen, the dashboard
+cards and `inbox_search` all go by this word and by the stored comment.
+
+A reply can arrive before the post or the reply it answers. It waits, whatever
+the rule says. When what it answers arrives, the server applies the rule to it.
+The server also applies the rule at each start to every waiting reply that has
+no stored comment yet.
+
 A reply that waits is stored as a pending comment in the post's comment file,
 with its note id as its `origin` and its sender as its `actor`. From there it is
 moderated like any other comment:
@@ -323,10 +334,18 @@ moderated like any other comment:
 - Approving it shows it once, in its place in the thread. Under `known`, that
   account's later replies then show at once.
 - Spam or delete keeps it off the page. A moderator's delete also removes the
-  reply's `Create` from the inbox log, so the logged copy does not show in its
-  place.
+  reply's `Create` from the inbox log and adds the note's id and its author to
+  `content/_data/federation/refusedNotes.json`. The site then ignores the note
+  when it is delivered or fetched again. If the server stops during a delete, it
+  finishes the delete at its next start.
 - When its author sends an `Update`, the stored copy takes the new words. When
   its author sends a `Delete`, the stored copy goes.
+
+`refusedNotes.json` is a list of `{ "id", "actor" }` objects and holds none of
+the reply's words. To let a note in again, remove its entry. The site shows or
+holds the note the next time it is delivered or fetched. Deleting a migrated
+fediverse comment adds an entry too, so remove that entry before you import the
+comment again.
 
 A fediverse reply is not held like a form comment because it is already public
 on its author's server and in their followers' timelines. Holding it hides

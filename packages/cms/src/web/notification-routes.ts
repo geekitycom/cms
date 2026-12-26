@@ -1,7 +1,7 @@
 import type { Context, Hono } from 'hono';
 
-import { forgetDeletedReply } from '../federation/reply-review.ts';
 import { isModerationAction, moderateComment } from '../comments/moderate.ts';
+import { deleteModerated } from '../federation/reply-review.ts';
 import type { ModerationAction } from '../comments/moderate.ts';
 import type { GeekityEnv } from './env.ts';
 import { stringOrEmpty } from '../util/forms.ts';
@@ -95,10 +95,10 @@ async function moderationLanding(c: Context<GeekityEnv>, act: boolean): Promise<
     records,
     id: claim.subject,
     action,
+    remove: deleteModerated,
     checker: config.commentChecker,
     baseUrl: config.baseUrl,
   });
-  if (outcome.kind === 'deleted') await forgetDeletedReply(records, outcome.comment);
 
   if (outcome.kind === 'gone') return done(c, 'That comment is not here any more.');
   if (outcome.kind === 'unchanged') {

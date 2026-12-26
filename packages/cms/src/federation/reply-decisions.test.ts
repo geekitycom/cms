@@ -1,0 +1,403 @@
+import assert from 'node:assert/strict';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+
+import { commentsFile, updateComment } from '../comments/records.ts';
+import { BACKFILL_INTERVAL_MS } from './backfill.ts';
+import { inboxFile, inboxRowFrom, readInboxLog } from './records.ts';
+import { createReplyReview } from './reply-review.ts';
+import {
+  ADA,
+  BASE,
+  EVE,
+  PERMALINK,
+  POST,
+  activity,
+  addPost,
+  comments,
+  deliver,
+  follow,
+  get,
+  logged,
+  moderate,
+  note,
+  noteId,
+  page,
+  postFile,
+  reply,
+  restart,
+  send,
+  serveNote,
+  setRule,
+  site,
+  useSignedInbox,
+} from './__testing__/signed-inbox.ts';
+import type { Site } from './__testing__/signed-inbox.ts';
+
+useSignedInbox();
+
+const NOT_YET = '/2026/09/not-yet/';
+
+function pending(box: Site, permalink?: string): string[] {
+  const held = permalink === undefined ? comments(box) : box.cms.admin.listCommentsFor(permalink);
+  return held
+    .filter((one) => one.status === 'pending')
+    .map((one) => one.content.markdown)
+    .sort();
+}
+
+function refusedFile(box: Site): string {
+  return path.join(box.contentDir, '_data', 'federation', 'refusedNotes.json');
+}
+
+/** Run the work a serving site does on start, without listening on a port. */
+async function serve(box: Site): Promise<void> {
+  const { port } = await box.cms.serve();
+  assert.ok(port > 0);
+}
+
+describe('a reply logged before the site can decide about it', () => {
+  for (const rule of ['known', 'hold'] as const) {
+    it(`waits with the reply it answers when it is delivered first (${rule})`, async () => {
+      const box = await site(rule);
+      await reply(box, EVE, 3, 'The grandchild.', { inReplyTo: noteId(EVE, 2) });
+      await reply(box, EVE, 2, 'The child.', { inReplyTo: noteId(EVE, 1) });
+      assert.deepEqual(pending(box), []);
+
+      await reply(box, EVE, 1, 'The parent.');
+
+      const html = await page(box);
+      for (const words of ['The parent.', 'The child.', 'The grandchild.']) {
+        assert.ok(!html.includes(words), words);
+      }
+      assert.deepEqual(pending(box), ['The child.', 'The grandchild.', 'The parent.']);
+      const child = comments(box).find((one) => one.origin === noteId(EVE, 2));
+      const parent = comments(box).find((one) => one.origin === noteId(EVE, 1));
+      assert.equal(child?.inReplyTo, parent?.id);
+      assert.ok(!(await get(box, '/comments/feed/')).includes('The child.'));
+    });
+  }
+
+  it('shows when the reply it answers arrives and the rule shows its author', async () => {
+    const box = await site();
+    await follow(box, ADA);
+    await reply(box, ADA, 2, 'The child.', { inReplyTo: noteId(ADA, 1) });
+    await reply(box, ADA, 1, 'The parent.');
+
+    assert.ok((await page(box)).includes('The child.'));
+    assert.ok((await page(await restart(box))).includes('The child.'), 'after a restart');
+    assert.equal(
+      box.provider.sent.filter((message) => message.text.includes('The child.')).length,
+      1,
+    );
+  });
+
+  it('waits when it arrives before its post is published', async () => {
+    const box = await site('hold');
+    await reply(box, EVE, 1, 'Early words.', { inReplyTo: `${BASE}${NOT_YET}` });
+
+    await addPost(box.contentDir, '2026-09-19-not-yet.md', postFile('Not yet', NOT_YET));
+    await box.cms.sync();
+
+    assert.ok(!(await get(box, NOT_YET)).includes('Early words.'));
+    const again = await restart(box);
+    assert.ok(!(await get(again, NOT_YET)).includes('Early words.'), 'after a restart');
+    assert.deepEqual(pending(again, NOT_YET), ['Early words.']);
+  });
+
+  it('stands where its comment does, on every list of replies', async () => {
+    const box = await site('hold');
+    await reply(box, EVE, 1, 'One reply.');
+    const { admin } = box.cms;
+    const standing = (): unknown[] => [
+      ...admin.replyDecisions(admin.listInboxActivities().map(({ id }) => id)).values(),
+      admin.listLatestInteractions(10).length,
+    ];
+
+    assert.deepEqual(standing(), ['waiting', 0]);
+    await moderate(box, 'approve', 'One reply.');
+    assert.deepEqual(standing(), ['shown', 1]);
+    const [held] = comments(box);
+    assert.ok(held !== undefined);
+    await updateComment({ admin, contentDir: box.contentDir, dataDir: box.dataDir }, held.id, {
+      status: 'spam',
+    });
+    assert.deepEqual(standing(), ['spam', 0]);
+  });
+
+  it('is off every list of shown replies', async () => {
+    const box = await site('hold');
+    await reply(box, EVE, 1, 'Early words.', { inReplyTo: `${BASE}${NOT_YET}` });
+    const { admin } = box.cms;
+    const since = '2026-09-01T00:00:00Z';
+
+    assert.deepEqual(admin.listLatestInteractions(10), []);
+    assert.deepEqual(admin.countInteractionsSince(since), []);
+    const [row] = logged(box, noteId(EVE, 1));
+    assert.ok(row !== undefined);
+    assert.deepEqual([...admin.replyDecisions([row.id]).values()], ['waiting']);
+  });
+});
+
+describe('replies that arrive together', () => {
+  it('all wait when a stranger sends them', async () => {
+    const box = await site();
+
+    await Promise.all([1, 2, 3, 4].map((n) => reply(box, EVE, n, `At once ${String(n)}.`)));
+
+    assert.ok(!(await page(box)).includes('At once'));
+    assert.equal(pending(box).length, 4);
+  });
+});
+
+describe('a site that stops between two writes', () => {
+  it('does not show a reply it could not hold, and holds it on its next start', async () => {
+    const box = await site('hold');
+    await reply(box, ADA, 1, 'Held as usual.');
+    const file = commentsFile(box.contentDir, PERMALINK);
+    const good = await readFile(file, 'utf8');
+
+    await writeFile(file, '{ not json');
+    const status = await send(box, EVE, activity(EVE, 'Create', note(EVE, 1, 'Never reviewed.')));
+    await writeFile(file, good);
+
+    assert.equal(status, 500);
+    assert.ok(!(await page(box)).includes('Never reviewed.'));
+    const again = await restart(box);
+    assert.ok(!(await page(again)).includes('Never reviewed.'), 'after a restart');
+    await serve(again);
+    const settled = await restart(again);
+    assert.deepEqual(pending(settled), ['Held as usual.', 'Never reviewed.']);
+  });
+
+  it('holds a reply whose hold failed when the reply is delivered again', async () => {
+    const box = await site('hold');
+    await reply(box, ADA, 1, 'Held as usual.');
+    const file = commentsFile(box.contentDir, PERMALINK);
+    const good = await readFile(file, 'utf8');
+    const create = activity(EVE, 'Create', note(EVE, 1, 'Delivered twice.'));
+    await writeFile(file, '{ not json');
+    await send(box, EVE, create);
+    await writeFile(file, good);
+
+    await deliver(box, EVE, create);
+
+    assert.deepEqual(pending(box), ['Delivered twice.', 'Held as usual.']);
+    assert.equal(logged(box, noteId(EVE, 1)).length, 1);
+  });
+
+  it('does not show a reply whose delete could not finish', async () => {
+    const box = await site('hold');
+    await reply(box, EVE, 1, 'Something rude.');
+    const file = inboxFile(box.contentDir, box.clock.at.toISOString());
+    const good = await readFile(file, 'utf8');
+
+    await writeFile(file, `${good}not json\n`);
+    const status = await moderate(box, 'delete', 'Something rude.');
+    await writeFile(file, good);
+
+    assert.equal(status, 500);
+    assert.ok(!(await page(box)).includes('Something rude.'));
+    const again = await restart(box);
+    assert.ok(!(await page(again)).includes('Something rude.'), 'after a restart');
+    await serve(again);
+    assert.ok(!(await readFile(file, 'utf8')).includes('Something rude.'), 'nor in the log');
+  });
+
+  it('finishes the delete of an approved reply before it serves', async () => {
+    const box = await site('hold');
+    await reply(box, EVE, 1, 'Something rude.');
+    await moderate(box, 'approve', 'Something rude.');
+    assert.ok((await page(box)).includes('Something rude.'));
+
+    const again = await restart(box, async () => {
+      await mkdir(path.dirname(refusedFile(box)), { recursive: true });
+      await writeFile(refusedFile(box), JSON.stringify([{ id: noteId(EVE, 1), actor: EVE.id }]));
+    });
+    await serve(again);
+
+    assert.ok(!(await page(again)).includes('Something rude.'));
+    assert.deepEqual(comments(again), []);
+  });
+});
+
+describe('a reply a moderator deleted', () => {
+  it('leaves its id and its author in the content directory, and none of its words', async () => {
+    const box = await site('hold');
+    await reply(box, EVE, 1, 'Something rude.');
+    await moderate(box, 'delete', 'Something rude.');
+
+    assert.deepEqual(JSON.parse(await readFile(refusedFile(box), 'utf8')), [
+      { id: noteId(EVE, 1), actor: EVE.id },
+    ]);
+    assert.ok(!readInboxLog(box.contentDir).some(({ json }) => json.includes('Something rude.')));
+  });
+
+  it('stays gone after a restart when its Create had no id', async () => {
+    const box = await site('hold');
+    await deliver(box, EVE, {
+      ...activity(EVE, 'Create', note(EVE, 1, 'Something rude.')),
+      id: undefined,
+    });
+    assert.equal(await moderate(box, 'delete', 'Something rude.'), 200);
+
+    assert.ok(!(await page(await restart(box))).includes('Something rude.'));
+    assert.deepEqual(readInboxLog(box.contentDir), []);
+  });
+
+  it('stays gone after a restart when an older log holds it in two months', async () => {
+    const box = await site('hold', new Date('2026-10-01T00:00:10Z'));
+    await reply(box, EVE, 1, 'Something rude.');
+    const october = inboxFile(box.contentDir, '2026-10-01T00:00:10Z');
+    const september = inboxFile(box.contentDir, '2026-09-30T23:59:50Z');
+    await writeFile(september, await readFile(october, 'utf8'));
+    const second = await restart(box);
+
+    assert.equal(await moderate(second, 'delete', 'Something rude.'), 200);
+
+    assert.ok(!(await page(await restart(second))).includes('Something rude.'));
+    assert.deepEqual(readInboxLog(box.contentDir), []);
+  });
+
+  it('is not queued when its Create is delivered again, under any activity id', async () => {
+    const box = await site('hold');
+    const create = activity(EVE, 'Create', note(EVE, 1, 'Something rude.'));
+    await deliver(box, EVE, create);
+    assert.equal(await moderate(box, 'delete', 'Something rude.'), 200);
+    await deliver(box, EVE, create);
+    const again = await restart(box);
+
+    await deliver(again, EVE, create);
+    await reply(again, EVE, 1, 'Something rude.');
+
+    assert.deepEqual(comments(again), []);
+    assert.deepEqual(logged(again, noteId(EVE, 1)), []);
+  });
+
+  it('is neither queued nor published when the next sweep lists it', async () => {
+    const box = await site();
+    await follow(box, ADA);
+    serveNote(note(ADA, 1, 'Ada’s point.'), [noteId(EVE, 1)]);
+    serveNote(note(EVE, 1, 'Something rude.', { inReplyTo: noteId(ADA, 1) }), []);
+    await reply(box, ADA, 1, 'Ada’s point.');
+    await box.cms.replyBackfill.sweep();
+    await box.cms.mail.settled();
+    assert.deepEqual(pending(box), ['Something rude.']);
+    assert.equal(await moderate(box, 'delete', 'Something rude.'), 200);
+
+    await setRule(box.contentDir, 'show');
+    box.clock.at = new Date(box.clock.at.getTime() + BACKFILL_INTERVAL_MS);
+    await box.cms.replyBackfill.sweep();
+
+    assert.deepEqual(comments(box), []);
+    assert.deepEqual(logged(box, noteId(EVE, 1)), []);
+    assert.ok(!(await page(box)).includes('Something rude.'));
+  });
+});
+
+describe('a reply from a log that keeps no decision', () => {
+  it('stays on the page, and its author stays known', async () => {
+    const first = await site();
+    const create = activity(EVE, 'Create', note(EVE, 9, 'From before the rule.'));
+    const box = await restart(first, async () => {
+      const file = inboxFile(first.contentDir, '2026-09-19T10:00:00.000Z');
+      await mkdir(path.dirname(file), { recursive: true });
+      const line = { receivedAt: '2026-09-19T10:00:00.000Z', actor: EVE.id, ...create };
+      await writeFile(file, `${JSON.stringify(line)}\n`);
+    });
+
+    assert.ok((await page(box)).includes('From before the rule.'));
+    await reply(box, EVE, 1, 'After the rule.');
+    assert.ok((await page(box)).includes('After the rule.'));
+  });
+
+  it('keeps out a line whose decision this version cannot read', async () => {
+    const first = await site();
+    const create = activity(EVE, 'Create', note(EVE, 9, 'Unreadable decision.'));
+    const box = await restart(first, async () => {
+      const file = inboxFile(first.contentDir, '2026-09-19T10:00:00.000Z');
+      await mkdir(path.dirname(file), { recursive: true });
+      const line = { receivedAt: '2026-09-19T10:00:00.000Z', review: 'later', actor: EVE.id };
+      await writeFile(file, `${JSON.stringify({ ...line, ...create })}\n`);
+    });
+
+    assert.ok(!(await page(box)).includes('Unreadable decision.'));
+  });
+});
+
+describe('what a decision costs', () => {
+  /** The store's reads while `task` runs, by method. */
+  async function reads(box: Site, task: () => Promise<unknown>): Promise<number> {
+    const { admin } = box.cms;
+    let count = 0;
+    const undo: (() => void)[] = [];
+    for (const [name, method] of Object.entries(admin) as [keyof typeof admin, unknown][]) {
+      if (typeof method !== 'function' || !/^(get|list|find|search|has|reply)/.test(name)) continue;
+      const counted = (...args: unknown[]): unknown => {
+        count += 1;
+        return (method as (...args: unknown[]) => unknown).apply(admin, args);
+      };
+      Object.assign(admin, { [name]: counted });
+      undo.push(() => Object.assign(admin, { [name]: method }));
+    }
+    await task();
+    for (const put of undo) put();
+    return count;
+  }
+
+  /** A site whose log holds this many of Eve's replies to the post, each line with `words`. */
+  async function withLines(answers: number, words: Record<string, unknown>): Promise<Site> {
+    const box = await site();
+    const lines = Array.from({ length: answers }, (_, n) => ({
+      receivedAt: '2026-09-20T11:00:00.000Z',
+      ...words,
+      actor: EVE.id,
+      ...activity(EVE, 'Create', note(EVE, n + 10, `Answer ${String(n)}.`)),
+    }));
+    return await restart(box, async () => {
+      const file = inboxFile(box.contentDir, '2026-09-20T11:00:00.000Z');
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+    });
+  }
+
+  it('is the same for the page however many replies wait on it', async () => {
+    const few = await withLines(2, { review: 'waiting' });
+    const many = await withLines(200, { review: 'waiting' });
+    assert.equal(await reads(many, () => page(many)), await reads(few, () => page(few)));
+    assert.equal(many.cms.admin.listUndecidedRepliesTo([POST]).length, 200);
+  });
+
+  it('is the same for a reply however many its author has on the site', async () => {
+    const cost = async (earlier: number): Promise<number> => {
+      const box = await withLines(earlier, {});
+      const review = createReplyReview({
+        admin: box.cms.admin,
+        config: box.cms.config,
+        settings: box.cms.settings,
+        conversation: { documentOf: () => box.cms.store.getByPermalink(PERMALINK) },
+        notices: box.cms.notifications,
+      });
+      const json = JSON.stringify({
+        ...activity(EVE, 'Create', note(EVE, 1, 'One more.')),
+        actor: EVE.id,
+      });
+      const row = inboxRowFrom({
+        receivedAt: '',
+        recipient: null,
+        fetched: false,
+        review: null,
+        json,
+      });
+      assert.ok(row !== undefined);
+      let mark: unknown;
+      const count = await reads(box, async () => {
+        mark = await review.decide(row);
+      });
+      assert.equal(mark, 'shown');
+      return count;
+    };
+    assert.equal(await cost(200), await cost(2));
+  });
+});

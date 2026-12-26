@@ -1035,6 +1035,9 @@ describe('moderating one comment twice at once', () => {
         records: site,
         id,
         action: 'approve',
+        remove: async (from, comment) => {
+          await deleteComment(from, comment.id);
+        },
         baseUrl: 'https://blog.example',
         checker: {
           check: () => 'unknown',

@@ -244,6 +244,11 @@
             {% elif entry.via.kind == 'delivered' %}
               {{ badge('delivered') }}
             {% endif %}
+            {% if entry.decision == 'waiting' %}
+              {{ status('pending', 'waiting for review') }}
+            {% elif entry.decision == 'spam' %}
+              {{ status('spam', 'spam') }}
+            {% endif %}
           </li>
         {% endfor %}
       </ul>

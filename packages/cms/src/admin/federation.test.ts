@@ -421,6 +421,18 @@ describe('recent inbox activity', () => {
     assert.doesNotMatch(delivered, />fetched</, 'and not fetched');
   });
 
+  it('says that a reply waits for review, and nothing of one that shows', async () => {
+    const cms = await federatedSite();
+    const agent = await signedIn(cms);
+    await appendInboxActivity(recordsOf(cms), JSON.stringify(answerCreate(ANSWER_DELIVERED)));
+    logReply(cms);
+
+    const html = await federationScreen(agent);
+
+    assert.match(rowAbout(html, ANSWER_URL), />waiting for review</);
+    assert.doesNotMatch(rowAbout(html, 'https://remote.example/@ada/9'), />waiting for review</);
+  });
+
   it('shows a delivered reply that replaced a fetched one as delivered (TASK-334)', async () => {
     const cms = await federatedSite();
     const agent = await signedIn(cms);

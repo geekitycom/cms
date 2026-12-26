@@ -123,6 +123,8 @@ function replyIn(
 ): Interaction | undefined {
   const found = replyFrom(activity);
   if (found === undefined || heard.ownerOf(found.id) !== activity.actorId) return undefined;
+  // One that waits is shown from its comment, once a moderator approves it.
+  if (activity.review === 'waiting') return undefined;
   if (heldComment(context.admin, found.id, heard.ownerOf) !== undefined) return undefined;
   const reply = heard.named.has(found.inReplyTo) ? { ...found, inReplyTo: heard.root } : found;
   const parent = heldComment(context.admin, reply.inReplyTo, heard.ownerOf);

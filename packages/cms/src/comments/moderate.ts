@@ -1,7 +1,7 @@
 import type { CommentStatus, PostComment } from '../store/admin-store.ts';
 import { messageOf } from '../util/errors.ts';
 import { absoluteUrl } from '../util/url.ts';
-import { deleteComment, updateComment } from './records.ts';
+import { updateComment } from './records.ts';
 import type { CommentRecords } from './records.ts';
 import type { CommentChecker, CommentReport } from '../forms/checker.ts';
 
@@ -50,6 +50,8 @@ export interface ModerateCommentOptions {
   id: string;
   /** What to do to it. */
   action: ModerationAction;
+  /** Deletes the comment for good, wherever else the site holds it. */
+  remove: (records: CommentRecords, comment: PostComment) => Promise<void>;
   /** The checker, when the site named one, so a change of mind can be reported. */
   checker?: CommentChecker | undefined;
   /** The site's public origin, which a report names the post by. */
@@ -71,7 +73,7 @@ export async function moderateComment(options: ModerateCommentOptions): Promise<
   if (held === undefined) return { kind: 'gone' };
 
   if (action === 'delete') {
-    await deleteComment(records, id);
+    await options.remove(records, held);
     return { kind: 'deleted', comment: held };
   }
 

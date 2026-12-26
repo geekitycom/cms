@@ -472,7 +472,8 @@ function redactedIn(value: unknown): Pick<CommentRecord, 'redacted'> {
  *
  * The key is minted here unless the caller brought one, and it is random
  * rather than a counter so two comments written at once on two machines
- * holding the same content directory are never given the same name.
+ * holding the same content directory are never given the same name. Of two
+ * calls that bring the same key, the first one's comment is kept.
  */
 export async function addComment(
   records: CommentRecords,
@@ -485,6 +486,7 @@ export async function addComment(
 
   await withCrossProcessLock(commentsFile(records.contentDir, permalink), () => {
     const held = readPost(records, permalink);
+    if (held.comments.some((comment) => comment.id === stored.id)) return;
     writePost(records, permalink, [...held.comments, stored], held.uninterpreted);
     records.admin.putComment(stored);
   });
