@@ -549,6 +549,27 @@ describe('the defences in front of the form', () => {
     assert.equal(cms.admin.listComments({}).length, COMMENT_RATE_LIMIT);
   });
 
+  it('counts over ten minutes from the first comment, however far apart they come', async () => {
+    let at = NOW.getTime();
+    const { cms } = await site(undefined, { trustProxy: true, now: () => new Date(at) });
+    const send = async (minutes: number): Promise<Response> => {
+      at = NOW.getTime() + minutes * 60_000;
+      const loaded = { [COMMENT_FIELDS.loaded]: String(at - 60_000) };
+      return await submit(cms, submission(loaded), { 'x-forwarded-for': '198.51.100.7' });
+    };
+
+    for (const minutes of [0, 9, 18, 27, 36, 45]) {
+      assert.equal((await send(minutes)).status, 303, `after ${String(minutes)} minutes`);
+    }
+
+    for (const minutes of [100, 101, 102, 103, 104]) await send(minutes);
+    const refused = await send(108);
+    assert.equal(refused.status, 429);
+    assert.equal(refused.headers.get('retry-after'), '120');
+    assert.equal((await send(109)).headers.get('retry-after'), '60', 'trying again adds nothing');
+    assert.equal((await send(110)).status, 303);
+  });
+
   it('counts the addresses of one IPv6 /64 as one client', async () => {
     const { cms } = await site(undefined, { trustProxy: true });
     const from = async (address: string): Promise<number> =>

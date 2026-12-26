@@ -31,7 +31,7 @@ import { readBoundedForm } from './bounded-body.ts';
 import { documentSite } from './document-site.ts';
 import type { GeekityEnv } from './env.ts';
 import { CROSS_SITE_REFUSAL, crossSiteWrite, csrfTokenMatches } from './session.ts';
-import { clientAddress, createLoginThrottle } from './throttle.ts';
+import { clientAddress, createRequestLimit } from './throttle.ts';
 
 /**
  * The one public endpoint comments add: where the form under a post posts to.
@@ -56,11 +56,14 @@ export function mountComments(app: Hono<GeekityEnv>): void {
   let limiter: CommentThrottle | undefined;
 
   function throttle(config: ResolvedConfig): CommentThrottle {
-    limiter ??= createLoginThrottle({
-      attempts: COMMENT_RATE_LIMIT,
-      lockoutSeconds: COMMENT_RATE_WINDOW_SECONDS,
-      now: config.now,
-    });
+    if (limiter === undefined) {
+      const limit = createRequestLimit({
+        requests: COMMENT_RATE_LIMIT,
+        windowSeconds: COMMENT_RATE_WINDOW_SECONDS,
+        now: config.now,
+      });
+      limiter = { take: ([key]) => (key === undefined ? undefined : limit.take(key)) };
+    }
     return limiter;
   }
 
@@ -119,8 +122,6 @@ export function mountComments(app: Hono<GeekityEnv>): void {
         document,
         conversation: c.var.conversation.thread(document, c.var.siteAtRequestStart),
         form,
-        throttle: throttle(config),
-        address: clientAddress(c, config),
       });
       if (answered.kind === 'saved') {
         const reply = c.var.conversation.replyFinder(

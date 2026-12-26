@@ -7,8 +7,8 @@ import { absoluteUrl } from '../util/url.ts';
 import { visibleReply } from './conversation.ts';
 import { commentPageHref } from '../content/guids.ts';
 import type { Conversation, Interaction } from './conversation.ts';
-import { commentKeys, commentProblems } from './submission.ts';
-import type { CommentForm, CommentRefusal, CommentThrottle } from './submission.ts';
+import { commentProblems } from './submission.ts';
+import type { CommentForm, CommentRefusal } from './submission.ts';
 
 /**
  * What a signed-in user's reply becomes, from the
@@ -64,8 +64,6 @@ export interface SubmitReplyPostOptions {
   /** That post's thread, which the form's `in_reply_to` names an entry of. */
   readonly conversation: Conversation;
   readonly form: CommentForm;
-  readonly throttle: CommentThrottle;
-  readonly address?: string | undefined;
 }
 
 /** What became of a signed-in reply. */
@@ -75,13 +73,10 @@ export type ReplyPostOutcome =
 
 /** Take a signed-in reply from the thread and save it as a reply post. */
 export async function submitReplyPost(options: SubmitReplyPostOptions): Promise<ReplyPostOutcome> {
-  const { form, throttle } = options;
+  const { form } = options;
 
   const problems = commentProblems(form, true);
   if (Object.keys(problems).length > 0) return refused({ kind: 'invalid', problems });
-
-  const wait = throttle.take(commentKeys(options.address));
-  if (wait !== undefined) return refused({ kind: 'rate-limited', retryAfter: wait });
 
   const written = await writeReplyPost(options.site, {
     document: options.document,

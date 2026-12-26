@@ -23,12 +23,11 @@ import type { CommentRecords } from './records.ts';
  * What happens between somebody pressing Post and a proposed comment.
  *
  * Two defences refuse a submission before anything is proposed: the age of the
- * form, and the per-address rate limit, which is the same limiter the login
- * form uses, so one machine cannot post a hundred comments while a moderator
- * sleeps. The honeypot comes third and refuses nothing: what it catches is
- * proposed with a verdict of spam. It and the form's age are
- * `forms/protection.ts`, shared with the contact form so the two public forms
- * cannot drift into different rules.
+ * form, and the per-address rate limit, so one machine cannot post a hundred
+ * comments while a moderator sleeps. The honeypot comes third and refuses
+ * nothing: what it catches is proposed with a verdict of spam. It and the
+ * form's age are `forms/protection.ts`, shared with the contact form so the two
+ * public forms cannot drift into different rules.
  *
  * What gets past the first two is handed to {@link intakeComment}, which is where
  * every comment on this site is written whatever proposed it: the checker, the
@@ -101,10 +100,10 @@ export type CommentForm = Record<
   string
 >;
 
-/** How many comments one address may post before it has to wait. */
+/** How many comments one address may post in one window. */
 export const COMMENT_RATE_LIMIT = 5;
 
-/** How long that window is, and how long the first wait after it lasts. */
+/** How long that window is, from the first comment in it. */
 export const COMMENT_RATE_WINDOW_SECONDS = 600;
 
 /** The longest a name may be. */
@@ -218,7 +217,7 @@ export interface SubmitCommentOptions {
   now: Date;
 }
 
-/** The part of the login throttle a comment needs. */
+/** The rate limiter a comment is counted by. */
 export interface CommentThrottle {
   /**
    * Seconds before this address may post again, or `undefined` once this
