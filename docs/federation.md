@@ -350,7 +350,7 @@ cache it. Restore the file from a backup, or delete it to request a new key on
 purpose.
 
 Each queued delivery carries a copy of the private keys it is signed with. When
-the server starts, it removes every waiting message signed with a key that no
+the server starts, it removes every unhandled message signed with a key that no
 file in `dataDir/keys` holds now. To retire a compromised key, replace or
 delete its file and restart the server: deliveries and retries signed with the
 old key are not sent. Their rows read `unknown`.
@@ -371,9 +371,24 @@ does not touch it.
 - On a reload under `geekity serve`, the old server stops taking messages,
   finishes the ones it holds, and leaves the rest for the new server. No
   message is handled by both.
-- A delivery whose handler is running when the process dies is lost. The queue
-  removes a message when a server takes it. Resend the post from the
-  federation screen.
+- A message stays in the file while a server handles it, in the table
+  `federation_messages_in_hand` with the process that holds it. When a server
+  is killed or crashes, the next one puts its messages back and handles them
+  again. It leaves a message that another running process on the same host
+  still holds, and looks again every 5 seconds until that process finishes the
+  message or ends. The numbers of waiting messages that `federation_status`
+  and an export report include the messages being handled.
+- A message that is handled again can repeat work that was already done. A
+  repeated inbox activity makes no second record: a repeated follow is still
+  one follower and one line in the log. If the process ended after it recorded
+  the activity and before it sent the notice about it, that notice is not
+  sent. A repeated delivery sends an activity with the same id, which its
+  inbox can recognise.
+- A message is put back at most 5 times. If the server ends once more while
+  handling it, the next start removes the message and logs a line that names
+  it, so one message cannot keep the site from running. A delivery given up
+  this way reads `unknown` on the federation screen, and you can resend the
+  post there.
 - The activities about one post reach an inbox in the order they were queued,
   and so do the activities sent to one relay. A delivery that failed and waits
   for a retry stays ahead of the later ones for the same post and inbox. Those
@@ -384,8 +399,10 @@ does not touch it.
   delivery to it is being sent. A server that starts removes the locks a
   stopped server left, before it takes any message, so a process that died
   mid-send does not hold back the later deliveries on that lock. On a reload, a
-  send the old server still holds after the drain's 10 seconds loses its lock,
-  and the next delivery on that lock can go out before it finishes.
+  send the old server still holds after the drain's 10 seconds keeps its lock.
+  The later deliveries on that lock wait until the old server finishes the send
+  or ends. If it ends first, the new server puts the delivery back ahead of
+  them.
 - While dev mode is on, the server drops each outgoing delivery it takes from
   the queue and records it in `data/dev-mode.jsonl` as held. It also deletes
   the delivery's `queued` or `retrying` row, as a held delivery has no row. A
@@ -394,7 +411,7 @@ does not touch it.
 The file is mode `0600`, and so are its `-wal` and `-shm` files. A waiting
 delivery holds the activity, the inbox it goes to and the private key it is
 signed with. The server opens the file with `secure_delete`, so a message it
-has taken is overwritten rather than left in a free page. An inbox activity
+has handled is overwritten rather than left in a free page. An inbox activity
 waiting to be handled holds what the peer sent. You can delete the file while
 the site is stopped. The waiting deliveries and retries are lost, and nothing
 else.

@@ -11,6 +11,7 @@ import { holdOutbound } from '../dev-mode.ts';
 import type { SettingsRegistry } from '../settings/types.ts';
 import type { DeliveryStore } from '../store/deliveries.ts';
 import { FEDERATION_QUEUE_TABLE, openQueueDatabase } from '../store/queue-database.ts';
+import { messagesInHand } from '../store/messages-in-hand.ts';
 import { queueOrder } from '../store/queue-order.ts';
 import type { Clock } from '../util/clock.ts';
 import { createOrderedSqliteQueue } from './ordered-queue.ts';
@@ -199,6 +200,9 @@ export function createPausingQueue(inner: MessageQueue & Disposable, drop: Drop)
     async settled() {
       await stopped;
       await busy.quiet();
+      // The queue below clears the message and its ordering lock from the file
+      // once the handler has returned, and needs the database open for it.
+      await new Promise(setImmediate);
     },
 
     pause() {
@@ -232,6 +236,7 @@ export function createFederationQueue(
   const inner = createOrderedSqliteQueue(
     new SqliteMessageQueue(db, { tableName: FEDERATION_QUEUE_TABLE }),
     queueOrder(db, FEDERATION_QUEUE_TABLE),
+    messagesInHand(db, FEDERATION_QUEUE_TABLE),
   );
   return createPausingQueue(inner, drop);
 }

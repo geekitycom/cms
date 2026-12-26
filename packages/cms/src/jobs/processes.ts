@@ -16,7 +16,7 @@ export function thisProcess(): Claimer {
 }
 
 /**
- * Whether the process that claimed a job is still running it. Only another
+ * Whether the process that claimed a job or a message is still running. Only another
  * process on this host can be seen: one on another host, or with this
  * process's own id, is gone. A process id that is alive but started at
  * another time was given to a new process after the claimer died.

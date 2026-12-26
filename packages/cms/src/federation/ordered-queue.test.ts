@@ -10,6 +10,7 @@ import { SqliteMessageQueue } from '@fedify/sqlite';
 import { queuedMessages } from '../__testing__/federation-queue.ts';
 import { nextEvent } from '../__testing__/wait.ts';
 import { FEDERATION_QUEUE_TABLE, openQueueDatabase } from '../store/queue-database.ts';
+import { messagesInHand } from '../store/messages-in-hand.ts';
 import { queueOrder } from '../store/queue-order.ts';
 import { createOrderedSqliteQueue } from './ordered-queue.ts';
 
@@ -44,6 +45,7 @@ function retryingWorker(dir: string, refuse: Refuse = () => undefined): Worker {
   const queue = createOrderedSqliteQueue(
     new SqliteMessageQueue(db, { tableName: FEDERATION_QUEUE_TABLE }),
     queueOrder(db, FEDERATION_QUEUE_TABLE),
+    messagesInHand(db, FEDERATION_QUEUE_TABLE),
   );
   const handled: string[] = [];
   const stopping = new AbortController();

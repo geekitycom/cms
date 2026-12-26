@@ -18,6 +18,7 @@ import { queuedMessages } from '../__testing__/federation-queue.ts';
 import { nextEvent } from '../__testing__/wait.ts';
 import type { DeliveryOutcome } from '../store/deliveries.ts';
 import { FEDERATION_QUEUE_TABLE, openQueueDatabase } from '../store/queue-database.ts';
+import { messagesInHand } from '../store/messages-in-hand.ts';
 import { queueOrder } from '../store/queue-order.ts';
 import { testKeyPair } from './__testing__/keys.ts';
 import { createOrderedSqliteQueue } from './ordered-queue.ts';
@@ -413,6 +414,7 @@ describe('observeOutbox over the queue in data/queue.sqlite', () => {
     const sqlite = createOrderedSqliteQueue(
       new SqliteMessageQueue(db, { tableName: FEDERATION_QUEUE_TABLE }),
       queueOrder(db, FEDERATION_QUEUE_TABLE),
+      messagesInHand(db, FEDERATION_QUEUE_TABLE),
     );
     const outcomes: DeliveryOutcome[] = [];
     const observer = observeOutbox(

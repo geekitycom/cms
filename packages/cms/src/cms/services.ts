@@ -6,7 +6,7 @@ import { postEngagement } from '../admin/engagement.ts';
 import { postsByPath, postsPublishedSince } from '../admin/posts-by-path.ts';
 import { readObjectIds } from '../federation/object-ids.ts';
 import type { ConversationWrite } from '../store/admin-store.ts';
-import { dropMessagesSignedByRetiredKeys, releaseOrderingLocks } from '../store/queue-database.ts';
+import { dropMessagesSignedByRetiredKeys } from '../store/queue-database.ts';
 import { createAvatarService } from '../avatars/index.ts';
 import type { AvatarService } from '../avatars/index.ts';
 import { BLOGROLL, createFollowingService, FOLLOWING } from '../following/list.ts';
@@ -26,6 +26,7 @@ import { createReplyBackfill, signedRepliesLoader } from '../federation/backfill
 import type { ReplyBackfill } from '../federation/backfill.ts';
 import type { ConversationSite } from '../comments/conversation.ts';
 import type { CitedPageReader } from '../content/citation.ts';
+import { takeOverAbandonedMessages } from '../federation/abandoned-messages.ts';
 import { citedPostReader } from '../federation/cited-post.ts';
 import { mintMissingIndexNowKey, SITE } from '../site/namespace.ts';
 import { DEV_MODE } from '../settings/dev-mode.ts';
@@ -600,16 +601,16 @@ export function createServices({
   ];
   for (const listener of conversationWriteSubscribers) admin.onConversationWrite(listener);
 
+  let stopTakingOver = (): void => undefined;
   const lifecycle: readonly Service[] = [
-    // Before the federation queue listens. On a reload the old worker has
-    // stopped taking messages by now; only a send it still has in hand after
-    // the drain's patience loses its lock, and may then finish after the
-    // next message on its key.
+    // Before the federation queue listens, so a message put back is handled
+    // before the later ones of its ordering key.
     {
       name: 'what the last worker left in the queue',
       start: () => {
         if (resolved.federation.queue === undefined) {
-          releaseOrderingLocks(resolved.dataDir);
+          stopTakingOver();
+          stopTakingOver = takeOverAbandonedMessages(resolved.dataDir);
           dropMessagesSignedByRetiredKeys(resolved.dataDir, heldPrivateKeys(resolved.dataDir));
         }
         markForgottenDeliveries(admin, {
@@ -617,6 +618,9 @@ export function createServices({
           queue: resolved.federation.queue,
           now: resolved.now,
         });
+      },
+      stop: () => {
+        stopTakingOver();
       },
     },
     // Only a CMS that serves subscribes, so a CLI command never sends a

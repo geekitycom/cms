@@ -72,3 +72,10 @@ export function inTransaction(
     throw error;
   }
 }
+
+export function hasTable(db: DatabaseSync, name: string): boolean {
+  return (
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !==
+    undefined
+  );
+}
