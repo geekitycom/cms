@@ -17,6 +17,8 @@ import type { SiteFederation } from '../federation/federation.ts';
 import { followersPage, lastFollowersCursor } from '../federation/followers.ts';
 import { receiveActivity } from '../federation/inbox.ts';
 import { loadActorKeyPairs } from '../federation/keys.ts';
+import { InboxLimitError, tooManyDeliveries } from '../federation/inbox-limit.ts';
+import type { InboxLimit } from '../federation/inbox-limit.ts';
 import type { InboxRefusals } from '../federation/refusals.ts';
 import { contextData } from './federation-routes.ts';
 import type {
@@ -25,6 +27,7 @@ import type {
   PluginFederationMiddleware,
 } from '../plugin.ts';
 import { listUsers } from '../site/users.ts';
+import { uriOf } from '../store/inbox-replies.ts';
 import type { PluginRegistry } from '../plugins/registry.ts';
 import { pluginSite } from '../plugins/site.ts';
 
@@ -35,6 +38,7 @@ export interface PluginFederationOptions {
   kv: KvStore;
   allowPrivateAddress: boolean;
   refusals: InboxRefusals;
+  inboxLimit: InboxLimit;
 }
 
 /**
@@ -53,7 +57,8 @@ export function pluginFederation(options: PluginFederationOptions): MiddlewareHa
       .flatMap((entry) => entry.federation);
     if (running.length === 0) return await next();
 
-    const context = federationContext(c, options);
+    const overLimit: InboxLimitError[] = [];
+    const context = federationContext(c, options, overLimit);
     const dispatch = async (index: number): Promise<Response> => {
       const middleware = running[index];
       if (middleware === undefined) {
@@ -62,13 +67,16 @@ export function pluginFederation(options: PluginFederationOptions): MiddlewareHa
       }
       return await middleware(context, () => dispatch(index + 1));
     };
-    return await dispatch(0);
+    const response = await dispatch(0);
+    const [refused] = overLimit;
+    return refused === undefined ? response : tooManyDeliveries(refused);
   };
 }
 
 function federationContext(
   c: Context<GeekityEnv>,
   options: PluginFederationOptions,
+  overLimit: InboxLimitError[],
 ): PluginFederationContext {
   const { config } = c.var;
   const canonical = () => options.canonical.createContext(c.req.raw, contextData(c));
@@ -156,6 +164,15 @@ function federationContext(
     },
 
     async receive(activity, recipient) {
+      const actor = uriOf(activity.actor);
+      const wait = actor === null ? undefined : options.inboxLimit.take(new URL(actor));
+      if (wait !== undefined) {
+        // The plugin's own federation answers for an error, so what the site
+        // answers is kept for when it is done.
+        const refused = new InboxLimitError(wait);
+        overLimit.push(refused);
+        throw refused;
+      }
       await receiveActivity(canonical(), activity, recipient);
     },
 

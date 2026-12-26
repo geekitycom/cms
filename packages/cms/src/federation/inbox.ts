@@ -39,11 +39,13 @@ import { postLabel } from '../content/post-type.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { isFederatedDocument } from '../content/served.ts';
 import type { FederationContextData } from './federation.ts';
+import { concernsSite } from './inbox-scope.ts';
 import { authorizeQuote, quoteAuthorization, revokeQuotes } from './quotes.ts';
 import { profileFrom, senderOf } from './profiles.ts';
 import { addFollower, appendInboxActivity, removeFollower } from './records.ts';
 import type { FederationRecords, LoggedActivity } from './records.ts';
 import { acceptRelay, rejectRelay } from './relays.ts';
+import { dropOldestUnplaced } from './unplaced-replies.ts';
 
 /** What an inbox handler is handed: a Fedify context over the CMS's stores. */
 export type SiteInboxContext = InboxContext<FederationContextData>;
@@ -380,7 +382,11 @@ export async function handleLoggedActivity(
   if (logged === undefined) return;
   if (!logged.repeat && !(activity instanceof Create)) await noticeReaction(context, activity);
   context.data.actorProfiles.capture(logged.actorId);
-  if (activity instanceof Create) await context.data.replies?.received(logged);
+  if (!(activity instanceof Create)) return;
+  await context.data.replies?.received(logged);
+  if (context.data.conversation !== undefined) {
+    await dropOldestUnplaced(recordsOf(context), context.data.conversation);
+  }
 }
 
 export async function handleUpdate(context: SiteInboxContext, update: Update): Promise<void> {
@@ -396,7 +402,8 @@ export async function handleUpdate(context: SiteInboxContext, update: Update): P
  *
  * Every handled activity goes through here, the follow traffic included, so
  * the log is a complete record of what the inbox was told rather than of what
- * the inbox ignored, except for what {@link appendInboxActivity} drops.
+ * the inbox ignored, except for what {@link concernsSite} leaves out and what
+ * {@link appendInboxActivity} drops.
  *
  * The recipient defaults to the inbox the delivery arrived at —
  * `context.recipient` is the username for a personal inbox and `null` for the
@@ -411,12 +418,12 @@ export async function logActivity(
   const sender = activity.actorId;
   if (sender === null) return undefined;
 
-  const json = await activity.toJsonLd({
-    format: 'compact',
-    contextLoader: context.contextLoader,
-  });
+  const json = JSON.stringify(
+    await activity.toJsonLd({ format: 'compact', contextLoader: context.contextLoader }),
+  );
+  if (!concernsSite(context.data, activity, json)) return undefined;
 
-  return await appendInboxActivity(recordsOf(context), JSON.stringify(json), {
+  return await appendInboxActivity(recordsOf(context), json, {
     recipient,
     review: context.data.replies?.decide,
   });

@@ -13,6 +13,7 @@ import { goneDocumentAt, publicDocumentAt } from '../content/permalinks.ts';
 import { actorAliases, actorId, userActor } from '../federation/actor.ts';
 import { postObject, postTombstone } from '../federation/article.ts';
 import type { FederationContextData, SiteFederation } from '../federation/federation.ts';
+import { InboxLimitError, tooManyDeliveries } from '../federation/inbox-limit.ts';
 import { naturalObjectId } from '../federation/object-ids.ts';
 import { acctOf, WEBFINGER_PATH, webFingerUser } from '../federation/webfinger.ts';
 import type { GeekityEnv } from './env.ts';
@@ -129,7 +130,12 @@ export function mountFederation(
   const federationGate: MiddlewareHandler<GeekityEnv> = async (c, next) => {
     const isArchive = parseAuthorPath(requestPath(c)) !== undefined;
     if (isArchive && !prefersActivityStreams(c.req.header('accept'))) return await next();
-    return await fedify(c, next);
+    try {
+      return await fedify(c, next);
+    } catch (error) {
+      if (error instanceof InboxLimitError) return tooManyDeliveries(error);
+      throw error;
+    }
   };
 
   app.use('*', federationGate);
@@ -334,7 +340,7 @@ export function federationContextData(
     | 'siteAtRequestStart'
     | 'replyContexts'
   > &
-    Partial<Pick<GeekityEnv['Variables'], 'replyReview' | 'activityNotices'>>,
+    Partial<Pick<GeekityEnv['Variables'], 'replyReview' | 'conversation' | 'activityNotices'>>,
 ): FederationContextData {
   return {
     admin: vars.admin,
@@ -345,6 +351,7 @@ export function federationContextData(
     site: vars.siteAtRequestStart,
     cited: (url) => vars.replyContexts.held(url, vars.siteAtRequestStart),
     replies: vars.replyReview,
+    conversation: vars.conversation,
     notices: vars.activityNotices,
   };
 }

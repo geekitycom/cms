@@ -356,6 +356,7 @@ describe('what a decision costs', () => {
         settings: box.cms.settings,
         conversation: { documentOf: () => box.cms.store.getByPermalink(PERMALINK) },
         notices: box.cms.notifications,
+        refusedIn: [],
       });
       const json = JSON.stringify({
         ...activity(EVE, 'Create', note(EVE, 1, 'One more.')),
@@ -434,6 +435,7 @@ describe('what a decision costs', () => {
     const review = createReplyReview({
       admin,
       config,
+      refusedIn: [],
       settings,
       conversation: { documentOf: () => store.getByPermalink(PERMALINK) },
       notices: notifications,

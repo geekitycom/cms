@@ -107,7 +107,8 @@ export function refuseWritesUnder(directories: readonly string[]): () => void {
   };
 }
 
-function assertWritable(file: string): void {
+/** Throws {@link WritesRefusedError} for a file under a directory that is refused for now. */
+export function assertWritable(file: string): void {
   const resolved = path.resolve(file);
   for (const directory of refused.keys()) {
     if (resolved === directory || resolved.startsWith(directory + path.sep)) {
@@ -207,21 +208,35 @@ export function writeFileAtomicallySync(
   contents: FileContents,
   options: WriteFileAtomicallyOptions = {},
 ): void {
+  replaceFileSync(
+    file,
+    (fd) => {
+      writeFileSync(fd, contents);
+    },
+    options,
+  );
+}
+
+/**
+ * {@link writeFileAtomicallySync} for contents that are written piece by piece:
+ * `fill` writes them to the open file it is handed.
+ */
+export function replaceFileSync(
+  file: string,
+  fill: (fd: number) => void,
+  options: WriteFileAtomicallyOptions = {},
+): void {
   assertWritable(file);
   mkdirSync(path.dirname(file), { recursive: true });
   const temporary = temporaryName(file);
 
   try {
-    if (options.durable === true) {
-      const fd = openSync(temporary, 'w', options.mode);
-      try {
-        writeFileSync(fd, contents);
-        fsyncSync(fd);
-      } finally {
-        closeSync(fd);
-      }
-    } else {
-      writeFileSync(temporary, contents, options.mode === undefined ? {} : { mode: options.mode });
+    const fd = openSync(temporary, 'w', options.mode);
+    try {
+      fill(fd);
+      if (options.durable === true) fsyncSync(fd);
+    } finally {
+      closeSync(fd);
     }
     renameSync(temporary, file);
     if (options.durable === true) syncDirectorySync(path.dirname(file));
@@ -335,7 +350,8 @@ async function syncDirectory(directory: string): Promise<void> {
   }
 }
 
-function syncDirectorySync(directory: string): void {
+/** Flush a directory, so a file just created or renamed in it survives a power cut. */
+export function syncDirectorySync(directory: string): void {
   if (!DIRECTORIES_FLUSH) return;
   const fd = openSync(directory, 'r');
   try {

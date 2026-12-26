@@ -85,7 +85,7 @@ export interface Quote {
  * the older spellings Mastodon still writes beside it for servers that only
  * know those (Fedibird's, ActivityStreams' proposed one and Misskey's).
  */
-const QUOTE_PROPERTIES = ['quote', 'quoteUri', 'quoteUrl', '_misskey_quote'] as const;
+export const QUOTE_PROPERTIES = ['quote', 'quoteUri', 'quoteUrl', '_misskey_quote'] as const;
 
 /**
  * A logged activity as the quote it is, or `undefined` when it is not one.
@@ -121,7 +121,7 @@ export function editedNoteOf(json: string): { id: string; html?: string } | unde
   if (object === undefined) return undefined;
   const id = uriOf(object['id']);
   if (id === null) return undefined;
-  const html = textOf(object['content']) ?? languageText(object['contentMap']);
+  const html = givenWords(object);
   return { id, ...(html === undefined ? {} : { html }) };
 }
 
@@ -239,7 +239,7 @@ function noteFrom(activity: InboxActivity):
       id,
       url: uriOf(object['url']) ?? id,
       actorId: activity.actorId,
-      html: textOf(object['content']) ?? languageText(object['contentMap']) ?? '',
+      html: wordsOf(object),
       published: Number.isNaN(published.getTime()) ? new Date(activity.receivedAt) : published,
     },
   };
@@ -361,8 +361,17 @@ export function uriOf(value: unknown): string | null {
   }
 }
 
+/** What an object says, as HTML: its `content`, or the one it gives for a language. */
+export function wordsOf(object: Record<string, unknown>): string {
+  return givenWords(object) ?? '';
+}
+
+function givenWords(object: Record<string, unknown>): string | undefined {
+  return textOf(object['content']) ?? languageText(object['contentMap']);
+}
+
 /** A JSON-LD value as the one string it holds, or `undefined`. */
-function textOf(value: unknown): string | undefined {
+export function textOf(value: unknown): string | undefined {
   if (Array.isArray(value)) {
     for (const item of value) {
       const found = textOf(item);

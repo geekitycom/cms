@@ -11,6 +11,7 @@ import { sandbox } from '../../admin/__testing__/harness.ts';
 import { writeUsers } from '../../admin/__testing__/users.ts';
 import { writeSiteSettings } from '../../__testing__/site-settings.ts';
 import { readComments } from '../../comments/records.ts';
+import type { FederationOverrides } from '../../config.ts';
 import type { Cms } from '../../index.ts';
 import { createMemoryMailProvider } from '../../mail/memory.ts';
 import type { MemoryMailProvider } from '../../mail/memory.ts';
@@ -43,6 +44,9 @@ export interface Site {
   dataDir: string;
   clock: { at: Date };
   provider: MemoryMailProvider;
+  federation?: FederationOverrides | undefined;
+  /** What the site answered the last delivery. */
+  lastAnswer?: Response;
 }
 
 /** What each remote URL answers besides the actors; anything missing is a 404. */
@@ -131,13 +135,15 @@ export async function addPost(contentDir: string, name: string, body: string): P
 export async function site(
   rule: FediverseReplyRule = 'known',
   at = new Date('2026-09-20T12:00:00Z'),
+  federation?: FederationOverrides,
 ): Promise<Site> {
   const contentDir = await box.dir('geekity-signed-inbox-content-');
   const dataDir = await box.dir('geekity-signed-inbox-data-');
   await addPost(contentDir, '2026-09-19-hello-world.md', postFile('Hello world', PERMALINK));
   await setRule(contentDir, rule);
   writeUsers(dataDir, [{ username: USER, email: 'blog@example.com' }]);
-  return await boot({ contentDir, dataDir, clock: { at }, provider: createMemoryMailProvider() });
+  const provider = createMemoryMailProvider();
+  return await boot({ contentDir, dataDir, clock: { at }, provider, federation });
 }
 
 export async function setRule(contentDir: string, rule: FediverseReplyRule): Promise<void> {
@@ -162,7 +168,7 @@ async function boot(dirs: Omit<Site, 'cms'>): Promise<Site> {
       port: 0,
       now: () => dirs.clock.at,
       hostLookup: () => Promise.resolve(['203.0.113.20']),
-      federation: { queue: null, allowPrivateAddress: true },
+      federation: { queue: null, allowPrivateAddress: true, ...dirs.federation },
       mail: {
         provider: dirs.provider,
         backoffMs: () => 0,
@@ -204,6 +210,7 @@ export async function send(box: Site, from: Peer, activity: Json): Promise<numbe
   const { privateKey } = await testKeyPair(from.key);
   const signed = await signRequest(request, privateKey, new URL(`${from.id}#main-key`));
   const response = await box.cms.app.request(signed);
+  box.lastAnswer = response;
   await box.cms.actorProfiles.settled();
   await box.cms.notifications.settled();
   await box.cms.mail.settled();

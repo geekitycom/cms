@@ -32,7 +32,10 @@ import { isFederatedDocument } from '../content/served.ts';
 import { followersPage, lastFollowersCursor } from './followers.ts';
 import { acceptGoneActorDelete, INBOX_LISTENERS } from './inbox.ts';
 import { loadActorKeyPairs } from './keys.ts';
+import { InboxLimitError } from './inbox-limit.ts';
+import type { InboxLimit } from './inbox-limit.ts';
 import type { InboxRefusals } from './refusals.ts';
+import type { ConversationReader } from '../comments/conversation.ts';
 import type { ActorProfileService } from './profiles.ts';
 import type { ReplyReview } from './reply-review.ts';
 import type { ActivityNotices } from '../notifications/activity.ts';
@@ -85,6 +88,8 @@ export interface FederationContextData {
    * subscription's.
    */
   readonly replies?: ReplyReview | undefined;
+  /** The conversations here, which a reaction can be about. Absent from a context that only sends. */
+  readonly conversation?: Pick<ConversationReader, 'documentOf'> | undefined;
   /**
    * Who hears about a like, a boost, a quote or a new follower. Absent from a
    * context that only sends.
@@ -111,6 +116,8 @@ export interface CreateSiteFederationOptions extends FederationOverrides {
   queue: MessageQueue | null;
   /** Where a delivery refused for its signature is logged. */
   refusals: InboxRefusals;
+  /** How much one server may deliver. */
+  inboxLimit: InboxLimit;
   /** How a remote document's host is resolved, and the addresses refused besides the private ones. */
   hostLookup: HostLookup;
   /** Anything else Fedify takes, for a site that needs to reach past this factory. */
@@ -281,7 +288,14 @@ export function createSiteFederation(options: CreateSiteFederationOptions): Site
     // second federation over the same KV store, would otherwise be handled
     // twice. With the actor, because two accounts can use one activity id. A
     // plugin that shares the store has to build the same key.
-    .withIdempotency(({ origin }, { id, actorId }) => [origin, id?.href, actorId?.href].join('\n'))
+    //
+    // Fedify asks for the key once it has verified the signature and before it
+    // queues the activity, so this is also where the activity is counted.
+    .withIdempotency(({ origin }, { id, actorId }) => {
+      const wait = actorId === null ? undefined : options.inboxLimit.take(actorId);
+      if (wait !== undefined) throw new InboxLimitError(wait);
+      return [origin, id?.href, actorId?.href].join('\n');
+    })
     // A personal inbox fetches the sender's key signed as its owner; the
     // shared one has no owner, so it signs as the site's first account. Fetched
     // unsigned, a key on a server in authorized fetch mode answers 401, and
@@ -299,7 +313,15 @@ export function createSiteFederation(options: CreateSiteFederationOptions): Site
       const json = (await activity.toJsonLd()) as JsonLdDocument;
       options.refusals.refused(context.request, json, reason);
     });
-  for (const { type, handle } of INBOX_LISTENERS) inbox.on(type, handle);
+  for (const { type, handle } of INBOX_LISTENERS) {
+    inbox.on(type, async (context, activity) => {
+      // An activity with no id has no key, so it is counted here, after it was
+      // answered.
+      const { id, actorId } = activity;
+      if (id === null && actorId !== null && options.inboxLimit.take(actorId) !== undefined) return;
+      await handle(context, activity);
+    });
+  }
 
   federation.setNodeInfoDispatcher(NODEINFO_PATH, (context) => {
     const counts = context.data.store.counts();

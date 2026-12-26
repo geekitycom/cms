@@ -905,6 +905,7 @@ describe('fetching remote documents', () => {
       baseUrl: BASE_URL,
       queue: null,
       refusals: createInboxRefusals({ now: () => new Date(), warn: () => undefined }),
+      inboxLimit: { take: () => undefined },
       hostLookup: withDeniedAddresses((name) => Promise.resolve(names[name] ?? []), [OWN_ADDRESS]),
     });
     const context = federation.createContext(new URL(BASE_URL), {} as FederationContextData);

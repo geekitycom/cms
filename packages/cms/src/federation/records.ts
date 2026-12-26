@@ -10,6 +10,7 @@ import type {
   ReviewMark,
 } from '../store/admin-store.ts';
 import { readFileIfPresentSync, withFileLock, writeFileAtomicallySync } from '../files/atomic.ts';
+import { appendJsonLineSync, readLinesSync, writeLinesSync } from '../files/json-lines.ts';
 import { messageOf } from '../util/errors.ts';
 import { nonEmptyStringOrNull } from '../util/forms.ts';
 import { isRecord } from '../util/guards.ts';
@@ -25,6 +26,7 @@ import {
   withoutPrivateObjects,
   withWords,
 } from '../store/inbox-replies.ts';
+import { fitToLog } from './activity-size.ts';
 import { recordFollowerChange } from './follower-history.ts';
 import { readRefusedNotes, refuseNote } from './refused-notes.ts';
 import type { RefusedNote, RefusedNotes } from './refused-notes.ts';
@@ -298,17 +300,31 @@ export interface InboxLine {
 
 /**
  * The whole inbox log, oldest month first and, within a month, in the order
- * the activities arrived.
- *
- * Every month file under `content/_data/federation/inbox` is read; a file or a
- * line that will not parse throws, naming the file. Fedify answers a throwing
- * dispatcher by swallowing the throw, so a log this cannot read has to stop
- * the boot rather than wait to be noticed through a request.
+ * the activities arrived, held in memory at once. A log can be far larger than
+ * that is good for, so anything that goes through all of it takes the lines
+ * from {@link inboxLines}.
  */
 export function readInboxLog(contentDir: string): InboxLine[] {
-  const lines: InboxLine[] = [];
-  for (const file of inboxFiles(contentDir)) lines.push(...readInboxFile(file));
-  return lines;
+  return [...inboxLines(contentDir)];
+}
+
+/**
+ * The lines of the inbox log in the order of {@link readInboxLog}, one at a
+ * time.
+ *
+ * Every month file under `content/_data/federation/inbox` is read; a line that
+ * will not parse throws, naming the file and the line. Fedify answers a
+ * throwing dispatcher by swallowing the throw, so a log this cannot read has to
+ * stop the boot rather than wait to be noticed through a request.
+ *
+ * A last line with no newline that will not parse is different. That is what a
+ * crash or a full disk leaves of a line being added, so it is left out, with a
+ * warning, and the next activity logged that month takes its place.
+ */
+export function* inboxLines(contentDir: string): Generator<InboxLine, void, undefined> {
+  for (const file of inboxFiles(contentDir)) {
+    for (const { line } of readInboxFile(file)) yield line;
+  }
 }
 
 /**
@@ -317,9 +333,10 @@ export function readInboxLog(contentDir: string): InboxLine[] {
  * `json` is the activity as compacted JSON-LD, which is what the handler has
  * and what the federation design keeps whole — nothing is picked out of it here
  * beyond the columns the index pages and counts by, because what a later phase
- * will want out of an activity is not knowable from here. The exception is what
- * is not addressed to the public, which {@link inboxRowFrom} leaves out: the
- * content directory is published.
+ * will want out of an activity is not knowable from here. There are two
+ * exceptions. What is not addressed to the public is left out by
+ * {@link inboxRowFrom}, because the content directory is published. An activity
+ * larger than the log takes is cut down by {@link fitToLog}.
  *
  * An activity with no actor is dropped and nothing is written: Fedify has
  * already refused anything whose signature does not match its actor, so one
@@ -350,12 +367,14 @@ export async function appendInboxActivity(
   const { admin, contentDir } = records;
   const receivedAt = options.receivedAt ?? admin.now().toISOString();
   const fetched = options.fetched ?? false;
+  const fitted = fitToLog(withoutLogWords(json));
+  if (fitted === undefined) return undefined;
   const line: InboxLine = {
     receivedAt,
     recipient: options.recipient ?? null,
     fetched,
     review: null,
-    json: withoutLogWords(json),
+    json: fitted,
   };
   const row = inboxRowFrom(line);
   if (row === undefined || embedsUnownedNote(row)) return undefined;
@@ -367,10 +386,9 @@ export async function appendInboxActivity(
     if (earlier !== undefined && (fetched || !earlier.fetched)) return { ...earlier, repeat: true };
 
     const review = await reviewOf(row, earlier, options.review);
-    const file = inboxFile(contentDir, receivedAt);
-    writeFileAtomicallySync(
-      file,
-      inboxJsonl([...readInboxFile(file), { ...line, json: row.json, review }]),
+    appendJsonLineSync(
+      inboxFile(contentDir, receivedAt),
+      inboxJson({ ...line, json: row.json, review }),
     );
     const logged = admin.logInboxActivity({ ...row, review });
     // A note the site read before its author delivered it is held once: the
@@ -458,8 +476,26 @@ export async function removeInboxActivities(
 
 function dropActivities(records: FederationRecords, activities: readonly InboxActivity[]): void {
   const gone = new Set(activities.map(identityOf));
-  rewriteLog(records.contentDir, (line, row) => (gone.has(identityOf(row)) ? undefined : line));
+  rewriteLog(filesOf(records.contentDir, activities), (line, row) =>
+    gone.has(identityOf(row)) ? undefined : line,
+  );
   for (const activity of activities) records.admin.deleteInboxActivity(activity.id);
+}
+
+/**
+ * The months to look for these activities in. An activity delivered twice to an
+ * older version can have a line in two months, so those are looked for in all of
+ * them. A fetched copy and a line with a review mark have only ever had one.
+ */
+function filesOf(contentDir: string, activities: readonly InboxActivity[]): string[] {
+  return activities.every(({ fetched, review }) => fetched || review !== null)
+    ? monthsOf(contentDir, activities)
+    : inboxFiles(contentDir);
+}
+
+/** The files of the months these activities arrived in. */
+function monthsOf(contentDir: string, activities: readonly InboxActivity[]): string[] {
+  return [...new Set(activities.map(({ receivedAt }) => inboxFile(contentDir, receivedAt)))];
 }
 
 /**
@@ -504,15 +540,13 @@ export async function rewordNote(
   const reworded = (row: NewInboxActivity): boolean =>
     isCreateOf(row, note.id, note.actor) && ownNoteOf(row.json) !== undefined;
   await withLogLock(contentDir, () => {
-    rewriteLog(contentDir, (line, row) =>
-      reworded(row)
-        ? { ...line, json: withWords(line.json, html), review: review ?? line.review }
-        : line,
+    const rows = admin.listActivitiesAbout([note.id]).filter(reworded);
+    const next = (json: string): string => fitToLog(withWords(json, html)) ?? json;
+    rewriteLog(filesOf(contentDir, rows), (line, row) =>
+      reworded(row) ? { ...line, json: next(line.json), review: review ?? line.review } : line,
     );
-    for (const row of admin.listActivitiesAbout([note.id])) {
-      if (reworded(row)) {
-        admin.replaceActivityJson(row.id, withWords(row.json, html), review ?? row.review);
-      }
+    for (const row of rows) {
+      admin.replaceActivityJson(row.id, next(row.json), review ?? row.review);
     }
   });
 }
@@ -523,14 +557,18 @@ export async function showReplies(
   replies: readonly { readonly id: string; readonly actorId: string }[],
 ): Promise<void> {
   if (replies.length === 0) return;
+  const { admin, contentDir } = records;
   const shown = new Set(replies.map(({ id, actorId }) => `${id} ${actorId}`));
-  await withLogLock(records.contentDir, () => {
-    rewriteLog(records.contentDir, (line, row) =>
+  await withLogLock(contentDir, () => {
+    const waiting = replies.flatMap(({ id, actorId }) =>
+      admin.listActivitiesAbout([id]).filter((row) => isCreateOf(row, id, actorId)),
+    );
+    rewriteLog(monthsOf(contentDir, waiting), (line, row) =>
       line.review === 'waiting' && isReviewed(row) && shown.has(`${row.objectId} ${row.actorId}`)
         ? { ...line, review: 'shown' }
         : line,
     );
-    for (const { id, actorId } of replies) records.admin.markReplyShown(id, actorId);
+    for (const { id, actorId } of replies) admin.markReplyShown(id, actorId);
   });
 }
 
@@ -547,11 +585,19 @@ export async function refuseReply(records: FederationRecords, note: RefusedNote)
   }
 }
 
-/** Take the line of every refused note out of the log, words and all. */
-export async function removeRefusedLines({ contentDir }: FederationRecords): Promise<void> {
+/**
+ * Take the line of every refused note out of the log, words and all: out of
+ * every month, as an older log can hold a note in two, or out of the months a
+ * rebuild found one in.
+ */
+export async function removeRefusedLines(
+  { contentDir }: FederationRecords,
+  files: readonly string[] = inboxFiles(contentDir),
+): Promise<void> {
+  if (files.length === 0) return;
   await withLogLock(contentDir, () => {
     const refused = readRefusedNotes(contentDir);
-    rewriteLog(contentDir, (line, row) => (isRefused(row, refused) ? undefined : line));
+    rewriteLog(files, (line, row) => (isRefused(row, refused) ? undefined : line));
   });
 }
 
@@ -561,28 +607,36 @@ function withLogLock<T>(contentDir: string, task: () => T | Promise<T>): Promise
 }
 
 /**
- * Pass every line of the log that has a row through `change`, which keeps it,
- * replaces it or, by returning `undefined`, removes it. A line
- * {@link inboxRowFrom} makes no row of is kept. Every month is read before any
- * is written, and a month nothing changed in is not written. Needs the log's
- * lock.
+ * Pass every line of these month files that has a row through `change`, which
+ * keeps it, replaces it or, by returning `undefined`, removes it. A line
+ * {@link inboxRowFrom} makes no row of is kept. Every file is read before any is
+ * written, and one nothing changed in is not written. A line that is kept keeps
+ * its bytes. Needs the log's lock.
  */
 function rewriteLog(
-  contentDir: string,
+  files: readonly string[],
   change: (line: InboxLine, row: NewInboxActivity) => InboxLine | undefined,
 ): void {
-  const changed: { file: string; lines: InboxLine[] }[] = [];
-  for (const file of inboxFiles(contentDir)) {
-    const before = readInboxFile(file);
-    const lines = before.flatMap((line) => {
-      const row = inboxRowFrom(line);
-      return (row === undefined ? line : change(line, row)) ?? [];
-    });
-    if (lines.length !== before.length || lines.some((line, at) => line !== before[at])) {
-      changed.push({ file, lines });
-    }
+  const next = (line: InboxLine): InboxLine | undefined => {
+    const row = inboxRowFrom(line);
+    return row === undefined ? line : change(line, row);
+  };
+  const changed = files.filter((file) => {
+    let differs = false;
+    for (const { line } of readInboxFile(file)) differs = next(line) !== line || differs;
+    return differs;
+  });
+  for (const file of changed) writeLinesSync(file, rewritten(file, next));
+}
+
+function* rewritten(
+  file: string,
+  next: (line: InboxLine) => InboxLine | undefined,
+): Generator<string, void, undefined> {
+  for (const { line, text } of readInboxFile(file)) {
+    const kept = next(line);
+    if (kept !== undefined) yield kept === line ? text : inboxJson(kept);
   }
-  for (const { file, lines } of changed) writeFileAtomicallySync(file, inboxJsonl(lines));
 }
 
 /**
@@ -633,6 +687,8 @@ export interface FederationIndexReport {
   followers: number;
   /** How many activities the log held. */
   activities: number;
+  /** The month files that still hold a note a moderator deleted, for {@link removeRefusedLines}. */
+  refusedIn: readonly string[];
 }
 
 /**
@@ -645,9 +701,10 @@ export interface FederationIndexReport {
  * database deleted at rest costs a site nothing.
  *
  * Exported so `geekity rebuild` can call the very function boot calls. It is
- * synchronous because both callers are, and it reads before it writes: a file
- * that will not parse throws with the file named and leaves the index exactly
- * as it was, rather than emptying it and then failing.
+ * synchronous because both callers are. The log goes into the index line by
+ * line, in one transaction, so its size is not a limit, and a file that will not
+ * parse throws with the file named and leaves the index exactly as it was,
+ * rather than emptying it and then failing.
  *
  * A note a moderator deleted is left out, should its line still be there.
  */
@@ -658,16 +715,27 @@ export function rebuildFederationIndexes(records: FederationRecords): Federation
     readFollowers(contentDir, username),
   );
   const refused = readRefusedNotes(contentDir);
-  const activities: NewInboxActivity[] = [];
-  for (const line of readInboxLog(contentDir)) {
-    const row = inboxRowFrom(line);
-    if (row !== undefined && !isRefused(row, refused)) activities.push(row);
+  const refusedIn = new Set<string>();
+  let activities = 0;
+  function* rows(): Generator<NewInboxActivity, void, undefined> {
+    for (const file of inboxFiles(contentDir)) {
+      for (const { line } of readInboxFile(file)) {
+        const row = inboxRowFrom(line);
+        if (row === undefined) continue;
+        if (isRefused(row, refused)) {
+          refusedIn.add(file);
+          continue;
+        }
+        activities += 1;
+        yield row;
+      }
+    }
   }
 
+  admin.replaceInboxActivities(rows());
   admin.replaceFollowers(followers);
-  admin.replaceInboxActivities(activities);
 
-  return { followers: followers.length, activities: activities.length };
+  return { followers: followers.length, activities, refusedIn: [...refusedIn] };
 }
 
 /**
@@ -711,9 +779,11 @@ export function migrateFederationToFiles(records: FederationRecords): void {
       const row = inboxRowFrom(line);
       if (row === undefined) continue;
       const month = inboxFile(contentDir, activity.receivedAt);
-      byMonth.set(month, [...(byMonth.get(month) ?? []), { ...line, json: row.json }]);
+      const lines = byMonth.get(month) ?? [];
+      lines.push({ ...line, json: row.json });
+      byMonth.set(month, lines);
     }
-    for (const [month, lines] of byMonth) writeFileAtomicallySync(month, inboxJsonl(lines));
+    for (const [month, lines] of byMonth) writeLinesSync(month, lines.map(inboxJson));
   }
 }
 
@@ -813,59 +883,57 @@ function inboxFiles(contentDir: string): string[] {
     .map((name) => path.join(directory, name));
 }
 
-/** One month's log as its lines, or a thrown error naming the file. */
-function readInboxFile(file: string): InboxLine[] {
-  const source = readFileIfPresentSync(file);
-  if (source === undefined) return [];
-
-  const lines: InboxLine[] = [];
-  const rows = source.split('\n');
-  for (const [index, row] of rows.entries()) {
-    if (row.trim() === '') continue;
+/** One month's log, line by line and with each line's own text, as {@link inboxLines} reads it. */
+function* readInboxFile(
+  file: string,
+): Generator<{ line: InboxLine; text: string }, void, undefined> {
+  for (const { number, text, ended } of readLinesSync(file)) {
+    if (text.trim() === '') continue;
 
     let parsed: unknown;
     try {
-      parsed = JSON.parse(row);
+      parsed = JSON.parse(text);
     } catch (error) {
-      throw new Error(`${file}: line ${String(index + 1)} is not JSON: ${messageOf(error)}`, {
+      if (!ended) {
+        console.warn(
+          `${file}: line ${String(number)}, the last, was cut short when it was written. ` +
+            'It is left out.',
+        );
+        continue;
+      }
+      throw new Error(`${file}: line ${String(number)} is not JSON: ${messageOf(error)}`, {
         cause: error,
       });
     }
     if (!isRecord(parsed)) {
-      throw new Error(`${file}: line ${String(index + 1)} is not an activity.`);
+      throw new Error(`${file}: line ${String(number)} is not an activity.`);
     }
 
     // These are the log's own words. Everything else is the activity.
     const { receivedAt, recipient, fetched, review, ...activity } = parsed;
-    lines.push({
+    const line: InboxLine = {
       receivedAt: typeof receivedAt === 'string' ? receivedAt : '',
       recipient: typeof recipient === 'string' && recipient !== '' ? recipient : null,
       fetched: fetched === true,
       review: reviewMark(review),
       json: JSON.stringify(activity),
-    });
+    };
+    yield { line, text };
   }
-
-  return lines;
 }
 
-/** The lines as the file spells them: one compact JSON object each. */
-function inboxJsonl(lines: readonly InboxLine[]): string {
-  return lines
-    .map(
-      (line) =>
-        `${JSON.stringify({
-          receivedAt: line.receivedAt,
-          // Absent rather than null for a shared-inbox delivery that named
-          // nobody, so a log written when the site had one actor and one
-          // written since read the same.
-          ...(line.recipient === null ? {} : { recipient: line.recipient }),
-          ...(line.fetched ? { fetched: true } : {}),
-          ...(line.review === null ? {} : { review: line.review }),
-          ...JSON.parse(line.json),
-        })}\n`,
-    )
-    .join('');
+/** A line as the file spells it, without its newline: one compact JSON object. */
+function inboxJson(line: InboxLine): string {
+  return JSON.stringify({
+    receivedAt: line.receivedAt,
+    // Absent rather than null for a shared-inbox delivery that named
+    // nobody, so a log written when the site had one actor and one
+    // written since read the same.
+    ...(line.recipient === null ? {} : { recipient: line.recipient }),
+    ...(line.fetched ? { fetched: true } : {}),
+    ...(line.review === null ? {} : { review: line.review }),
+    ...(JSON.parse(line.json) as object),
+  });
 }
 
 /** An activity without the names the log keeps for its own words, which a peer may not set. */

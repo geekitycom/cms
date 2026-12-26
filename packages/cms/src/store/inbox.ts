@@ -55,6 +55,26 @@ const DECISION = `COALESCE(
 const IS_UNDECIDED = `${IS_REPLY} AND review = 'waiting'
   AND NOT EXISTS (SELECT 1 ${HELD}) AND ${NOT_TAKEN_BACK}`;
 
+/** The same, with the ones their author has taken back since. */
+const HAS_NO_COMMENT = `${IS_REPLY} AND review = 'waiting' AND NOT EXISTS (SELECT 1 ${HELD})`;
+
+/** Record an activity, or say again what one already recorded under its id is. */
+const PUT_ACTIVITY = `
+  INSERT INTO ap_inbox (
+    activity_id, activity_type, actor_id, object_id, in_reply_to, reply_key, recipient,
+    received_at, fetched, review, json
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT (activity_id, actor_id) DO UPDATE SET
+    activity_type = excluded.activity_type,
+    object_id = excluded.object_id,
+    in_reply_to = excluded.in_reply_to,
+    reply_key = excluded.reply_key,
+    recipient = excluded.recipient,
+    received_at = excluded.received_at,
+    fetched = excluded.fetched,
+    review = excluded.review,
+    json = excluded.json`;
+
 /**
  * One activity that arrived in the inbox and was recorded rather than acted
  * on: a `Like`, an `Announce` or a `Create(Note)` reply, and the follow
@@ -229,7 +249,7 @@ export interface InboxStore {
    * them climb on every boot would give the same log different ids on two
    * machines holding the same files.
    */
-  replaceInboxActivities(activities: readonly NewInboxActivity[]): void;
+  replaceInboxActivities(activities: Iterable<NewInboxActivity>): void;
   /** Record that a reply or quote which waited is shown, by its note and its actor. */
   markReplyShown(noteId: string, actorId: string): void;
   /** Put these words and this mark in a row, which stays the same activity otherwise. */
@@ -248,6 +268,10 @@ export interface InboxStore {
    * order they arrived.
    */
   listUndecidedRepliesTo(objectIds: readonly string[]): InboxActivity[];
+  /** How many replies wait with no stored comment, the ones taken back included. */
+  countUnheldReplies(): number;
+  /** Those replies, in the order they arrived. */
+  listUnheldReplies(): InboxActivity[];
   /** Every object that such a reply answers. */
   listUndecidedTargets(): string[];
   /** The logged activities that match, newest first, one page of them. */
@@ -333,6 +357,12 @@ export function openInboxStore(
       WHERE in_reply_to IN (SELECT value FROM json_each(?)) AND ${IS_UNDECIDED}
       ORDER BY id
     `),
+    countUnheldReplies: db.prepare(`
+      SELECT COUNT(*) AS count FROM ap_inbox AS said WHERE ${HAS_NO_COMMENT}
+    `),
+    unheldReplies: db.prepare(`
+      SELECT * FROM ap_inbox AS said WHERE ${HAS_NO_COMMENT} ORDER BY id
+    `),
     undecidedTargets: db.prepare(`
       SELECT DISTINCT in_reply_to FROM ap_inbox AS said WHERE ${IS_UNDECIDED}
     `),
@@ -341,23 +371,9 @@ export function openInboxStore(
       ORDER BY received_at DESC, id DESC
       LIMIT ? OFFSET ?
     `),
-    logInboxActivity: db.prepare(`
-      INSERT INTO ap_inbox (
-        activity_id, activity_type, actor_id, object_id, in_reply_to, reply_key, recipient,
-        received_at, fetched, review, json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (activity_id, actor_id) DO UPDATE SET
-        activity_type = excluded.activity_type,
-        object_id = excluded.object_id,
-        in_reply_to = excluded.in_reply_to,
-        reply_key = excluded.reply_key,
-        recipient = excluded.recipient,
-        received_at = excluded.received_at,
-        fetched = excluded.fetched,
-        review = excluded.review,
-        json = excluded.json
-      RETURNING *
-    `),
+    logInboxActivity: db.prepare(`${PUT_ACTIVITY} RETURNING *`),
+    // Without the rows it wrote, which cost most of the time a rebuild takes.
+    indexInboxActivity: db.prepare(PUT_ACTIVITY),
     searchInboxActivities: db.prepare(`
       SELECT * FROM ap_inbox ${INBOX_SEARCH}
       ORDER BY received_at DESC, id DESC
@@ -463,6 +479,14 @@ export function openInboxStore(
       return allRows(statements.undecidedRepliesTo, toInboxActivity, JSON.stringify(objectIds));
     },
 
+    countUnheldReplies() {
+      return readCount(statements.countUnheldReplies);
+    },
+
+    listUnheldReplies() {
+      return allRows(statements.unheldReplies, toInboxActivity);
+    },
+
     listUndecidedTargets() {
       return allRows(statements.undecidedTargets, (row) => String(row['in_reply_to']));
     },
@@ -481,7 +505,7 @@ export function openInboxStore(
         // log always produces the same ids however many times it is rebuilt.
         statements.resetInboxSequence.run();
         for (const activity of activities) {
-          statements.logInboxActivity.run(
+          statements.indexInboxActivity.run(
             activity.activityId,
             activity.activityType,
             activity.actorId,

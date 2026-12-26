@@ -83,6 +83,7 @@ export {
   inboxRowFrom,
   migrateFederationToFiles,
   readFollowers,
+  inboxLines,
   readInboxLog,
   rebuildFederationIndexes,
   removeFollower,
