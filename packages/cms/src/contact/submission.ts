@@ -5,6 +5,7 @@ import type { ChallengeVerdict, FormChallenge } from '../forms/challenge.ts';
 import type { Document } from '../content/document.ts';
 import { postLabel } from '../content/post-type.ts';
 import { formTimingRefusal, hashClientAddress, trapped } from '../forms/protection.ts';
+import { addressKey } from '../util/address-key.ts';
 import { messageOf } from '../util/errors.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { contactProblems } from './form.ts';
@@ -42,15 +43,16 @@ export const CONTACT_RATE_WINDOW_SECONDS = 600;
 
 /** The part of the login throttle a contact form needs. */
 export interface ContactThrottle {
-  /** Seconds before this address may send again, or `undefined`. */
-  retryAfter(keys: readonly string[]): number | undefined;
-  /** Count one submission against it. */
-  fail(keys: readonly string[]): void;
+  /**
+   * Seconds before this address may send again, or `undefined` once this
+   * submission is counted against it.
+   */
+  take(keys: readonly string[]): number | undefined;
 }
 
 /** The keys a submission is rate limited against. */
 export function contactKeys(address: string | undefined): string[] {
-  return address === undefined ? [] : [`contact:${address}`];
+  return address === undefined ? [] : [`contact:${addressKey(address)}`];
 }
 
 /** Why a submission did not become a message. */
@@ -115,8 +117,10 @@ export async function submitContactMessage(
   const timing = formTimingRefusal(form.loaded, now);
   if (timing !== undefined) return refused({ kind: timing });
 
-  const keys = contactKeys(options.address);
-  const wait = throttle.retryAfter(keys);
+  // Counted before anything is awaited and whatever becomes of it: a machine
+  // sending rubbish should not get unlimited free attempts because the rubbish
+  // was recognised.
+  const wait = throttle.take(contactKeys(options.address));
   if (wait !== undefined) return refused({ kind: 'rate-limited', retryAfter: wait });
 
   const proposed = {
@@ -146,12 +150,7 @@ export async function submitContactMessage(
 
   const verdict = caught ? 'spam' : await ask(options, proposed, now);
   const status = contactStatusFor(verdict, challenged);
-  if (status === 'discard') {
-    // Counted against the address even so: a machine sending rubbish should
-    // not get unlimited free attempts because the rubbish was recognised.
-    throttle.fail(keys);
-    return refused({ kind: 'discarded' });
-  }
+  if (status === 'discard') return refused({ kind: 'discarded' });
 
   // A message a checker called spam is stored all the same, on a list of its
   // own. A false positive on a contact form is somebody's message vanishing,
@@ -161,7 +160,6 @@ export async function submitContactMessage(
     status,
   });
 
-  throttle.fail(keys);
   return { kind: 'stored', message };
 }
 

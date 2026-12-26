@@ -170,11 +170,15 @@ than 256 KiB gets `413`, by its `Content-Length` or by the bytes that arrive,
 and the server reads no further and stores nothing. A body that does not parse
 as its content type gets `400`.
 
-Before the name and email check, a stranger's submission meets these defences,
-in order:
+A submission with a field to put right gets the form back, and does not count
+toward the rate limit. The others meet these defences, in order, when a
+stranger sends them:
 
 - a minimum time between rendering the form and submitting it
-- a per-address rate limit
+- a per-address rate limit of five comments in ten minutes. The sixth gets
+  `429` with `Retry-After`. The site counts a comment when it arrives, before
+  it asks the challenge or the checker, so comments sent at the same time are
+  held to the same limit. It counts IPv6 addresses by their /64.
 - a honeypot field. A comment that filled it in is filed as spam and nobody is
   told. The challenge and the checker are not asked.
 - the form challenge, if the site has one. A comment with no answer, or one
@@ -182,7 +186,7 @@ in order:
   [hCaptcha](#hcaptcha).
 - the comment checker, if the site has one. See [Akismet](#akismet).
 
-A signed-in commenter is not challenged.
+A signed-in commenter is held to the same rate limit and is not challenged.
 
 Comments render from Markdown with raw HTML off, images not embedded and every
 link marked `rel="nofollow ugc"`.
@@ -671,7 +675,7 @@ from the same modules, so the two public forms always follow the same rules.
 | Defence             | What it refuses                                                                                                     |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | The form's age      | Submitted under three seconds after the page loaded, or from a form rendered more than a day ago.                   |
-| The rate limit      | Five messages per address per ten minutes, on the same limiter the login form uses. The sixth is a 429.             |
+| The rate limit      | Five messages per address per ten minutes, counted as a comment is. The sixth is a 429.                             |
 | The honeypot        | A hidden field labelled to be left empty. A message that filled it goes to the Spam list, with the usual thank-you. |
 | The challenge       | The `formChallenge` seam. With an hCaptcha pair stored, that is [hCaptcha](#hcaptcha). It refuses nothing itself.   |
 | The comment checker | The `commentChecker` seam, told `comment_type: contact-form`. With an Akismet key stored, that is Akismet.          |

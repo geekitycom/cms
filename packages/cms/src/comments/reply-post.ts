@@ -80,8 +80,7 @@ export async function submitReplyPost(options: SubmitReplyPostOptions): Promise<
   const problems = commentProblems(form, true);
   if (Object.keys(problems).length > 0) return refused({ kind: 'invalid', problems });
 
-  const keys = commentKeys(options.address);
-  const wait = throttle.retryAfter(keys);
+  const wait = throttle.take(commentKeys(options.address));
   if (wait !== undefined) return refused({ kind: 'rate-limited', retryAfter: wait });
 
   const written = await writeReplyPost(options.site, {
@@ -90,7 +89,6 @@ export async function submitReplyPost(options: SubmitReplyPostOptions): Promise<
     body: form.body.trim(),
     listed: form.listed.trim() !== '',
   });
-  throttle.fail(keys);
 
   if (written.outcome !== 'saved') {
     const message = written.outcome === 'refused' ? written.message : 'That reply was not saved.';

@@ -12,6 +12,7 @@ import type { PostComment } from '../store/admin-store.ts';
 import type { Document } from '../content/document.ts';
 import { postLabel } from '../content/post-type.ts';
 import type { CitedPageReader } from '../content/citation.ts';
+import { addressKey } from '../util/address-key.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { renderCommentMarkdown } from './markdown.ts';
 import { intakeComment } from './intake.ts';
@@ -219,10 +220,11 @@ export interface SubmitCommentOptions {
 
 /** The part of the login throttle a comment needs. */
 export interface CommentThrottle {
-  /** Seconds before this address may post again, or `undefined`. */
-  retryAfter(keys: readonly string[]): number | undefined;
-  /** Count one submission against it. */
-  fail(keys: readonly string[]): void;
+  /**
+   * Seconds before this address may post again, or `undefined` once this
+   * submission is counted against it.
+   */
+  take(keys: readonly string[]): number | undefined;
 }
 
 /**
@@ -241,8 +243,10 @@ export async function submitComment(options: SubmitCommentOptions): Promise<Comm
   const timing = formTimingRefusal(form.loaded, now);
   if (timing !== undefined) return refused({ kind: timing });
 
-  const keys = commentKeys(options.address);
-  const wait = throttle.retryAfter(keys);
+  // Counted before anything is awaited and whatever becomes of it: a machine
+  // posting rubbish should not get unlimited free attempts because the rubbish
+  // was recognised.
+  const wait = throttle.take(commentKeys(options.address));
   if (wait !== undefined) return refused({ kind: 'rate-limited', retryAfter: wait });
 
   // A text browser shows the honeypot, so a person can fill it in: what it
@@ -300,11 +304,6 @@ export async function submitComment(options: SubmitCommentOptions): Promise<Comm
     referrer: options.referrer,
   });
 
-  // Counted against the address whatever became of it: a machine posting
-  // rubbish should not get unlimited free attempts because the rubbish was
-  // recognised.
-  throttle.fail(keys);
-
   return outcome.kind === 'stored'
     ? { kind: 'stored', comment: outcome.comment }
     : refused({ kind: 'discarded' });
@@ -327,7 +326,7 @@ function parentOf(submitted: string, slug: string, records: CommentRecords): str
 
 /** The keys a submission is rate limited against. */
 export function commentKeys(address: string | undefined): string[] {
-  return address === undefined ? [] : [`comment:${address}`];
+  return address === undefined ? [] : [`comment:${addressKey(address)}`];
 }
 
 /**
