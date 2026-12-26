@@ -1,6 +1,7 @@
 import { respondWithObject } from '@fedify/fedify';
 import { federation as federationMiddleware } from '@fedify/hono';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 
 import type { Document } from '../content/document.ts';
 import { isGone, isFederatedDocument } from '../content/served.ts';
@@ -20,6 +21,21 @@ import type { GeekityEnv } from './env.ts';
 import { prefersActivityStreams } from './negotiate.ts';
 import { requestPath } from './request.ts';
 import { notFound } from './status-pages.ts';
+
+/** The largest delivery an inbox reads. */
+export const INBOX_MAX_BYTES = 1024 * 1024;
+
+const readInboxBodyWithinLimit = bodyLimit({
+  maxSize: INBOX_MAX_BYTES,
+  onError: (c) => c.text('The activity is too large.', 413),
+});
+
+/**
+ * Bounds every inbox under one rule, a plugin's included: a path that ends in
+ * `/inbox`, with or without a trailing slash.
+ */
+const limitInboxBody: MiddlewareHandler<GeekityEnv> = async (c, next) =>
+  /\/inbox\/?$/.test(requestPath(c)) ? await readInboxBodyWithinLimit(c, next) : await next();
 
 /**
  * Put Fedify in front of the rest of the app.
@@ -138,6 +154,8 @@ export function mountFederation(
     }
   };
 
+  // In front of Fedify, whose own limit is 16 MiB.
+  app.use('*', limitInboxBody);
   app.use('*', federationGate);
 
   if (options.plugins !== undefined) app.use('*', options.plugins);

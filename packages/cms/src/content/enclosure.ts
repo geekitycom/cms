@@ -139,7 +139,6 @@ export function isWebUrl(value: string): boolean {
   }
 }
 
-/** The first of `candidates` that is an absolute `http` or `https` URL, so the first safe to link to. */
 export function firstWebUrl(
   ...candidates: readonly (string | null | undefined)[]
 ): string | undefined {

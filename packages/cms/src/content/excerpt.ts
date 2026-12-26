@@ -41,7 +41,6 @@ export function excerptFromHtml(html: string): string {
   return found ? '' : cutWords(plainText(html));
 }
 
-/** The markup inside each paragraph, read in one pass: a post or a remote reply can be long. */
 function* paragraphsOf(html: string): Generator<string> {
   const opening = /<p(?=[\s/>])/gi;
   const closing = /<\/p>/gi;

@@ -14,7 +14,6 @@ export const REFUSAL_LOG_WINDOW_MS = 5 * 60 * 1000;
 /** How many senders one window logs a refusal of each for. The refusals of the rest are only counted. */
 export const REFUSAL_LOG_MAX_SENDERS = 1000;
 
-/** How many characters of one value a line keeps. */
 const VALUE_MAX_LENGTH = 200;
 
 const OTHER_SENDERS = 'other senders';
@@ -113,10 +112,8 @@ export function createInboxRefusals(options: InboxRefusalsOptions): InboxRefusal
 }
 
 /**
- * A value from the request as a log line carries it: without control, format
- * and line separator characters, and cut. Built one character at a time so
- * the result is a string of its own: a slice would keep the whole value in
- * memory for as long as it is a key.
+ * A value from the request as a log line carries it. Joined from its characters
+ * because V8 keeps the whole of a string that a slice came from.
  */
 function printable(value: string): string {
   const kept = Array.from(value.slice(0, VALUE_MAX_LENGTH)).filter(

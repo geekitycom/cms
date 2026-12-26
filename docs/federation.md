@@ -22,7 +22,7 @@ replace them when a site outgrows them:
 | ------------------------ | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `kv`                     | `MemoryKvStore`                             | Fedify's cache and idempotence store. Nothing that has to survive a restart lives in it.                                                                                                                          |
 | `queue`                  | `SqliteMessageQueue` in `data/queue.sqlite` | The delivery and inbox queue. `null` means no queue: activities are handled and delivered inside the request that carried them, with no retry. See [The message queue](#the-message-queue).                       |
-| `allowPrivateAddress`    | `false`                                     | Whether Fedify may fetch private and loopback addresses. Leave it off: turning it on removes an SSRF guard. It exists for tests.                                                                                  |
+| `allowPrivateAddress`    | `false`                                     | Whether Fedify may fetch private and loopback addresses. Leave it off: turning it on removes an SSRF guard, and Fedify then fetches the JSON-LD contexts it does not bundle. It exists for tests.                 |
 | `deliveryTimeoutMs`      | `30000`                                     | How long one delivery POST is waited for before it is recorded as `failed`.                                                                                                                                       |
 | `citedReadWaitMs`        | `30000`                                     | How long a new post's `Create` waits for a page it cites that is still being read, so it goes out with the page's name. After that it goes out with the host form, and an `Update` follows once the page is read. |
 | `inboxActivitiesPerHost` | `1000`                                      | How many activities one host may deliver in ten minutes. See [How much another server may deliver](#how-much-another-server-may-deliver).                                                                         |
@@ -244,6 +244,21 @@ before it shows, and so may an edit. See
 [Fediverse replies that wait for review](comments.md#fediverse-replies-that-wait-for-review).
 Likes, boosts, quotes and new followers can each send users an email; see
 [Being told about one](comments.md#being-told-about-one).
+
+An inbox reads a delivery of up to 1 MiB (1,048,576 bytes) and answers 413 to a
+larger one. This applies to the personal inbox, the shared inbox, and a plugin's
+inbox whose path ends in `/inbox` or `/inbox/`.
+
+The site does not fetch JSON-LD contexts. It holds the contexts that Fedify
+bundles, which cover ActivityStreams, the W3C security vocabularies, Mastodon,
+GoToSocial and Lemmy, and one for the LitePub servers, Pleroma and Akkoma. Any
+other context reads as the security vocabulary, `https://w3id.org/security/v1`.
+An actor whose `publicKey` comes only from such a context can therefore still
+be verified. The site drops the other properties that only that context
+defines, and reads the rest.
+
+The WordPress plugin's own inbox is the exception. It reads a delivery with
+Fedify's default loader, which fetches a context that Fedify does not bundle.
 
 ### Deliveries that are refused
 
