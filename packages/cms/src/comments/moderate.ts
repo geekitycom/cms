@@ -35,7 +35,7 @@ export function isModerationAction(value: string): value is ModerationAction {
 export type ModerationOutcome =
   /** There is no such comment; somebody else has already dealt with it. */
   | { readonly kind: 'gone' }
-  /** It was already exactly that, so nothing was written. */
+  /** It was already exactly that. */
   | { readonly kind: 'unchanged'; readonly comment: PostComment }
   /** It moved, and this is where it was before. */
   | { readonly kind: 'moved'; readonly comment: PostComment; readonly before: CommentStatus }
@@ -78,11 +78,20 @@ export async function moderateComment(options: ModerateCommentOptions): Promise<
   const status: CommentStatus = action === 'approve' ? 'approved' : 'spam';
   if (held.status === status) return { kind: 'unchanged', comment: held };
 
-  const moved = await updateComment(records, id, { status });
+  // Read again inside the file's lock, so of two moderators who act at once
+  // only the first moves the comment.
+  let before: CommentStatus = held.status;
+  const moved = await updateComment(records, id, {
+    status: (current) => {
+      before = current.status;
+      return status;
+    },
+  });
   if (moved === undefined) return { kind: 'gone' };
+  if (before === status) return { kind: 'unchanged', comment: moved };
 
-  await tellChecker(options, moved, held.status);
-  return { kind: 'moved', comment: moved, before: held.status };
+  await tellChecker(options, moved, before);
+  return { kind: 'moved', comment: moved, before };
 }
 
 /**

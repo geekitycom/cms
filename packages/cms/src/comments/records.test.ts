@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { after, describe, it } from 'node:test';
+import { after, describe, it, mock } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 
 import { databaseFile } from '../cache.ts';
@@ -33,6 +35,7 @@ import type { CommentRecords, NewComment } from './records.ts';
 import { intakeComment } from './intake.ts';
 import type { CommentIntakeOutcome, IntakeCommentOptions, ProposedComment } from './intake.ts';
 import { migrateCommentEmails, migrateCommentKeys } from './migrations.ts';
+import { moderateComment } from './moderate.ts';
 import type { CommentChecker, CommentSubmission, CommentVerdict } from '../forms/checker.ts';
 import { systemClock } from '../util/clock.ts';
 import { settingsOver } from '../__testing__/settings.ts';
@@ -68,6 +71,24 @@ async function filesUnder(dir: string): Promise<Record<string, string>> {
     found[path.relative(dir, file)] = await readFile(file, 'utf8');
   }
   return found;
+}
+
+/** Run a task as if the process stopped just before `file` was replaced. */
+async function stoppedBefore(file: string, task: () => unknown): Promise<void> {
+  const { renameSync } = fs;
+  const replaced = mock.method(fs, 'renameSync', (from: fs.PathLike, to: fs.PathLike) => {
+    if (to === file) throw new Error('stopped');
+    renameSync(from, to);
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(async () => {
+      await task();
+    }, /stopped/);
+  } finally {
+    replaced.mock.restore();
+    syncBuiltinESMExports();
+  }
 }
 
 /** One comment on `hello-world`, as the form would submit it. */
@@ -861,6 +882,32 @@ describe('a comment file somebody edited by hand', () => {
     assert.equal((entries[0] as { id?: unknown }).id, 'aaaaaaaaaaaaaaaa');
   });
 
+  it('takes comments and moderation beside an entry whose id is not a key', async () => {
+    const site = await records();
+    const file = await handWritten(site, [{ ...first, id: 'note-1' }, last]);
+
+    const added = await addComment(site, ada());
+    await updateComment(site, 'note-1', { status: 'spam' });
+
+    assert.deepEqual(
+      (await entriesIn(file)).map((entry) => (entry as { id?: unknown }).id),
+      ['note-1', last.id, added.id],
+    );
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.status, 'spam');
+  });
+
+  it('refuses to rename a comment to an id that is not a key', async () => {
+    const site = await records();
+    const file = await handWritten(site, [first]);
+    const before = await readFile(file, 'utf8');
+
+    await assert.rejects(
+      renameComments(site, '/2026/09/hello-world/', new Map([[first.id, 'note-1']])),
+      /"note-1" is not a key/,
+    );
+    assert.equal(await readFile(file, 'utf8'), before);
+  });
+
   it('refuses to rename a comment to the id an entry it cannot read holds', async () => {
     const site = await records();
     const file = await handWritten(site, [first, kept, last]);
@@ -871,6 +918,74 @@ describe('a comment file somebody edited by hand', () => {
       /cannot take id "00000000000000b2"/,
     );
     assert.equal(await readFile(file, 'utf8'), before);
+  });
+});
+
+describe('renaming comments', () => {
+  const POST = '/2026/09/hello-world/';
+  const [from, to] = ['1111111111111111', '2222222222222222'];
+
+  it('keeps every email when it stops between its writes and is run again', async () => {
+    const site = await records();
+    await addComment(site, ada({ id: from, notify: true }));
+    const rename = () => renameComments(site, POST, new Map([[from, to]]));
+
+    await stoppedBefore(commentsFile(site.contentDir, POST), rename);
+    assert.equal(readComments(site, POST)[0]?.id, from);
+    assert.equal(readComments(site, POST)[0]?.author.email, 'ada@example.com');
+    await rename();
+
+    const [held] = readComments(site, POST);
+    assert.equal(held?.id, to);
+    assert.equal(held?.author.email, 'ada@example.com');
+    assert.equal(held?.notify, true);
+    const kept = JSON.parse(await readFile(commentEmailsFile(site.dataDir, POST), 'utf8'));
+    assert.deepEqual(Object.keys(kept.comments), [to], 'no email is left under the old id');
+  });
+
+  it('keeps every email when it stops and another comment lands before it runs again', async () => {
+    const site = await records();
+    await addComment(site, ada({ id: from }));
+    const rename = () => renameComments(site, POST, new Map([[from, to]]));
+
+    await stoppedBefore(commentsFile(site.contentDir, POST), rename);
+    await addComment(site, ada({ author: { ...ada().author, email: 'grace@example.com' } }));
+    await rename();
+
+    assert.deepEqual(
+      readComments(site, POST).map((comment) => comment.author.email),
+      ['ada@example.com', 'grace@example.com'],
+    );
+  });
+});
+
+describe('moderating one comment twice at once', () => {
+  it('moves it once and corrects the checker once', async () => {
+    const site = await records();
+    const { id } = await addComment(site, ada({ status: 'spam' }));
+    let corrections = 0;
+    const approve = () =>
+      moderateComment({
+        records: site,
+        id,
+        action: 'approve',
+        baseUrl: 'https://blog.example',
+        checker: {
+          check: () => 'unknown',
+          reportHam: () => {
+            corrections += 1;
+          },
+        },
+      });
+
+    const outcomes = await Promise.all([approve(), approve()]);
+
+    assert.deepEqual(
+      outcomes.map((outcome) => outcome.kind),
+      ['moved', 'unchanged'],
+    );
+    assert.equal(corrections, 1);
+    assert.equal(site.admin.getComment(id)?.status, 'approved');
   });
 });
 
@@ -1010,6 +1125,23 @@ describe('an author link in a comment file', () => {
       ['https://ada.example/', 'http://ada.example/me.jpg'],
       [null, null],
     ]);
+  });
+
+  it('is not written by an import, nor indexed, when it is not one', async () => {
+    const site = await records();
+    const imported = {
+      ...ada({ author: { ...ada().author, url: 'javascript:alert(1)', avatar: 'data:,x' } }),
+      id: '00000000000000a1',
+    };
+
+    await putComments(site, '/2026/09/hello-world/', [imported]);
+
+    const { author } = site.admin.getComment(imported.id) ?? {};
+    assert.deepEqual([author?.url, author?.avatar], [null, null]);
+    assert.doesNotMatch(
+      await readFile(commentsFile(site.contentDir, '/2026/09/hello-world/'), 'utf8'),
+      /javascript:|data:/,
+    );
   });
 
   it('is not written, nor indexed, when it is not one', async () => {
@@ -1255,6 +1387,20 @@ describe('the comment intake', () => {
     const stored = onlyStored(await site.take());
 
     assert.equal(stored.status, 'pending');
+  });
+
+  it('drops an author link that is not a web address before anything reads it', async () => {
+    const site = await intakeSite();
+    const checker = checkerSaying('ham');
+    const author = { name: 'Grace', url: 'javascript:alert(1)', email: null, avatar: 'data:,x' };
+    const sent = { origin: 'webmention' as const, comment: mention({ author }) };
+
+    const stored = onlyStored(await site.take({ ...sent, checker }));
+    const again = onlyStored(await site.take(sent));
+
+    assert.deepEqual([stored.author.url, stored.author.avatar], [null, null]);
+    assert.equal(checker.seen[0]?.comment.author.url, null);
+    assert.equal(again.status, 'approved', 'the same words sent again keep their approval');
   });
 
   it('hashes the address rather than storing it', async () => {

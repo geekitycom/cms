@@ -31,7 +31,7 @@ export interface ReplyPostWrite {
 }
 
 /** Enough of a reply, a thread entry or a stored comment, to name it. */
-export type Answered = Pick<Interaction, 'source' | 'id' | 'url'>;
+export type Answered = Pick<Interaction, 'source' | 'id' | 'guid' | 'url'>;
 
 /** Save a signed-in user's reply as a reply post. */
 export async function writeReplyPost(
@@ -100,14 +100,15 @@ export async function submitReplyPost(options: SubmitReplyPostOptions): Promise<
 /**
  * The URL a reply post answering this entry names: a comment written here by
  * its own page, a webmention by the page it was sent from, a fediverse reply by
- * the note's id, and a reply post by its permalink.
+ * the note's id, which an imported one has as its guid, and a reply post by its
+ * permalink.
  */
 function answeredAt(reply: Answered, baseUrl: string): string {
   switch (reply.source) {
     case 'comment':
       return absoluteUrl(commentPageHref(reply.id), baseUrl);
     case 'activitypub':
-      return reply.id;
+      return reply.guid;
     case 'webmention':
     case 'post':
       return absoluteUrl(reply.url ?? reply.id, baseUrl);

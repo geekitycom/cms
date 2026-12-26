@@ -256,43 +256,59 @@ function laidOut(comments: readonly CommentRecord[], kept: readonly KeptEntry[])
  * lock on both, because nothing writes the private file but this.
  *
  * `data/` goes first, so a crash between the two writes leaves an email in
- * both places or in `data/` alone, and never in neither.
+ * both places or in `data/` alone, and never in neither. `leaving` are the
+ * emails of ids this write takes out of the comment file, which `data/` holds
+ * until that file is written.
  */
 function writePost(
   records: Pick<CommentRecords, 'contentDir' | 'dataDir'>,
   permalink: string,
   comments: readonly CommentRecord[],
   uninterpreted: Uninterpreted,
+  leaving: ReadonlyMap<string, CommentContact> = new Map(),
 ): void {
-  const file = commentsFile(records.contentDir, permalink);
-  for (const comment of comments) {
-    if (!isKey(comment.id)) {
-      throw new Error(
-        `${file}: comment id "${comment.id}" is not a key of 16 lowercase hex digits.`,
-      );
-    }
-  }
+  const contacts = new Map([...uninterpreted.contacts, ...contactsOf(comments)]);
+  writeContacts(records.dataDir, permalink, new Map([...leaving, ...contacts]));
+  writeFileAtomicallySync(
+    commentsFile(records.contentDir, permalink),
+    commentsJson(permalink, laidOut(comments, uninterpreted.entries)),
+    { durable: true },
+  );
+  if (leaving.size > 0) writeContacts(records.dataDir, permalink, contacts);
+}
 
-  const contacts = new Map<string, CommentContact>(uninterpreted.contacts);
-  for (const comment of comments) {
-    if (comment.author.email !== null) {
-      contacts.set(comment.id, { email: comment.author.email, notify: comment.notify });
-    }
-  }
-
-  const privateFile = commentEmailsFile(records.dataDir, permalink);
-  if (contacts.size > 0) {
-    writeFileAtomicallySync(privateFile, contactsJson(contacts), {
-      mode: COMMENT_EMAILS_FILE_MODE,
-      durable: true,
-    });
-  } else {
+function writeContacts(
+  dataDir: string,
+  permalink: string,
+  contacts: ReadonlyMap<string, CommentContact>,
+): void {
+  const privateFile = commentEmailsFile(dataDir, permalink);
+  if (contacts.size === 0) {
     rmSync(privateFile, { force: true });
+    return;
   }
-
-  writeFileAtomicallySync(file, commentsJson(permalink, laidOut(comments, uninterpreted.entries)), {
+  writeFileAtomicallySync(privateFile, contactsJson(contacts), {
+    mode: COMMENT_EMAILS_FILE_MODE,
     durable: true,
   });
+}
+
+/** What `data/` holds for these comments, by comment id. */
+function contactsOf(comments: readonly CommentRecord[]): Map<string, CommentContact> {
+  return new Map(
+    comments.flatMap(({ id, author, notify }) =>
+      author.email === null ? [] : [[id, { email: author.email, notify }]],
+    ),
+  );
+}
+
+/** Refuse an id that a write brings to a post and that is not a key. */
+function assertKeys(file: string, ids: Iterable<string>): void {
+  for (const id of ids) {
+    if (!isKey(id)) {
+      throw new Error(`${file}: comment id "${id}" is not a key of 16 lowercase hex digits.`);
+    }
+  }
 }
 
 /**
@@ -441,6 +457,7 @@ export async function addComment(
 ): Promise<PostComment> {
   const { permalink } = comment;
   const stored: PostComment = { ...commentRecordOf(comment), permalink };
+  assertKeys(commentsFile(records.contentDir, permalink), [stored.id]);
   const elsewhere = idsByOtherPermalink(records, permalink, [stored]);
 
   await withCrossProcessLock(commentsFile(records.contentDir, permalink), () => {
@@ -459,6 +476,10 @@ export async function putComments(
 ): Promise<void> {
   if (given.length === 0) return;
   const comments = given.map((comment) => ({ ...comment, author: withWebLinks(comment.author) }));
+  assertKeys(
+    commentsFile(records.contentDir, permalink),
+    comments.map((comment) => comment.id),
+  );
   const elsewhere = idsByOtherPermalink(records, permalink, comments);
 
   await withCrossProcessLock(commentsFile(records.contentDir, permalink), () => {
@@ -507,7 +528,8 @@ async function takeOffOtherPosts(
 /**
  * Give comments on one post new ids: each one `renames` maps keeps its place
  * under its new id, its email in `data/` follows it, and every reply naming
- * its old id names the new one. Refuses a new id the post already holds.
+ * its old id names the new one. Refuses a new id that is not a key or that the
+ * post already holds. Stopped at any point and run again, it keeps every email.
  */
 export async function renameComments(
   records: CommentRecords,
@@ -521,6 +543,7 @@ export async function renameComments(
     const ids = new Set(held.comments.map((comment) => comment.id));
     const moved = new Map([...renames].filter(([from, to]) => from !== to && ids.has(from)));
     if (moved.size === 0) return;
+    assertKeys(file, moved.values());
     const taken = new Set([
       ...ids,
       ...held.uninterpreted.entries.flatMap(({ entry }) => idOf(entry)),
@@ -545,7 +568,13 @@ export async function renameComments(
       entry: withInReplyToRenamed(entry, moved),
       after: after.map((id) => moved.get(id) ?? id),
     }));
-    writePost(records, permalink, next, { ...held.uninterpreted, entries: kept });
+    writePost(
+      records,
+      permalink,
+      next,
+      { ...held.uninterpreted, entries: kept },
+      contactsOf(held.comments.filter((comment) => moved.has(comment.id))),
+    );
     for (const from of moved.keys()) records.admin.deleteComment(from);
     for (const comment of changed) records.admin.putComment({ ...comment, permalink });
   });
@@ -897,7 +926,7 @@ function webLink(value: unknown): string | null {
   return text !== null && isWebUrl(text) ? text : null;
 }
 
-function withWebLinks<Author extends CommentRecord['author']>(author: Author): Author {
+export function withWebLinks<Author extends CommentRecord['author']>(author: Author): Author {
   return { ...author, url: webLink(author.url), avatar: webLink(author.avatar) };
 }
 

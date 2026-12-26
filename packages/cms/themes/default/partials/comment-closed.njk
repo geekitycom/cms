@@ -1,0 +1,20 @@
+{#
+  What a comment sent to a closed post is answered with: that the post is
+  closed, and the words that were typed, to copy. There is no form, because
+  sending them again would be refused again.
+
+  `closedComment` is on the context only on that answer. Its shape is
+  documented in docs/theme/comment-form.md.
+#}
+<section class="comment-respond" id="respond">
+  <div class="comment-error" role="alert" tabindex="-1" autofocus aria-labelledby="comment-error-heading">
+    <h3 id="comment-error-heading">{{ closedComment.error }}</h3>
+  </div>
+
+  {% if closedComment.body %}
+  <p class="comment-field">
+    <label for="comment-body">Your comment, to copy</label>
+    <textarea id="comment-body" rows="6" readonly>{{ closedComment.body }}</textarea>
+  </p>
+  {% endif %}
+</section>

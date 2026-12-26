@@ -16,10 +16,11 @@ import {
   COMMENT_RATE_LIMIT,
   MAXIMUM_BODY_LENGTH,
   MINIMUM_SUBMIT_SECONDS,
+  normalizeWebsite,
 } from './submission.ts';
 import type { CommentChecker, CommentSubmission, CommentVerdict } from '../forms/checker.ts';
 import { COMMENT_POST_PATH } from './form.ts';
-import { commentEmailsFile, commentsFile, updateComment } from './records.ts';
+import { addComment, commentEmailsFile, commentsFile, updateComment } from './records.ts';
 
 /**
  * Comments as a reader meets them: a form under an open post, a moderation
@@ -336,6 +337,47 @@ describe('leaving a comment', () => {
     const html = await postPage(cms);
     const nested = /<ol class="children">[\s\S]*?Answering Ada\.[\s\S]*?<\/ol>/.test(html);
     assert.ok(nested, `the answer is nested under what it answers: ${html}`);
+  });
+
+  it('files a reply under the post when what it names is hidden or is no reply', async () => {
+    const { cms } = await site();
+    const { contentDir, dataDir } = cms.config;
+    const held = async (kind: 'reply' | 'like', status: 'pending' | 'spam' | 'approved') =>
+      await addComment(
+        { admin: cms.admin, contentDir, dataDir },
+        {
+          permalink: '/2026/09/hello-world/',
+          source: 'webmention',
+          kind,
+          status,
+          author: { name: 'Grace', url: null, email: null, avatar: null },
+          content: { markdown: '', html: '' },
+          submitted: NOW.toISOString(),
+          addressHash: null,
+          inReplyTo: null,
+          url: `https://grace.example/${kind}/${status}`,
+          notify: false,
+        },
+      );
+
+    for (const parent of [
+      await held('reply', 'pending'),
+      await held('reply', 'spam'),
+      await held('like', 'approved'),
+    ]) {
+      const words = `Answering ${parent.id}.`;
+      const response = await submit(
+        cms,
+        submission({ [COMMENT_FIELDS.inReplyTo]: parent.id, [COMMENT_FIELDS.body]: words }),
+      );
+
+      const location = response.headers.get('location') ?? '';
+      assert.match(location, /\?comment=pending#respond$/);
+      const reply = cms.admin.listComments({}).find((one) => one.content.markdown === words);
+      assert.ok(reply !== undefined, 'the words are kept');
+      assert.equal(reply.inReplyTo, null, `${parent.kind}, ${parent.status}`);
+      assert.doesNotMatch(await postPage(cms, `?reply_to=${parent.id}`), /Replying to/);
+    }
   });
 
   it('puts the comment back in the form when something is wrong with it', async () => {
@@ -763,6 +805,33 @@ Words.
     assert.equal(cms.admin.listComments({}).length, 0);
   });
 
+  it('gives the words back with no form to send them again', async () => {
+    for (const [file, contents] of [
+      ['posts/2026-01-01-hello-world.md', OLD],
+      ['pages/hello-world.md', OLD],
+      ['wiki/hello-world.md', OLD],
+    ] as const) {
+      const { cms } = await site({ [file]: contents });
+
+      const response = await submit(
+        cms,
+        submission({ [COMMENT_FIELDS.body]: 'Late, </textarea> but <b>typed</b>.' }),
+      );
+      const html = await response.text();
+
+      assert.equal(response.status, 403, file);
+      assert.match(
+        html,
+        /role="alert"[^>]*>[^<]*<h[^>]*>This post is not taking comments any more/,
+      );
+      assert.ok(!html.includes(`action="${COMMENT_POST_PATH}"`), `${file} draws no comment form`);
+      assert.match(
+        html,
+        /<textarea[^>]* readonly[^>]*>Late, &lt;\/textarea&gt; but &lt;b&gt;typed&lt;\/b&gt;\.<\/textarea>/,
+      );
+    }
+  });
+
   it('is reopened by comments: true in its front matter', async () => {
     const { cms } = await site({
       'posts/2026-01-01-hello-world.md': OLD.replace(
@@ -1045,6 +1114,38 @@ describe('a site whose comment files still hold emails', () => {
     assert.equal(cms.admin.getComment('00000000000000c1')?.author.email, 'ada@example.com');
     assert.equal(cms.admin.getComment('00000000000000c1')?.notify, true);
     assert.match(await postPage(cms), /Old words\./);
+  });
+});
+
+describe('the website a commenter gives', () => {
+  it('is a host with its port, or a web address without its user info', () => {
+    assert.equal(normalizeWebsite('example.com:8080'), 'https://example.com:8080/');
+    assert.equal(normalizeWebsite('example.com:8080/blog'), 'https://example.com:8080/blog');
+    assert.equal(normalizeWebsite('https://ada:secret@ada.example/me'), 'https://ada.example/me');
+    assert.equal(normalizeWebsite('http://ada.example:81/'), 'http://ada.example:81/');
+    assert.equal(normalizeWebsite('ada.example'), 'https://ada.example/');
+  });
+
+  it('is still refused when it is no web address', () => {
+    for (const value of [
+      'mailto:ada@example.com',
+      'javascript:1',
+      'tel:911',
+      'ftp://ada.example/',
+    ]) {
+      assert.equal(normalizeWebsite(value), undefined, value);
+    }
+  });
+});
+
+describe('the thank-you after a submission', () => {
+  it('is drawn for the outcomes the site knows and for no other word', async () => {
+    const { cms } = await site();
+
+    assert.match(await postPage(cms, '?comment=pending'), /class="comment-notice"/);
+    for (const word of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'nonsense']) {
+      assert.doesNotMatch(await postPage(cms, `?comment=${word}`), /class="comment-notice"/, word);
+    }
   });
 });
 

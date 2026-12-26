@@ -126,8 +126,10 @@ export function mountCommentsScreen(
 
   app.get(COMMENTS_PATH, (c) => {
     const status = statusOf(c.req.query('status'));
-    const page = Math.max(1, Math.trunc(Number(c.req.query('page') ?? '1')) || 1);
     const counts = c.var.admin.countCommentsByStatus();
+    const pages = pageCount(counts[status], COMMENTS_PER_PAGE);
+    const asked = Math.trunc(Number(c.req.query('page') ?? '1')) || 1;
+    const page = Math.min(Math.max(1, asked), pages);
     const rows = c.var.admin
       .listComments({
         status,
@@ -135,8 +137,6 @@ export function mountCommentsScreen(
         offset: (page - 1) * COMMENTS_PER_PAGE,
       })
       .map((comment) => commentRow(c, comment));
-
-    const pages = pageCount(counts[status], COMMENTS_PER_PAGE);
 
     return render(c, ADMIN_TEMPLATES.comments, {
       section: COMMENTS_SECTION,
@@ -239,7 +239,7 @@ export function mountCommentsScreen(
 
     const written = await writeReplyPost(documentSite(c), {
       document,
-      answered: parent,
+      answered: { ...parent, guid: parent.origin ?? parent.url ?? parent.id },
       body: markdown,
       listed: stringOrEmpty(body[COMMENT_ADMIN_FIELDS.listed]) !== '',
     });
