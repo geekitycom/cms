@@ -368,7 +368,6 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
       .filter((activity) => activity.activityType === 'Create' && activity.objectId === noteId);
   }
 
-  /** Whether the row carries the note itself, from the actor who wrote it. */
   function carriesNoteOf(activity: InboxActivity, actorId: string): boolean {
     return activity.actorId === actorId && ownNoteOf(activity.json) !== undefined;
   }

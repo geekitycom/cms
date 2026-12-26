@@ -167,14 +167,11 @@ export interface InboxStore {
   listInboxActivities(options?: ListPageOptions): InboxActivity[];
   /**
    * Record an inbound activity, replacing an earlier row with the same
-   * activity id so a redelivered `Like` stays one like. An activity that
-   * arrived without an id is always a new row: there is nothing to match it
-   * against. An activity id belongs to the actor that used it first, so
-   * another actor's activity under the same id throws.
+   * activity id and actor so a redelivered `Like` stays one like. An activity
+   * that arrived without an id is always a new row: there is nothing to match
+   * it against.
    */
   logInboxActivity(activity: NewInboxActivity): InboxActivity;
-  /** The logged activity with this activity id. */
-  getInboxActivity(activityId: string): InboxActivity | undefined;
   /** Forget one logged activity by its row id. Returns `false` when there was none. */
   deleteInboxActivity(id: number): boolean;
   /**
@@ -185,8 +182,7 @@ export interface InboxStore {
    * `content/_data/federation/inbox/{yyyy}-{mm}.jsonl`. The ids restart
    * because a row id is the order things arrived in and nothing else: letting
    * them climb on every boot would give the same log different ids on two
-   * machines holding the same files. Of two actors' activities under one id,
-   * the first given is kept.
+   * machines holding the same files.
    */
   replaceInboxActivities(activities: readonly NewInboxActivity[]): void;
   /** The logged activities that match, newest first, one page of them. */
@@ -235,7 +231,6 @@ export function openInboxStore(
     resetInboxSequence: db.prepare("DELETE FROM sqlite_sequence WHERE name = 'ap_inbox'"),
     countInboxActivities: db.prepare('SELECT COUNT(*) AS count FROM ap_inbox'),
     deleteInboxActivity: db.prepare('DELETE FROM ap_inbox WHERE id = ? RETURNING *'),
-    getInboxActivity: db.prepare('SELECT * FROM ap_inbox WHERE activity_id = ?'),
     listInboxActivities: db.prepare(`
       SELECT * FROM ap_inbox
       ORDER BY received_at DESC, id DESC
@@ -246,9 +241,8 @@ export function openInboxStore(
         activity_id, activity_type, actor_id, object_id, in_reply_to, reply_key, recipient,
         received_at, fetched, json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (activity_id) DO UPDATE SET
+      ON CONFLICT (activity_id, actor_id) DO UPDATE SET
         activity_type = excluded.activity_type,
-        actor_id = excluded.actor_id,
         object_id = excluded.object_id,
         in_reply_to = excluded.in_reply_to,
         reply_key = excluded.reply_key,
@@ -256,7 +250,6 @@ export function openInboxStore(
         received_at = excluded.received_at,
         fetched = excluded.fetched,
         json = excluded.json
-      WHERE ap_inbox.actor_id = excluded.actor_id
       RETURNING *
     `),
     searchInboxActivities: db.prepare(`
@@ -326,10 +319,6 @@ export function openInboxStore(
       }
       written(activityWrite(logged));
       return logged;
-    },
-
-    getInboxActivity(activityId) {
-      return getRow(statements.getInboxActivity, toInboxActivity, activityId);
     },
 
     deleteInboxActivity(id) {

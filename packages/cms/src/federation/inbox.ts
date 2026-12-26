@@ -368,8 +368,7 @@ function answersPost(context: SiteInboxContext, activity: Accept | Reject): bool
  * back out of the log, which is why the row keeps the whole JSON-LD rather
  * than a few columns of it. The profile is what a conversation names the
  * sender by when they are not a follower, and it is fetched in the
- * background, so the inbox answers without waiting for it. An activity the log
- * does not take, such as a `Create` of somebody else's note, asks for nothing.
+ * background, so the inbox answers without waiting for it.
  */
 export async function handleLoggedActivity(
   context: SiteInboxContext,
@@ -377,8 +376,10 @@ export async function handleLoggedActivity(
 ): Promise<void> {
   const seen =
     activity.id !== null &&
-    context.data.admin.searchInboxActivities({ activityId: activity.id.href }, { limit: 1 }).items
-      .length > 0;
+    context.data.admin.searchInboxActivities(
+      { activityId: activity.id.href, actor: activity.actorId?.href },
+      { limit: 1 },
+    ).items.length > 0;
   const logged = await logActivity(context, activity);
   if (logged === undefined) return;
   if (!seen && !(activity instanceof Create)) await noticeReaction(context, activity);
@@ -399,9 +400,7 @@ export async function handleUpdate(context: SiteInboxContext, update: Update): P
  *
  * Every handled activity goes through here, the follow traffic included, so
  * the log is a complete record of what the inbox was told rather than of what
- * the inbox ignored. What {@link appendInboxActivity} drops is not logged: an
- * activity with no actor, a `Create` that embeds a note its sender did not
- * write, and an activity under an id another actor already used.
+ * the inbox ignored, except for what {@link appendInboxActivity} drops.
  *
  * The recipient defaults to the inbox the delivery arrived at —
  * `context.recipient` is the username for a personal inbox and `null` for the

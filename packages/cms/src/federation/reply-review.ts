@@ -16,7 +16,7 @@ import type {
   InboxActivity,
   PostComment,
 } from '../store/admin-store.ts';
-import { ownedReplyFrom } from '../store/id-owners.ts';
+import { ownedReplyFrom, ownerLookup } from '../store/id-owners.ts';
 import {
   editedNoteOf,
   guessedName,
@@ -50,15 +50,16 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
   };
 
   function hasShownReply(actorId: string, except: string): boolean {
+    const ownerOf = ownerLookup(admin);
     for (let offset = 0; ; offset += SHOWN_PAGE) {
       const { items } = admin.searchInboxActivities(
         { actor: actorId, type: REPLY_ACTIVITY_TYPE },
         { limit: SHOWN_PAGE, offset },
       );
       for (const activity of items) {
-        const earlier = ownedReplyFrom(admin, activity);
+        const earlier = ownedReplyFrom(admin, activity, ownerOf);
         if (earlier === undefined || earlier.id === except) continue;
-        if (heldComment(admin, earlier.id) !== undefined) continue;
+        if (heldComment(admin, earlier.id, ownerOf) !== undefined) continue;
         if (withdrawn(admin, actorId, earlier.id)) continue;
         if (conversation.documentOf(earlier.inReplyTo) !== undefined) return true;
       }
@@ -112,9 +113,10 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
         return;
       }
 
-      // What is left under this key was held from an account that does not own the note.
-      const replaced = admin.getComment(comment.id);
-      if (replaced !== undefined) await deleteComment(records, replaced.id);
+      const heldFromAnotherAccount = admin.getComment(comment.id);
+      if (heldFromAnotherAccount !== undefined) {
+        await deleteComment(records, heldFromAnotherAccount.id);
+      }
       const held = await addComment(records, {
         ...comment,
         status: 'pending',

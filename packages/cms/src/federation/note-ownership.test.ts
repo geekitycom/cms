@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, it } from 'node:test';
+import { describe, it, mock } from 'node:test';
 
 import { addComment } from '../comments/records.ts';
 import { repliesKey } from '../content/guids.ts';
+import type { FediverseReplyRule } from '../site/fediverse-replies.ts';
 import {
   ADA,
   AS,
@@ -49,7 +50,6 @@ function claim(from: Peer, id: string, text: string, extra: Record<string, unkno
   );
 }
 
-/** The site booted over a log that already holds these activities. */
 async function withLoggedRows(box: Site, rows: readonly (readonly [Peer, Row])[]): Promise<Site> {
   const receivedAt = box.clock.at.toISOString();
   const file = inboxFile(box.contentDir, receivedAt);
@@ -63,7 +63,6 @@ async function withLoggedRows(box: Site, rows: readonly (readonly [Peer, Row])[]
   });
 }
 
-/** The site after these activities reach its inbox. */
 async function withDeliveries(box: Site, rows: readonly (readonly [Peer, Row])[]): Promise<Site> {
   for (const [from, row] of rows) await deliver(box, from, row);
   return box;
@@ -245,18 +244,146 @@ for (const { how, arrive } of ARRIVALS) {
       let box = await site('show');
       const create = activity(ADA, 'Create', note(ADA, 1, 'Ada’s words.'));
       await deliver(box, ADA, create);
+      box = await restart(box);
 
       box = await arrive(box, [
         [MAL, { ...claim(MAL, noteId(MAL, 1), 'Mal’s words.'), id: create['id'] }],
       ]);
-      box = await restart(box);
 
       const html = await page(box);
       assert.ok(html.includes('Ada’s words.'));
-      assert.ok(!html.includes('Mal’s words.'));
+      assert.ok(html.includes('Mal’s words.'));
     });
   });
 }
+
+describe('an activity under an id another account on its server used first', () => {
+  async function afterUseOf(id: unknown, box: Site): Promise<Site> {
+    await deliver(box, MAL, { ...activity(MAL, 'Like', POST), id });
+    return box;
+  }
+
+  it('takes the reply off the page when it is its author’s Delete', async () => {
+    const box = await site('show');
+    await reply(box, ADA, 1, 'Ada’s words.');
+    const remove = activity(ADA, 'Delete', noteId(ADA, 1));
+    await afterUseOf(remove['id'], box);
+    assert.ok((await page(box)).includes('Ada’s words.'), 'on the page at first');
+
+    await deliver(box, ADA, remove);
+
+    assert.ok(!(await page(box)).includes('Ada’s words.'));
+    const html = await page(await restart(box));
+    assert.ok(!html.includes('Ada’s words.'), 'and still off it once the index is rebuilt');
+    assert.ok(html.includes(MAL.id), 'beside the like that used the id first');
+  });
+
+  it('shows the reply when it is a Create', async () => {
+    const create = activity(ADA, 'Create', note(ADA, 1, 'Ada’s words.'));
+    const box = await afterUseOf(create['id'], await site('show'));
+
+    await deliver(box, ADA, create);
+
+    assert.ok((await page(box)).includes('Ada’s words.'));
+  });
+
+  it('shows the reply when the id used first is the note’s own', async () => {
+    const box = await afterUseOf(noteId(ADA, 1), await site('show'));
+
+    await reply(box, ADA, 1, 'Ada’s words.');
+
+    assert.ok((await page(box)).includes('Ada’s words.'));
+  });
+
+  it('takes the like back when it is an Undo', async () => {
+    const box = await site('show');
+    const like = activity(ADA, 'Like', POST);
+    await deliver(box, ADA, like);
+    const undo = activity(ADA, 'Undo', like['id']);
+    await afterUseOf(undo['id'], box);
+    assert.ok((await page(box)).includes(ADA.id), 'liked at first');
+
+    await deliver(box, ADA, undo);
+
+    assert.ok(!(await page(box)).includes(ADA.id));
+  });
+
+  it('can be undone by its own sender only when it is a Like', async () => {
+    const like = activity(ADA, 'Like', POST);
+    const box = await afterUseOf(like['id'], await site('show'));
+    await deliver(box, ADA, like);
+
+    await deliver(box, MAL, activity(MAL, 'Undo', like['id']));
+    const html = await page(box);
+    assert.ok(html.includes(ADA.id));
+    assert.ok(!html.includes(MAL.id));
+
+    await deliver(box, ADA, activity(ADA, 'Undo', like['id']));
+    assert.ok(!(await page(box)).includes(ADA.id));
+  });
+});
+
+describe('how often the log is read about one note', () => {
+  async function readsAbout(box: Site, id: string, act: () => Promise<unknown>): Promise<number> {
+    const read = mock.method(box.cms.admin, 'listActivitiesAbout');
+    await act();
+    read.mock.restore();
+    return read.mock.calls.filter((call) => call.arguments[0]?.includes(id)).length;
+  }
+
+  async function heldReplyWith(rule: FediverseReplyRule, rows: readonly Row[]): Promise<Site> {
+    const box = await site(rule);
+    await reply(box, EVE, 1, 'Eve’s words.');
+    assert.equal(comments(box)[0]?.status, 'pending');
+    if (rule === 'hold') await moderate(box, 'approve', 'Eve’s words.');
+    return await withLoggedRows(
+      box,
+      rows.map((row) => [EVE, row] as const),
+    );
+  }
+
+  const answers = (count: number): Row[] =>
+    Array.from({ length: count }, (_unused, at) =>
+      activity(
+        EVE,
+        'Create',
+        note(EVE, 100 + at, `Answer ${String(at)}.`, { inReplyTo: noteId(EVE, 1) }),
+      ),
+    );
+  const repeats = (count: number): Row[] =>
+    Array.from({ length: count }, () => activity(EVE, 'Create', note(EVE, 1, 'Eve’s words.')));
+
+  for (const [where, url] of [
+    ['the page', PERMALINK],
+    ['the comments feed', '/comments/feed/'],
+  ] as const) {
+    it(`does not grow with the answers to a held reply, on ${where}`, async () => {
+      const reads: number[] = [];
+      for (const count of [2, 9]) {
+        const box = await heldReplyWith('hold', answers(count));
+        const read = await readsAbout(box, noteId(EVE, 1), async () => {
+          const shown = (await get(box, url)).match(/Answer \d+\./g);
+          assert.equal(new Set(shown).size, count, 'every answer is shown');
+        });
+        reads.push(read);
+      }
+      assert.equal(reads[1], reads[0]);
+    });
+  }
+
+  it('does not grow with the repeats of a pending note, on the page or for the next delivery', async () => {
+    const reads: (readonly [number, number])[] = [];
+    for (const count of [2, 9]) {
+      const box = await heldReplyWith('known', repeats(count));
+      const id = noteId(EVE, 1);
+      const onPage = await readsAbout(box, id, async () => await page(box));
+      const delivering = await readsAbout(box, id, async () => await reply(box, EVE, 2, 'More.'));
+      assert.equal(comments(box).length, 2, 'the next note waits too');
+      reads.push([onPage, delivering]);
+    }
+    assert.deepEqual(reads[1], reads[0]);
+  });
+});
 
 describe('a Create of the sender’s own note', () => {
   it('is shown when the note names several authors, the sender among them', async () => {
@@ -304,7 +431,6 @@ describe('a comment held for one account under another account’s note id', () 
     );
   }
 
-  /** A site whose queue and log already hold Eve's copy of Ada's shown reply. */
   async function withHeldCopy(): Promise<Site> {
     const first = await site();
     await follow(first, ADA);

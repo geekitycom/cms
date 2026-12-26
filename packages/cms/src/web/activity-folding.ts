@@ -10,7 +10,8 @@ import type { ObjectIds } from '../federation/object-ids.ts';
 import { readAllQuoteAuthorizations } from '../federation/quotes.ts';
 import type { QuoteAuthorizationRecord } from '../federation/quotes.ts';
 import type { ActorProfile, AdminStore, InboxActivity, PostComment } from '../store/admin-store.ts';
-import { ownersOf } from '../store/id-owners.ts';
+import { ownerLookup, ownersOf } from '../store/id-owners.ts';
+import type { OwnerLookup } from '../store/id-owners.ts';
 import { actorHandle, guessedName, quoteFrom, replyFrom } from '../store/inbox-replies.ts';
 import type { Reading } from './conversation-context.ts';
 
@@ -45,8 +46,9 @@ export interface Heard {
   readonly root: string;
   readonly named: ReadonlySet<string>;
   readonly activities: readonly InboxActivity[];
-  readonly owners: ReadonlyMap<string, string>;
+  readonly ownerOf: OwnerLookup;
   readonly withdrawn: ReadonlySet<string>;
+  readonly takenBack: ReadonlySet<string>;
 }
 
 export function heardAbout(
@@ -60,16 +62,22 @@ export function heardAbout(
   );
   const activities = activitiesAround(context.admin, [...objectIds, ...origins]);
   const owners = ownersOf(activities);
-  const withdrawn = withdrawnByOwner(activities, owners);
-  return { root, named: new Set(objectIds), activities, owners, withdrawn };
+  return {
+    root,
+    named: new Set(objectIds),
+    activities,
+    ownerOf: ownerLookup(context.admin, owners),
+    withdrawn: withdrawnByOwner(activities, owners),
+    takenBack: takenBackBySender(activities),
+  };
 }
 
 function aboutPost(heard: Heard, activity: InboxActivity): boolean {
   return activity.objectId !== null && heard.named.has(activity.objectId);
 }
 
-function taken(heard: Heard, activityId: string | null): boolean {
-  return activityId !== null && heard.withdrawn.has(activityId);
+function taken(heard: Heard, { activityId, actorId }: InboxActivity): boolean {
+  return activityId !== null && heard.takenBack.has(sentKey(activityId, actorId));
 }
 
 export function fromActivities(
@@ -91,10 +99,10 @@ export function fromActivities(
 
     if (!aboutPost(heard, activity)) continue;
     const key = reactionKey(kind, activity.actorId);
-    if (reacted.has(key) || taken(heard, activity.activityId)) continue;
+    if (reacted.has(key) || taken(heard, activity)) continue;
     if (
       activity.activityId !== null &&
-      heldComment(context.admin, activity.activityId) !== undefined
+      heldComment(context.admin, activity.activityId, heard.ownerOf) !== undefined
     ) {
       continue;
     }
@@ -114,10 +122,10 @@ function replyIn(
   naming: (actorId: string) => InteractionAuthor,
 ): Interaction | undefined {
   const found = replyFrom(activity);
-  if (found === undefined || heard.owners.get(found.id) !== activity.actorId) return undefined;
-  if (heldComment(context.admin, found.id) !== undefined) return undefined;
+  if (found === undefined || heard.ownerOf(found.id) !== activity.actorId) return undefined;
+  if (heldComment(context.admin, found.id, heard.ownerOf) !== undefined) return undefined;
   const reply = heard.named.has(found.inReplyTo) ? { ...found, inReplyTo: heard.root } : found;
-  const parent = heldComment(context.admin, reply.inReplyTo);
+  const parent = heldComment(context.admin, reply.inReplyTo, heard.ownerOf);
   return federatedInteraction(
     parent === undefined ? reply : { ...reply, inReplyTo: parent.id },
     naming(activity.actorId),
@@ -129,7 +137,7 @@ export function fromAnswers(heard: Heard, naming: (actorId: string) => Interacti
   for (const activity of heard.activities) {
     const answer = RSVP_ACTIVITIES[activity.activityType];
     if (answer === undefined || !aboutPost(heard, activity)) continue;
-    if (taken(heard, activity.activityId)) continue;
+    if (taken(heard, activity)) continue;
     said.push([
       'answers',
       {
@@ -282,6 +290,19 @@ function withdrawnByOwner(
     withdrawn.add(activity.objectId);
   }
   return withdrawn;
+}
+
+function takenBackBySender(activities: readonly InboxActivity[]): Set<string> {
+  const takenBack = new Set<string>();
+  for (const { activityType, actorId, objectId } of activities) {
+    if (activityType !== 'Undo' && activityType !== 'Delete') continue;
+    if (objectId !== null) takenBack.add(sentKey(objectId, actorId));
+  }
+  return takenBack;
+}
+
+function sentKey(activityId: string, actorId: string): string {
+  return `${actorId}\0${activityId}`;
 }
 
 export function authorNaming(admin: AdminStore): (actorId: string) => InteractionAuthor {

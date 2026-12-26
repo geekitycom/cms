@@ -3,7 +3,8 @@ import { COMMENT_PAGE_PREFIX, commentPageHref, isKey, repliesKey } from '../cont
 import type { RsvpValue } from '../content/rsvp.ts';
 import type { SiteSettings } from '../site/settings.ts';
 import type { AdminStore, PostComment } from '../store/admin-store.ts';
-import { ownerOf } from '../store/id-owners.ts';
+import { ownerLookup } from '../store/id-owners.ts';
+import type { OwnerLookup } from '../store/id-owners.ts';
 import { absoluteUrl } from '../util/url.ts';
 
 /**
@@ -358,11 +359,15 @@ export function commentNames(id: string, permalink: string, baseUrl: string): st
  * A comment held from one account does not stand for a note another account
  * owns.
  */
-export function heldComment(admin: AdminStore, id: string): PostComment | undefined {
+export function heldComment(
+  admin: AdminStore,
+  id: string,
+  ownerOf: OwnerLookup = ownerLookup(admin),
+): PostComment | undefined {
   const comment = admin.getComment(repliesKey(id));
   if (comment?.origin !== id) return undefined;
   if (comment.migrated === true || comment.actor === undefined) return comment;
-  const owner = ownerOf(admin, id);
+  const owner = ownerOf(id);
   return owner === undefined || owner === comment.actor ? comment : undefined;
 }
 

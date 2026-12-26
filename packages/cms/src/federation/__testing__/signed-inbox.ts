@@ -61,7 +61,6 @@ export function profileDocument(one: Peer): string {
   return `${one.id}.json`;
 }
 
-/** Answer the actor's URL with its own document `ownReads` times, then with a redirect. */
 export function redirectActor(from: Peer, to: string, ownReads = 0): void {
   redirects.set(from.id, { to, ownReads });
 }
@@ -277,7 +276,6 @@ export async function moderate(box: Site, action: string, about: string): Promis
   return response.status;
 }
 
-/** Serve a note whose replies collection lists `items`. */
 export function serveNote(body: Json, items: readonly unknown[]): void {
   const id = String(body['id']);
   web[id] = { '@context': AS, ...body, replies: `${id}/replies` };

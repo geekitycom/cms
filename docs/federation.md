@@ -61,9 +61,14 @@ names its note by id alone, but does not show it and gives its sender no rights
 over the id. The same rule applies to lines already in the log when the site
 reads them.
 
-The first account to use a note or activity id owns it. Only the owner can
-withdraw it with a `Delete` or an `Undo`, and the inbox does not log another
-account's activity under the same activity id.
+The first account to use a note id owns it. Only the owner can withdraw the
+note with a `Delete` or an `Undo`. Only the account that sent a like or a boost
+can undo it.
+
+The inbox log identifies an activity by its `id` and its `actor` together. When
+two accounts use the same activity id, the log keeps both activities. When one
+account sends an activity again, the new line replaces the earlier one if both
+arrived in the same month.
 
 A reply from an account the site does not know may also wait for review before
 it shows. See

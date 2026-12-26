@@ -208,10 +208,8 @@ export function createActorProfileService(
 }
 
 /**
- * What was read at an actor's URL, when it is that actor's own document.
- *
- * A read follows redirects, so it can end at any actor's document. The id in
- * the document decides whose it is.
+ * What was read at an actor's URL, when it is that actor's own document. A
+ * read follows redirects, so the id in the document decides whose it is.
  */
 export function actorWithId(found: APObject | null, actorId: string | URL): Actor | undefined {
   if (found === null || !isActor(found) || found.id === null) return undefined;

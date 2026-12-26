@@ -81,6 +81,34 @@ describe('the admin schema', () => {
     }
   });
 
+  it('keeps the logged activities of a database that held one per activity id', async () => {
+    const dataDir = await temporaryDir();
+    const id = 'https://remote.example/activities/1';
+    const db = openDatabase({
+      dataDir,
+      ledger: LEDGER,
+      migrations: MIGRATIONS.filter(({ version }) => version <= 35),
+      now: systemClock,
+    });
+    db.prepare(
+      `INSERT INTO ap_inbox (activity_id, activity_type, actor_id, received_at, json)
+       VALUES (?, 'Like', 'https://remote.example/users/ada', '2026-09-01T00:00:00.000Z', '{}')`,
+    ).run(id);
+    db.close();
+
+    const admin = openAdminStore({ dataDir });
+    const like = { activityId: id, activityType: 'Like', objectId: null, json: '{}' };
+    admin.logInboxActivity({ ...like, actorId: 'https://remote.example/users/mal' });
+    admin.logInboxActivity({ ...like, actorId: 'https://remote.example/users/ada' });
+    const actors = admin.listInboxActivities().map((row) => row.actorId);
+    admin.close();
+
+    assert.deepEqual(actors.sort(), [
+      'https://remote.example/users/ada',
+      'https://remote.example/users/mal',
+    ]);
+  });
+
   it('loses only the three legacy tables to the legacy migrations', async () => {
     const dataDir = await temporaryDir();
     const db = openAdminDatabase(dataDir, systemClock);

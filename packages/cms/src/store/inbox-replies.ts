@@ -117,10 +117,7 @@ export function editedNoteOf(json: string): { id: string; html: string } | undef
  * The object a logged activity embeds, when it is the sender's own: its id is
  * on the sender's origin and its `attributedTo` names the sender.
  *
- * The signature on a delivery says who sent the activity and nothing about the
- * object inside it, so this is what every reader of the log asks before it
- * takes the object's id as the sender's. An object named by id alone says too
- * little to pass.
+ * An object named by id alone does not pass.
  */
 export function ownNoteOf(
   json: string,
@@ -138,8 +135,7 @@ export function ownNoteOf(
   return authors.some((author) => uriOf(author) === sender) ? { id, object } : undefined;
 }
 
-/** Whether two ids are on one web origin. */
-export function onSameOrigin(left: string, right: string): boolean {
+function onSameOrigin(left: string, right: string): boolean {
   if (!URL.canParse(left) || !URL.canParse(right)) return false;
   const { origin } = new URL(left);
   return origin !== 'null' && origin === new URL(right).origin;

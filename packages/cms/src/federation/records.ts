@@ -303,12 +303,11 @@ export function readInboxLog(contentDir: string): InboxLine[] {
  * already refused anything whose signature does not match its actor, so one
  * without an actor is malformed rather than anonymous. A `Create` that embeds
  * a note which is not its sender's own, as {@link ownNoteOf} reads it, is
- * dropped too, and so is an activity under an id another actor already used.
- * A `Create` that names its note by id alone is kept as a record.
+ * dropped too. A `Create` that names its note by id alone is kept as a record.
  *
  * A redelivery of an activity the month already holds replaces its line where
- * it stands, which is what the index's unique key on the activity id does to
- * the row.
+ * it stands, which is what the index's unique key on the activity id and its
+ * actor does to the row. Two actors' activities under one id are two lines.
  */
 export async function appendInboxActivity(
   records: FederationRecords,
@@ -329,18 +328,14 @@ export async function appendInboxActivity(
   const file = inboxFile(contentDir, receivedAt);
 
   const logged = await withFileLock(file, () => {
-    const earlier = row.activityId === null ? undefined : admin.getInboxActivity(row.activityId);
-    if (earlier !== undefined && earlier.actorId !== row.actorId) return undefined;
-
     const held = readInboxFile(file);
-    const at = row.activityId === null ? -1 : held.findIndex(sameActivity(row.activityId));
+    const key = activityKey(row);
+    const at = key === null ? -1 : held.findIndex((earlier) => lineKey(earlier) === key);
     const next = at === -1 ? [...held, line] : held.with(at, line);
 
     writeFileAtomicallySync(file, inboxJsonl(next));
     return admin.logInboxActivity(row);
   });
-
-  if (logged === undefined) return undefined;
 
   // A note the site read before its author delivered it is held once: the
   // delivery is what it was told, so the copy it fetched goes.
@@ -385,10 +380,10 @@ export async function removeInboxActivities(
 
   for (const [file, gone] of byFile) {
     await withFileLock(file, () => {
-      const ids = new Set(gone.map((activity) => activity.activityId).filter((id) => id !== null));
+      const keys = new Set(gone.map(activityKey));
       const kept = readInboxFile(file).filter((line) => {
-        const id = activityIdOf(line);
-        return id === null || !ids.has(id);
+        const key = lineKey(line);
+        return key === null || !keys.has(key);
       });
       writeFileAtomicallySync(file, inboxJsonl(kept));
       for (const activity of gone) records.admin.deleteInboxActivity(activity.id);
@@ -665,14 +660,14 @@ function inboxJsonl(lines: readonly InboxLine[]): string {
     .join('');
 }
 
-/** Whether a line carries this activity id, for the redelivery that replaces it. */
-function sameActivity(activityId: string): (line: InboxLine) => boolean {
-  return (line) => activityIdOf(line) === activityId;
+/** What makes two deliveries one activity: its id and its actor. `null` without an id. */
+function activityKey(row: Pick<NewInboxActivity, 'activityId' | 'actorId'>): string | null {
+  return row.activityId === null ? null : `${row.actorId}\0${row.activityId}`;
 }
 
-function activityIdOf(line: InboxLine): string | null {
-  const parsed: unknown = JSON.parse(line.json);
-  return isRecord(parsed) ? uriOf(parsed['id']) : null;
+function lineKey(line: InboxLine): string | null {
+  const row = inboxRowFrom(line);
+  return row === undefined ? null : activityKey(row);
 }
 
 /**

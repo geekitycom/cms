@@ -643,6 +643,15 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX comments_permalink ON comments (permalink, submitted_at);
     `,
   },
+  {
+    // A remote server chooses its activity ids, so two actors can use the
+    // same one. Each actor's activity is its own row.
+    version: 36,
+    sql: `
+      DROP INDEX ap_inbox_activity_id;
+      CREATE UNIQUE INDEX ap_inbox_activity_id ON ap_inbox (activity_id, actor_id);
+    `,
+  },
 ];
 
 export function openAdminDatabase(dataDir: string, now: Clock): DatabaseSync {
