@@ -48,7 +48,6 @@ export interface QuoteAuthorizationRecord {
 /** What a quote is asked for with: everything but the name the site gives it. */
 export type QuoteAsked = Omit<QuoteAuthorizationRecord, 'id' | 'authorizedAt'>;
 
-/** An approval, and whether it was given just now. */
 export interface QuoteApproval {
   readonly record: QuoteAuthorizationRecord;
   readonly created: boolean;
@@ -119,8 +118,9 @@ function isQuoteAuthorization(value: unknown): value is QuoteAuthorizationRecord
  * has. Keyed by the quote and the post, so a redelivered or repeated request
  * is one stamp rather than two.
  *
- * `stands` is asked while the file is locked, and nothing is approved when it says
- * no. It is what `addFollower` asks for a follow, for the same reason.
+ * `stands` is called while the file is locked. When it returns false, nothing is
+ * approved. An `Undo` or a `Delete` is logged before it revokes the approval, so
+ * `stands` sees it or the revocation follows.
  */
 export function authorizeQuote(
   contentDir: string,

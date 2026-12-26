@@ -5,18 +5,22 @@ import { removeFollower, removeLinesOfDeleted } from './records.ts';
 import type { FederationRecords } from './records.ts';
 
 /**
- * What an account leaves behind when it deletes itself, or deletes one note.
+ * Removes what an account leaves in the site's files after it deletes itself or one
+ * of its notes.
  *
- * The `Delete` in the log is the decision, and it is written first. From then on
- * the log shows nothing the account sent before. The followers, the comments and
- * the quote approvals are files of their own and are changed after it, so a site
- * that stops in between finishes them on its next start.
+ * The `Delete` is logged first, and the log then shows nothing the account sent
+ * before it. The followers, comments and quote approvals are separate files that
+ * change afterwards. When the site stops in between, {@link finishWithdrawals}
+ * completes the work on the next start.
  *
- * An account can come back under the same id. What it sends from then on is kept,
- * so what goes is what is older than the `Delete`.
+ * An account can return under the same id, so only what is older than the `Delete`
+ * is removed.
  */
 
-/** Drop the stored comments of an account that deleted itself, its waiting edits among them. */
+/**
+ * Drop the stored comments of an account that deleted itself, and its waiting
+ * edits. A comment whose note is in the log arrived after the `Delete` and stays.
+ */
 export async function dropCommentsOfDeleted(
   records: FederationRecords,
   actorId: string,
@@ -28,8 +32,8 @@ export async function dropCommentsOfDeleted(
 }
 
 /**
- * Finish what a stop left of the deletes in the log: the followers, the comments,
- * the approvals, and then the lines of the accounts the rebuild found some for.
+ * Finish the withdrawals in the log that a stop interrupted: remove the followers,
+ * the comments and the approvals, then the older log lines of `deletedWithLines`.
  */
 export async function finishWithdrawals(
   records: FederationRecords,
@@ -75,7 +79,10 @@ async function dropComments(
   }
 }
 
-/** Whether the log holds what a comment stands for, or what it is an edit of. */
+/**
+ * Whether the log holds the note or activity a comment was made from. For an edit,
+ * the note it edits.
+ */
 function isInLog(
   { admin }: FederationRecords,
   { edits, origin }: PostComment,

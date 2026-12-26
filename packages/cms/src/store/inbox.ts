@@ -221,13 +221,11 @@ const INTERACTION_KINDS: Readonly<Record<string, InboxInteraction['kind']>> = {
   [REPLY_ACTIVITY_TYPE]: 'reply',
 };
 
-/** When an account said that it is gone. */
 export interface AccountDelete {
   readonly actorId: string;
   readonly receivedAt: string;
 }
 
-/** Whether an activity is an account's `Delete` of itself. */
 export function isAccountDelete(
   activity: Pick<InboxActivity, 'activityType' | 'actorId' | 'objectId'>,
 ): boolean {
@@ -271,8 +269,8 @@ export interface InboxStore {
    * that arrived without an id is always a new row: there is nothing to match
    * it against.
    *
-   * An account's `Delete` of itself takes every earlier row of the account with
-   * it, here and in {@link replaceInboxActivities}.
+   * An account's `Delete` of itself removes every earlier row of the account, here
+   * and in {@link replaceInboxActivities}.
    */
   logInboxActivity(activity: NewInboxActivity): InboxActivity;
   /**
@@ -281,18 +279,15 @@ export interface InboxStore {
    * and the same type, actor and object.
    */
   findInboxActivity(activity: NewInboxActivity): InboxActivity | undefined;
-  /** The row an actor's activity has, by its id. */
   getActivity(activityId: string, actorId: string): InboxActivity | undefined;
   /**
-   * Whether this actor has undone or deleted one of these ids: an activity's, or
-   * a note's. Nobody else's `Undo` or `Delete` counts.
+   * Whether this actor has undone or deleted any of these ids, each an activity's
+   * or a note's. Another actor's `Undo` or `Delete` does not count.
    */
   isTakenBack(ids: readonly string[], actorId: string): boolean;
   /** Every row of one actor, in the order they arrived. */
   listActivitiesBy(actorId: string): InboxActivity[];
-  /** When this account last deleted itself, or `undefined`. */
   accountDeletedAt(actorId: string): string | undefined;
-  /** Every account that has deleted itself, as far as the log says. */
   listAccountDeletes(): AccountDelete[];
   /** An actor's `Follow` activities that they have not undone, in the order they arrived. */
   listStandingFollows(actorId: string): InboxActivity[];
@@ -301,7 +296,7 @@ export interface InboxStore {
    * account's `Delete` of itself does not count.
    */
   countUnmatchedWithdrawals(): number;
-  /** The first of those, in the order they arrived. */
+  /** The first `limit` of those, in the order they arrived. */
   listUnmatchedWithdrawals(limit: number): InboxActivity[];
   /** Forget one logged activity by its row id. Returns `false` when there was none. */
   deleteInboxActivity(id: number): boolean;
@@ -338,7 +333,7 @@ export interface InboxStore {
   countUnheldReplies(): number;
   /** Those replies, in the order they arrived. */
   listUnheldReplies(): UnheldReply[];
-  /** Whether an account follows a user here, has an activity in the log or a stored comment. */
+  /** Whether an account follows a user here, has an activity in the log or has a stored comment. */
   isKnownActor(actorId: string): boolean;
   /** Every object that such a reply answers. */
   listUndecidedTargets(): string[];
@@ -439,7 +434,8 @@ export function openInboxStore(
       UNION ALL SELECT 1 FROM comments WHERE actor = :actor
       LIMIT 1
     `),
-    // The plus keeps this on the index over object_id: a relay has very many rows.
+    // The unary plus keeps SQLite off the actor_id index, because a relay can have
+    // very many rows. It uses the object_id index.
     takenBack: db.prepare(`
       SELECT 1 FROM ap_inbox
       WHERE object_id IN (SELECT value FROM json_each(?)) AND +actor_id = ?
@@ -452,7 +448,8 @@ export function openInboxStore(
       SELECT received_at FROM ap_inbox
       WHERE object_id = ? AND actor_id = object_id AND activity_type = 'Delete'
     `),
-    // Named as the partial index over withdrawals names them, so that it is used.
+    // SQLite uses the partial index `ap_inbox_withdrawals` only when the query
+    // repeats the index's condition exactly.
     accountDeletes: db.prepare(`
       SELECT actor_id, received_at FROM ap_inbox
       WHERE activity_type IN ('Undo', 'Delete') AND activity_type = 'Delete'

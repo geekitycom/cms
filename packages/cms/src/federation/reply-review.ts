@@ -81,16 +81,22 @@ export interface ReplyReview {
   received(activity: LoggedActivity): Promise<void>;
   /** Decide a quote the site has just approved, when its note is here. */
   quoteApproved(noteId: string): Promise<void>;
-  /** Drop an account's note, with the edits of it that wait. An imported reply is one too. */
+  /**
+   * Drop the stored comment for an account's note, an imported one too, and the
+   * edits of that note.
+   */
   deleted(actorId: string, objectId: string): Promise<void>;
-  /** Drop everything of an account that deleted itself, once the log says that it did. */
+  /**
+   * Drop the stored comments of an account that deleted itself. Call it after the
+   * `Delete` is logged.
+   */
   accountDeleted(actorId: string): Promise<void>;
   /**
    * Take the new words of a reply or a quote. When the rule is that every reply
    * waits and the note is shown, the edit waits too and the page keeps its
    * words. An edit that is not addressed to the public takes the note off the
-   * site, its log line included. One older than an edit that came before it
-   * changes nothing, whatever became of the other.
+   * site, its log line included. An edit older than the newest one received changes
+   * nothing, whether or not the newer one was accepted.
    */
   edited(actorId: string, json: string): Promise<void>;
   /** Decide the replies that arrived before this document did. */
@@ -113,7 +119,7 @@ export interface CreateReplyReviewOptions {
   readonly notices: Pick<CommentNotices, 'pending' | 'published'>;
   /** The month files the boot found a refused note in. */
   readonly refusedIn: readonly string[];
-  /** The accounts the boot found lines for from before they deleted themselves. */
+  /** The accounts with log lines from before they deleted themselves, as the boot found them. */
   readonly deletedWithLines: readonly string[];
 }
 
@@ -377,7 +383,10 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     if (approved?.shown === true) await queueEdit(note, approved, content);
   }
 
-  /** The date of the newest edit of a note that got here, from its log line. `NaN` when it has none. */
+  /**
+   * The date of the newest edit received of a note, from its log line. `NaN` when
+   * no line has a date.
+   */
   function newestRevision(note: Note): number {
     const dates = admin
       .listActivitiesAbout([note.id])
@@ -575,7 +584,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
         } else if (note.html !== undefined) {
           await takeEdit(own, contentOf(note.html));
           if (!Number.isNaN(at) && at !== newest) {
-            // A date in the future would turn the author's next edits away.
+            // A future date would make the site ignore the author's next edits.
             const updated = new Date(Math.min(at, admin.now().getTime())).toISOString();
             await reviseNote(records, own, { updated });
           }

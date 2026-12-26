@@ -31,8 +31,8 @@ export function concernsSite(
 }
 
 /**
- * Whether the site has anything of an account. Servers announce every account that
- * is deleted to every server they know, so most are about accounts it has not.
+ * Whether the site has anything from an account. Servers announce a deleted account
+ * to every server they know, so most announcements are about accounts unknown here.
  */
 export function knowsAccount(data: FederationContextData, actorId: string): boolean {
   return (

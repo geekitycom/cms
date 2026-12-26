@@ -142,9 +142,8 @@ export function withRevision(
 }
 
 /**
- * When the note an activity embeds was last edited, by its `updated`, else its
- * `published`. `NaN` when it says neither, which compares as neither older nor
- * newer than anything.
+ * When the note an activity embeds was last edited: its `updated`, else its
+ * `published`. `NaN` when it has neither, so any comparison with it is false.
  */
 export function revisedAt(json: string): number {
   const note = activityObject(json);
@@ -337,13 +336,16 @@ export function activityObject(json: string): Record<string, unknown> | undefine
   return isRecord(object) ? object : undefined;
 }
 
-/** When an activity, or the object it embeds, says it was published. `NaN` when neither does. */
+/**
+ * The `published` date of the object an activity embeds, else of the activity.
+ * `NaN` when neither has one.
+ */
 export function publishedAt(json: string): number {
   const said = activityObject(json)?.['published'] ?? parsedRecord(json)?.['published'];
   return Date.parse(textOf(said) ?? '');
 }
 
-/** What an activity was done with, which is the quote in a `QuoteRequest`. */
+/** The id of an activity's `instrument`. In a `QuoteRequest` that is the quoting post. */
 export function instrumentOf(json: string): string | null {
   return uriOf(parsedRecord(json)?.['instrument']);
 }

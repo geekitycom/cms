@@ -62,8 +62,8 @@ export type SiteInboxContext = InboxContext<FederationContextData>;
  * Handle a `Follow`: store the follower under the user it named, and reply
  * `Accept` as that user.
  *
- * A `Follow` its sender has undone already, whichever of the two arrived first,
- * adds nobody and gets no answer.
+ * A `Follow` that its sender has undone adds nobody and gets no answer, whichever
+ * of the two arrived first.
  *
  * A `Follow` of anything but one of this site's users is ignored rather than
  * refused — a peer that asked to follow a post has not done anything wrong, it
@@ -117,7 +117,8 @@ export async function handleFollow(context: SiteInboxContext, follow: Follow): P
 }
 
 /**
- * The user a `Follow` of this object is a follow of, or `undefined` when it names none.
+ * The user that a `Follow` of this object follows, or `undefined` when it names
+ * none.
  *
  * `parseUri` is what decides whether the object is one of this site's actors:
  * comparing strings would have to know how Fedify spells an actor's URL, and
@@ -151,8 +152,8 @@ function followedUser(context: SiteInboxContext, object: URL | null): User | und
  * activity carrying the instruction is signed by its sender and says nothing
  * about who the follow belonged to.
  *
- * An `Undo` of something that has not arrived does nothing here. It is in the
- * log, which is what turns that something away when it comes.
+ * An `Undo` that arrives before the activity it names changes only the log.
+ * `appendInboxActivity` then drops that activity when it arrives.
  */
 export async function handleUndo(context: SiteInboxContext, undo: Undo): Promise<void> {
   const undoer = undo.actorId?.href;
@@ -163,8 +164,8 @@ export async function handleUndo(context: SiteInboxContext, undo: Undo): Promise
 
   if (followed !== undefined) {
     const { admin } = context.data;
-    // Two activities can overtake each other, so this may be the end of a follow
-    // that a newer one has replaced.
+    // An `Undo` can arrive after a newer `Follow` of the same user. The follower
+    // then stays.
     const followsAgain = (): boolean => {
       const before = undone === undefined ? undefined : admin.getActivity(undone, undoer);
       if (before === undefined) return false;
@@ -192,11 +193,11 @@ export async function handleUndo(context: SiteInboxContext, undo: Undo): Promise
 }
 
 /**
- * The user whose follower an `Undo` takes away, or `undefined` when it undoes no
- * `Follow` of its sender's, or one of somebody unknown here.
+ * The user an undone `Follow` named. `undefined` when the `Undo` is of anything
+ * else, of another account's `Follow`, or of a `Follow` of nobody here.
  *
- * An `Undo` may embed the `Follow` or name it by id. One named by id is looked up
- * in the log, and asked of the sender's server only when the log does not have it.
+ * An `Undo` may embed the `Follow` or name it by id. An id is looked up in the log,
+ * and fetched from the sender's server only when the log does not have it.
  */
 async function undoneFollow(context: SiteInboxContext, undo: Undo): Promise<User | undefined> {
   const { actorId: undoer, objectId: undone } = undo;
@@ -228,12 +229,12 @@ function userFollowedIn(
 }
 
 /**
- * Handle a `Delete`: of a note, or of the sender's own account.
+ * Handle a `Delete` of a note or of the sender's own account.
  *
- * A `Delete` of a note is always logged, which is what takes the note off a page.
- * A note of the sender's that was stored for review goes with it, and so does the
- * approval of a quote. A `Delete` whose object is its own actor is how an instance
- * announces that an account is gone, which {@link withdrawAccount} acts on.
+ * The logged `Delete` of a note is what takes the note off a page. The note's
+ * stored comment, the edits of it and the approval of its quote are removed after
+ * that. An instance announces a deleted account with a `Delete` whose object is its
+ * own actor, which {@link withdrawAccount} handles.
  */
 export async function handleDelete(context: SiteInboxContext, activity: Delete): Promise<void> {
   const actor = activity.actorId;
@@ -246,7 +247,6 @@ export async function handleDelete(context: SiteInboxContext, activity: Delete):
   await logActivity(context, activity);
   if (actor === null || object === null) return;
   await context.data.replies?.deleted(actor.href, object.href);
-  // A quote its author deleted is no longer one this site vouches for.
   const revoked = await revokeQuotes(
     context.data.config.contentDir,
     (record) => record.quote === object.href && record.actor === actor.href,
@@ -256,14 +256,14 @@ export async function handleDelete(context: SiteInboxContext, activity: Delete):
 }
 
 /**
- * Whether an unverifiable delivery is the `Delete` of an account that is gone,
- * acted on here as a verified one is.
+ * Whether an unverifiable delivery is the `Delete` of an account that is gone. The
+ * account is then withdrawn here, as it is for a verified one.
  *
  * The key went with the account, so no signature on it can be checked. The
  * proof is the 410 Gone its own server answered for the key, which has to be
  * the actor's own document; no third party can make a live account's server
- * say that. It proves that the account is gone and nothing else the activity
- * says, so the activity's id is not kept.
+ * say that. It proves nothing else the activity says, so the activity's id is not
+ * kept.
  */
 export async function acceptGoneActorDelete(
   context: Context<FederationContextData>,
@@ -284,12 +284,11 @@ export async function acceptGoneActorDelete(
 }
 
 /**
- * Take everything an account that is gone sent off the site: its follows, whichever
- * inbox the announcement happened to reach, its likes and boosts, its replies and
- * quotes and the comments stored for them, and the approvals of its quotes.
+ * Take everything a deleted account sent off the site: its follows of any user
+ * here, likes, boosts, replies, quotes, stored comments and quote approvals.
  *
- * The log comes first, because a site that stops after it finishes the rest on its
- * next start. Nothing is logged for an account the site has nothing of.
+ * The log is written first. A site that stops after that finishes the rest on its
+ * next start. Nothing is logged for an account the site does not know.
  */
 async function withdrawAccount(
   context: Context<FederationContextData>,
@@ -328,8 +327,8 @@ async function withdrawAccount(
  * server too, as Mastodon insists of any activity: otherwise anybody could
  * obtain a stamp for somebody else's post. An approval is stored, then sent
  * as the `result` of an `Accept`; a refusal is a `Reject` and stores nothing.
- * Either way the answer comes from the post's author, to the requester. A request
- * that was undone, or whose quote was deleted, before it is handled gets none.
+ * Either way the answer comes from the post's author and goes to the requester. A
+ * request gets no answer when it was undone, or its quote deleted, first.
  */
 export async function handleQuoteRequest(
   context: SiteInboxContext,

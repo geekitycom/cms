@@ -930,7 +930,6 @@ describe('stopping the sweep', () => {
   });
 });
 
-/** A site that asks a moderator about every reply; its delivered line says that this one is shown. */
 const HOLD = {
   '_data/site.json': JSON.stringify({
     title: 'A Site',
@@ -1046,7 +1045,6 @@ describe('a fetched reply that its author edits', () => {
 describe('how many notes a sweep reads', () => {
   const answer = (parent: string, n: number): string => `${parent}0${String(n)}`;
 
-  /** Serve `parent` with `count` answers, which nobody answered. */
   function serveCrowd(parent: string, about: string, count: number): void {
     const ids = Array.from({ length: count }, (_unused, n) => answer(parent, n));
     serveNote(note(parent, about, 'A busy one.'), ids);
@@ -1107,7 +1105,8 @@ describe('how many notes a sweep reads', () => {
     const { cms } = await site();
     await cms.replyBackfill.sweep();
     const times = (id: string): number => requested.filter((url) => url === id).length;
-    // Fedify asks a server that refuses a signature a second time with the other kind.
+    // Fedify repeats a signed request with its other signature format after an
+    // error, a 404 included.
     assert.ok(times(missing) <= 2, `asked ${String(times(missing))} times`);
     assert.equal(creates(cms, twice).length, 1);
   });

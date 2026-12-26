@@ -67,20 +67,20 @@ export const BACKFILL_DEPTH = 4;
 /** How many pages of one collection are read. */
 export const BACKFILL_PAGES = 3;
 
-/** How many of the notes a collection lists are read at a time. */
+/** How many of the notes one collection lists are read in one turn of its thread. */
 export const BACKFILL_COLLECTION_NOTES = 100;
 
 /**
- * How many notes one thread may have read in a sweep: the ones whose collection
- * is read and the ones a collection lists. Below {@link BACKFILL_SWEEP_NOTES}, so
- * that a busy thread leaves something for the next.
+ * How many notes of one thread a sweep reads. Each reply whose collection is read
+ * counts, and so does each listed note. Below {@link BACKFILL_SWEEP_NOTES}, so that
+ * a busy thread leaves room for the next.
  */
 export const BACKFILL_THREAD_NOTES = 150;
 
-/** How many notes one sweep may read, whatever threads they are in. */
+/** How many notes one sweep reads across all threads. */
 export const BACKFILL_SWEEP_NOTES = 200;
 
-/** What a reply needs left to have its collection read: itself and one it lists. */
+/** The least that reading a reply's collection takes: the reply and one note it lists. */
 const NOTES_FOR_ONE_REPLY = 2;
 
 /** How long reading one note and its collection may take. */
@@ -109,11 +109,11 @@ export type RepliesRead =
       readonly kind: 'read';
       /** Every id the pages read listed, whether or not it was read. */
       readonly listed: ReadonlySet<string>;
-      /** The listed ones their own server answered 404 or 410 for. */
+      /** The listed ids whose own server answered 404 or 410. */
       readonly gone: ReadonlySet<string>;
-      /** How many of the listed ones were read or asked for. */
+      /** How many of the listed notes were read or requested. */
       readonly asked: number;
-      /** The listed one to go on after, when some were left for another time. */
+      /** The listed id to continue after next time, when some were left unread. */
       readonly resumeAfter?: string | undefined;
       /** The listed replies to the note that are public and could be read. */
       readonly notes: readonly FetchedNote[];
@@ -126,13 +126,12 @@ export type RepliesRead =
       readonly complete: boolean;
     };
 
-/** A reply the sweep found, by its note and its author. */
 type FetchedReply = Pick<FetchedNote, 'id' | 'actorId'>;
 
-/** Which of the notes a collection lists to read. */
+/** Which of a collection's listed notes to read. */
 export interface RepliesWindow {
   readonly limit: number;
-  /** The listed note to begin after. The first is the beginning when it is not listed. */
+  /** Start after this listed note. Start at the first when it is absent or not listed. */
   readonly after?: string | undefined;
 }
 
@@ -265,8 +264,9 @@ export function signedRepliesLoader(
       }
     }
 
-    // A server that pages its replies and lists none has none. One that gives a
-    // count, or neither items nor pages, may only have stopped listing them.
+    // An empty collection is trusted when it gives a count of 0, or gives no count
+    // but has a page. Otherwise its server may only have stopped listing the
+    // replies.
     const saysEmpty = count === 0 || (count === null && pages.length > 0);
     const last = ends.aborted ? ([...asked].at(-1) ?? after) : window.at(-1);
     const isAtEnd = last !== undefined && last === elsewhere.at(-1);
@@ -369,9 +369,9 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
   let untilStopped = new AbortController();
 
   /**
-   * Where a limit stopped the last read: by permalink the reply to begin the
-   * thread with, and by note id the listed note to go on after. A restart begins
-   * from the first again.
+   * Where a limit stopped the last read. By permalink, the reply to start the
+   * thread from. By note id, the listed note to continue after. A restart forgets
+   * both and starts from the first again.
    */
   const nextInThread = new Map<string, string>();
   const nextInCollection = new Map<string, string>();
@@ -400,8 +400,8 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
   }
 
   /**
-   * The threads that are due, the one that waited longest first, so that one the
-   * last sweep did not get to is not passed over again.
+   * The threads that are due, longest waiting first, so that a thread the last
+   * sweep did not reach is not skipped again.
    */
   function dueThreads(): { permalink: string; post: Document }[] {
     const now = config.now().getTime();
@@ -440,7 +440,7 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
     }
   }
 
-  /** Read a thread, `limit` notes of it at most. Returns how many it read. */
+  /** Read at most `limit` notes of a thread. Returns how many were read. */
   async function backfill(
     permalink: string,
     shown: readonly { id: string; depth: number }[],
@@ -497,7 +497,8 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
           createsOf(note.id).some((activity) => carriesNoteOf(activity, note.actorId)) ||
           heldComment(admin, note.id) !== undefined
         ) {
-          // Cut as the log cuts it, so a long note does not look edited.
+          // Cut to the log's size limit, as the stored copy was, so that a long
+          // note does not look edited.
           const now = isFetched(note) ? fitToLog(createOf(note)) : undefined;
           if (now !== undefined) await options.review?.edited(note.actorId, now);
           continue;
@@ -529,7 +530,7 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
     return used;
   }
 
-  /** Whether the site has this note only because a sweep read it, as {@link fetchedReplies} says. */
+  /** Whether the site has this note only because a sweep read it. */
   function isFetched({ id, actorId }: FetchedReply): boolean {
     const lines = createsOf(id).filter((activity) => activity.actorId === actorId);
     if (lines.length > 0) return lines.every(({ fetched }) => fetched);
@@ -549,10 +550,10 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
   }
 
   /**
-   * The replies that only the sweep knows of: those of `logged` that were fetched,
-   * and the post's stored comments `picks` says yes for that have no log line,
-   * because an earlier sweep took it. A delivered reply has a line that says so,
-   * and an imported one is not the sweep's.
+   * The replies the site has only because a sweep read them: the fetched ones in
+   * `logged`, and the post's stored comments that `picks` accepts and that have no
+   * log line. Such a comment remains when a removal was interrupted after its line
+   * went. An imported comment is left out.
    */
   function fetchedReplies(
     permalink: string,
@@ -584,9 +585,9 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
   }
 
   /**
-   * Remove fetched replies and every fetched reply under them, which nothing would
-   * show. The log lines go first: a stored comment left without one is found again
-   * by the next sweep.
+   * Remove fetched replies and every fetched reply below them, which would no
+   * longer be shown. The log lines are removed first. If the site stops before the
+   * comments are removed, the next sweep finds them by their missing lines.
    */
   async function remove(permalink: string, replies: readonly FetchedReply[]): Promise<void> {
     const gone = new Map<string, FetchedReply>();

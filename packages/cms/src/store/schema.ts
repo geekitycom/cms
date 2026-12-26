@@ -669,7 +669,6 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
   },
   {
-    // What takes something back, and what an account has a comment for.
     version: 39,
     sql: `
       CREATE INDEX ap_inbox_withdrawals ON ap_inbox (id) WHERE activity_type IN ('Undo', 'Delete');

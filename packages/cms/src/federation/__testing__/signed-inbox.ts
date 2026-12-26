@@ -60,7 +60,10 @@ export const posted: { readonly url: string; readonly type: unknown }[] = [];
 export const VERIFYING_READS = 2;
 const redirects = new Map<string, { to: string; ownReads: number }>();
 
-/** What answers a GET of a URL in place of what is there, until the next test. */
+/**
+ * What answers a GET of a URL until the next test. `undefined` leaves it to the
+ * actors and `web`.
+ */
 export const answers = new Map<
   string,
   () => Response | undefined | Promise<Response | undefined>

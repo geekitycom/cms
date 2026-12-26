@@ -2,8 +2,8 @@ import { removeInboxActivities } from './records.ts';
 import type { FederationRecords } from './records.ts';
 
 /**
- * How many `Undo` and `Delete` activities of things the site does not have are
- * kept, in case what they take back arrives.
+ * How many `Undo` and `Delete` activities that name nothing in the log are kept, in
+ * case what they name arrives.
  */
 export const MAX_UNMATCHED_WITHDRAWALS = 2000;
 
@@ -11,9 +11,9 @@ export const MAX_UNMATCHED_WITHDRAWALS = 2000;
 const DROPPED_AT_ONCE = 500;
 
 /**
- * Drop the oldest withdrawals that take back nothing in the log, once there are
- * more than {@link MAX_UNMATCHED_WITHDRAWALS}. One that takes something back stays,
- * because it is what keeps that off the page.
+ * Drop the oldest `Undo` and `Delete` activities that name nothing in the log, once
+ * there are more than {@link MAX_UNMATCHED_WITHDRAWALS}. One that names something
+ * stays, because it keeps that off the page.
  */
 export async function dropOldestUnmatched(records: FederationRecords): Promise<void> {
   const excess = records.admin.countUnmatchedWithdrawals() - MAX_UNMATCHED_WITHDRAWALS;

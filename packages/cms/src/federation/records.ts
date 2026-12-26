@@ -193,9 +193,9 @@ export function readFollowers(contentDir: string, username: string): Follower[] 
  * follow time — a repeated or redelivered `Follow` refreshes the name and the
  * avatar and nothing else.
  *
- * `stands` is asked while the file is locked, and nothing is recorded when it says
- * no: an `Undo` is logged before it takes the follower out of the file, so either
- * it is seen here or it comes for the follower next.
+ * `stands` is called while the file is locked. When it returns false, nothing is
+ * recorded. An `Undo` is logged before it removes the follower, so `stands` sees it
+ * or the removal follows.
  */
 export function addFollower(
   records: FederationRecords,
@@ -264,7 +264,8 @@ export async function addFollower(
  * actor whether or not the file held it, so a row left over from a file that
  * was edited by hand cannot go on being delivered to.
  *
- * `follows` is asked while the file is locked, and an actor it says yes for stays.
+ * `follows` is called while the file is locked. When it returns true, the follower
+ * stays.
  */
 export async function removeFollower(
   records: FederationRecords,
@@ -380,7 +381,8 @@ export function* inboxLines(contentDir: string): Generator<InboxLine, void, unde
  * dropped too. A `Create` that names its note by id alone is kept as a record.
  *
  * A `Create` of a note a moderator deleted is dropped as well, and so is an
- * activity its sender has taken back already, as {@link isWithdrawn} reads it.
+ * activity that {@link isWithdrawn} says its sender took back. A `Follow` that
+ * {@link replacedByFollow} finds rows for is logged in their place.
  *
  * An activity delivered again is not logged again: the line it has stays as it
  * was, and that row comes back with `repeat` set. {@link earlierRow} says what
@@ -456,7 +458,10 @@ function earlierRow(admin: AdminStore, row: NewInboxActivity): InboxActivity | u
   return created ?? (row.activityId === null ? undefined : admin.findInboxActivity(row));
 }
 
-/** A `Create`, with the words of the fetched copy it replaces when its author wrote those later. */
+/**
+ * The delivered `Create`, with the words of the fetched copy it replaces when the
+ * copy has the later date.
+ */
 function withNewerWords(json: string, fetchedCopy: string): string {
   const at = revisedAt(fetchedCopy);
   const html = editedNoteOf(fetchedCopy)?.html;
@@ -497,14 +502,12 @@ function isRefused(row: NewInboxActivity, refused: RefusedNotes): boolean {
 }
 
 /**
- * Whether the sender of an activity took it back before it arrived: with an
- * `Undo` or a `Delete` of the activity, of the note it creates or of the quote it
- * asks approval for. An activity with a new id is a new one, and so is a `Follow`
- * that {@link replacedByFollow} finds something for.
+ * Whether the sender already took this activity back. It did when it undid or
+ * deleted the activity, the note it creates or the quote it asks approval for. An
+ * `Undo` or a `Delete` is never taken back.
  *
- * What an account sends after it deleted itself is a new sender's, but a post it
- * published before then went with the account. One the site fetched is on its
- * author's server now, so its date does not count.
+ * An activity published before its account deleted itself counts as taken back too.
+ * A fetched note is exempt, because its author's server still serves it.
  */
 function isWithdrawn(admin: AdminStore, row: NewInboxActivity): boolean {
   if (WITHDRAWALS.has(row.activityType)) return false;
@@ -516,16 +519,17 @@ function isWithdrawn(admin: AdminStore, row: NewInboxActivity): boolean {
 }
 
 /**
- * How long a `Follow` that comes again under an id its sender has undone is the
- * old one, late or delivered twice. Fedify answers a repeated id by itself for as
- * long.
+ * How long after the last `Follow` with its id a repeated `Follow` still counts as
+ * the undone one. Without that row, the time runs from the last `Undo`. Fedify
+ * drops a repeated activity id for the same length of time.
  */
 const FOLLOW_REPEAT_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The lines that a new `Follow` takes the place of: the last one with its id and
- * the `Undo` of it. Some servers name a follow by the two accounts, so somebody
- * who follows again sends an id that was undone. None for any other activity.
+ * The rows a new `Follow` replaces: the logged `Follow` with the same id and every
+ * `Undo` of it. Empty for any other activity, for a `Follow` nobody undid and
+ * within {@link FOLLOW_REPEAT_MS}. Misskey builds the id from the two accounts, so
+ * following again sends the id that was undone.
  */
 function replacedByFollow(admin: AdminStore, row: NewInboxActivity): readonly InboxActivity[] {
   if (row.activityType !== 'Follow' || row.activityId === null) return [];
@@ -540,7 +544,6 @@ function replacedByFollow(admin: AdminStore, row: NewInboxActivity): readonly In
 
 const WITHDRAWALS: ReadonlySet<string> = new Set(['Undo', 'Delete']);
 
-/** The quote a `QuoteRequest` is about, which it names as its `instrument`. */
 function quoteAskedFor(row: NewInboxActivity): string | null {
   return row.activityType === 'QuoteRequest' ? instrumentOf(row.json) : null;
 }
@@ -554,9 +557,8 @@ function embedsUnownedNote(row: NewInboxActivity): boolean {
 }
 
 /**
- * Take logged activities out of the log and the index: what a fetched reply
- * the remote server no longer lists comes to. Every line an activity has goes,
- * in whichever month it is.
+ * Take logged activities out of the log and the index. Every line an activity has
+ * goes, in whichever month it is.
  */
 export async function removeInboxActivities(
   records: FederationRecords,
@@ -634,11 +636,10 @@ export async function removeNote(
 export interface NoteRevision {
   readonly html?: string;
   readonly review?: ReviewMark;
-  /** The date of the newest edit the site has heard of, whether or not it shows it. */
+  /** The date of the newest edit received, whether or not the site shows that edit. */
   readonly updated?: string;
 }
 
-/** Change an account's note in its log line and in the index. */
 export async function reviseNote(
   records: FederationRecords,
   note: { readonly id: string; readonly actor: string },
@@ -710,12 +711,12 @@ export async function removeRefusedLines(
 }
 
 /**
- * Log that an account deleted itself, which takes everything else it sent out of
- * the index. Returns what that was. `repeat` says that the log had the `Delete`
- * already and nothing after it, so no line was written.
+ * Log that an account deleted itself, which removes everything it sent before from
+ * the index. Returns the removed rows. `repeat` is true when the log already ends
+ * with this account's `Delete`, and then no line is written.
  *
- * The line names the account and has none of what the activity carried. The
- * account's older lines go with {@link removeLinesOfDeleted}.
+ * The line holds the account and the activity's id, and nothing else the activity
+ * carried. {@link removeLinesOfDeleted} removes the account's older lines.
  */
 export async function logAccountDelete(
   { admin, contentDir }: FederationRecords,
@@ -749,12 +750,12 @@ export async function logAccountDelete(
 }
 
 /**
- * Take the lines of these accounts from before their `Delete` out of the log.
- * The index has dropped them already, so a line goes when it is not the one the
- * index has, or when the index takes no line like it.
+ * Remove the log lines these accounts sent before their `Delete`. The index no
+ * longer has those rows. A line is removed when the index has no row for it with
+ * the same `receivedAt`, or when {@link inboxRowFrom} makes no row of it.
  *
- * With `earlier`, the rows the index had, only the months they can be in are read.
- * A line the index never had can then stay until the next start finds it.
+ * `earlier` is the rows the index had. With it, only the months those rows can be
+ * in are read, so a line that never had a row stays until the next start.
  */
 export async function removeLinesOfDeleted(
   { admin, contentDir }: FederationRecords,
@@ -786,8 +787,8 @@ function withLogLock<T>(contentDir: string, task: () => T | Promise<T>): Promise
 }
 
 /**
- * {@link rewriteLines} for the lines that have a row. A line {@link inboxRowFrom}
- * makes no row of is kept.
+ * {@link rewriteLines} for the lines that {@link inboxRowFrom} makes a row of. Any
+ * other line is kept.
  */
 function rewriteLog(
   files: readonly string[],
@@ -800,10 +801,10 @@ function rewriteLog(
 }
 
 /**
- * Pass every line of these month files through `next`, which keeps it, replaces
- * it or, by returning `undefined`, removes it. Every file is read before any is
- * written, and one nothing changed in is not written. A line that is kept keeps
- * its bytes. Needs the log's lock.
+ * Pass every line of these month files through `next`, which keeps it, replaces it
+ * or, by returning `undefined`, removes it. Every file is read before any is
+ * written, and a file without changes is not written. A kept line keeps its bytes.
+ * The caller holds the log's lock.
  */
 function rewriteLines(
   files: readonly string[],
@@ -878,8 +879,8 @@ export interface FederationIndexReport {
   /** The month files that still hold a note a moderator deleted, for {@link removeRefusedLines}. */
   refusedIn: readonly string[];
   /**
-   * The accounts whose `Delete` of themselves has older lines of theirs before it
-   * in the log, for {@link removeLinesOfDeleted}.
+   * The accounts with log lines from before they deleted themselves, for
+   * {@link removeLinesOfDeleted}.
    */
   deletedWithLines: readonly string[];
 }
@@ -899,8 +900,8 @@ export interface FederationIndexReport {
  * parse throws with the file named and leaves the index exactly as it was,
  * rather than emptying it and then failing.
  *
- * A note a moderator deleted is left out, should its line still be there, and so
- * is what an account sent before it deleted itself.
+ * A note a moderator deleted is left out when its line is still in the log. So is
+ * everything an account sent before it deleted itself.
  */
 export function rebuildFederationIndexes(records: FederationRecords): FederationIndexReport {
   const { admin, contentDir } = records;

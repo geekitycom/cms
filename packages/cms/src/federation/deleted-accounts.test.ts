@@ -1,4 +1,4 @@
-/** What a site keeps of an account once the account has deleted itself. */
+/** What the site keeps of an account that deleted itself. */
 import assert from 'node:assert/strict';
 import { appendFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -59,7 +59,7 @@ async function deleteAccount(box: Site, from: Peer = ADA): Promise<void> {
   await deliver(box, from, deletion(from));
 }
 
-/** The account's server answers that the account, and its key with it, is gone. */
+/** Deliver the `Delete` while the account's server answers 410 for the account and its key. */
 async function deleteAccountWithItsKey(box: Site): Promise<Site> {
   const again = await restart(box);
   later(again);
@@ -85,7 +85,7 @@ function commentWords(box: Site): string[] {
   return comments(box).map((one) => one.content.markdown);
 }
 
-/** Everything the content directory publishes about the conversation, as text. */
+/** Every file under `_data`, as one text. */
 async function published(box: Site): Promise<string> {
   const files = await readdir(path.join(box.contentDir, '_data'), {
     recursive: true,
@@ -194,7 +194,7 @@ describe('an account’s Delete of itself', () => {
 });
 
 describe('an account’s Delete the site did not finish', () => {
-  /** The files as they are when the site stops as soon as it has logged the Delete. */
+  /** A site that stopped right after it logged the `Delete`. */
   async function stopped(rule: FediverseReplyRule): Promise<Site> {
     const box = await everything(rule);
     return await restart(box, async () => {
