@@ -37,6 +37,7 @@ import type { Quote, Reply } from '../store/inbox-replies.ts';
 import { messageOf } from '../util/errors.ts';
 import { createSerialQueue } from '../util/queue.ts';
 import { absoluteUrl } from '../util/url.ts';
+import { dropCommentsOfDeleted, finishWithdrawals } from './deleted-accounts.ts';
 import { dropEdits, editKey, rewordUnapproved, setWords } from './note-edits.ts';
 import { objectIdsOf, readObjectIds } from './object-ids.ts';
 import { readAllQuoteAuthorizations } from './quotes.ts';
@@ -79,7 +80,10 @@ export interface ReplyReview {
   received(activity: LoggedActivity): Promise<void>;
   /** Decide a quote the site has just approved, when its note is here. */
   quoteApproved(noteId: string): Promise<void>;
+  /** Drop an account's note, with the edits of it that wait. An imported reply is one too. */
   deleted(actorId: string, objectId: string): Promise<void>;
+  /** Drop everything of an account that deleted itself, once the log says that it did. */
+  accountDeleted(actorId: string): Promise<void>;
   /**
    * Take the new words of a reply or a quote. When the rule is that every reply
    * waits and the note is shown, the edit waits too and the page keeps its
@@ -90,9 +94,9 @@ export interface ReplyReview {
   /** Decide the replies that arrived before this document did. */
   documentChanged(document: Document): Promise<void>;
   /**
-   * Finish the deletes a stop interrupted and drop the comments whose note is
-   * not addressed to the public, then decide what is undecided in the
-   * background.
+   * Finish the deletes a stop interrupted, a moderator's and an author's, and
+   * drop the comments whose note is not addressed to the public, then decide
+   * what is undecided in the background.
    */
   start(): Promise<void>;
   stop(): void;
@@ -107,6 +111,8 @@ export interface CreateReplyReviewOptions {
   readonly notices: Pick<CommentNotices, 'pending' | 'published'>;
   /** The month files the boot found a refused note in. */
   readonly refusedIn: readonly string[];
+  /** The accounts the boot found lines for from before they deleted themselves. */
+  readonly deletedWithLines: readonly string[];
 }
 
 export function createReplyReview(options: CreateReplyReviewOptions): ReplyReview {
@@ -164,9 +170,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
 
   function heldFrom(actorId: string, noteId: string): PostComment | undefined {
     const held = heldComment(admin, noteId);
-    return held !== undefined && held.migrated !== true && held.actor === actorId
-      ? held
-      : undefined;
+    return held?.actor === actorId ? held : undefined;
   }
 
   /**
@@ -523,6 +527,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     async start() {
       stopped = false;
       await queue.run(finishDeletes);
+      await queue.run(() => finishWithdrawals(records, options.deletedWithLines));
       await queue.run(dropPrivateComments);
       void settleInBackground(() => settle(admin.listUndecidedTargets()));
       void settleInBackground(() => settleQuotes(() => true));
@@ -538,6 +543,10 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       await queue.run(async () => {
         await forget(actorId, objectId);
       });
+    },
+
+    async accountDeleted(actorId) {
+      await queue.run(() => dropCommentsOfDeleted(records, actorId));
     },
 
     async edited(actorId, json) {

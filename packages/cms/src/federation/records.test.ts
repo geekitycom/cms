@@ -785,7 +785,12 @@ describe('rebuilding the indexes from the files', () => {
     openStores.push(empty);
     const report = rebuildFederationIndexes({ ...site, admin: empty });
 
-    assert.deepEqual(report, { followers: 1, activities: 2, refusedIn: [] });
+    assert.deepEqual(report, {
+      followers: 1,
+      activities: 2,
+      refusedIn: [],
+      deletedWithLines: [],
+    });
     assert.deepEqual(empty.listFollowers(), before.followers);
     assert.deepEqual(empty.listInboxActivities(), before.inbox);
   });

@@ -202,6 +202,11 @@ other words, which is decided again. The server matches arrivals as follows:
   reaction. The server matches the inbox line's actor against the stored
   comment's `actor`.
 
+When the author of an imported fediverse reply sends a `Delete` of it, the site
+deletes the stored comment. The sender must be the stored comment's `actor`. A
+comment with no `actor` stays. When the account itself is deleted, its imported
+likes and boosts go too.
+
 An answer to an imported fediverse note threads under the imported comment. The
 backfill reads that note's `replies` collection by its `origin`.
 
@@ -348,7 +353,8 @@ moderated like any other comment:
   finishes the delete at its next start.
 - When its author sends an `Update` while it waits, the stored copy takes the
   new words and the moderators get a notice with them. When its author sends a
-  `Delete`, the stored copy goes.
+  `Delete` of the reply or of the account, the stored copy goes, also after it was
+  approved.
 
 **Quotes.** The site approves a request to quote a post at once, whatever the
 rule says, so other servers can show the quote (see
@@ -528,7 +534,7 @@ Across all of them:
 - Each activity is told once. A remote server that delivers the same like,
   follow or reply again sends nothing more.
 - An `Undo` of a like, boost, follow or quote request, or a `Delete` of the
-  quoting post, takes the item out of any digest not yet sent. A message
+  quoting post or of the account, takes the item out of any digest not yet sent. A message
   already sent as it arrived cannot be recalled.
 
 A user with no email address gets none of these. The

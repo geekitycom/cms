@@ -10,9 +10,10 @@ import {
   Question,
 } from '@fedify/vocab';
 
-import type { AdminStore, InboxActivity } from '../store/admin-store.ts';
+import type { AdminStore, InboxActivity, PostComment } from '../store/admin-store.ts';
 import type { ResolvedConfig } from '../config.ts';
 import type { Document } from '../content/document.ts';
+import { repliesKey } from '../content/guids.ts';
 import type { CatalogReader } from '../content/store.ts';
 import type { NotificationTimers } from '../notifications/digest.ts';
 import { systemNotificationTimers } from '../notifications/digest.ts';
@@ -98,6 +99,9 @@ export type RepliesRead =
        */
       readonly complete: boolean;
     };
+
+/** A reply the sweep found, by its note and its author. */
+type FetchedReply = Pick<FetchedNote, 'id' | 'actorId'>;
 
 /** Read one note's replies. */
 export type RepliesLoader = (noteId: string, signal: AbortSignal) => Promise<RepliesRead>;
@@ -242,7 +246,7 @@ export interface CreateReplyBackfillOptions {
   readonly config: Pick<ResolvedConfig, 'now' | 'contentDir' | 'dataDir'>;
   readonly settings: Pick<SettingsRegistry, 'values'>;
   readonly load: RepliesLoader;
-  readonly review?: Pick<ReplyReview, 'decide' | 'received'> | undefined;
+  readonly review?: Pick<ReplyReview, 'decide' | 'received' | 'deleted'> | undefined;
   /** Told the author of every reply logged, so the thread can name them. */
   readonly heard?: ((actorId: string) => void) | undefined;
   /** Defaults to the real interval timer. */
@@ -290,7 +294,8 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
       // again on every sweep.
       admin.setState(key, now.toISOString());
 
-      await backfill(level(conversation.thread(post, site).replies), signal);
+      const shown = level(conversation.thread(post, site).replies);
+      await backfill(post.permalink, shown, signal);
     }
   }
 
@@ -311,17 +316,22 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
     }
   }
 
+  async function read(noteId: string, signal: AbortSignal): Promise<RepliesRead> {
+    try {
+      return await load(noteId, signal);
+    } catch (thrown) {
+      return { kind: 'failed', reason: messageOf(thrown) };
+    }
+  }
+
   async function backfill(
+    permalink: string,
     queue: { id: string; depth: number }[],
     signal: AbortSignal,
   ): Promise<void> {
+    const asked = new Set(queue.map(({ id }) => id));
     for (let parent = queue.shift(); parent !== undefined; parent = queue.shift()) {
-      let found: RepliesRead;
-      try {
-        found = await load(parent.id, signal);
-      } catch (thrown) {
-        found = { kind: 'failed', reason: messageOf(thrown) };
-      }
+      const found = await read(parent.id, signal);
       if (signal.aborted) return;
 
       if (found.kind === 'failed') {
@@ -331,7 +341,10 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
         continue;
       }
       if (found.kind === 'gone') {
-        await remove(createsOf(parent.id).filter((activity) => activity.fetched));
+        await remove(
+          permalink,
+          fetchedReplies(permalink, createsOf(parent.id), ({ origin }) => origin === parent.id),
+        );
         continue;
       }
 
@@ -349,15 +362,27 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
         if (logged === undefined) continue;
         await options.review?.received(logged);
         options.heard?.(note.actorId);
-        if (parent.depth < BACKFILL_DEPTH) queue.push({ id: note.id, depth: parent.depth + 1 });
+        if (parent.depth < BACKFILL_DEPTH) {
+          asked.add(note.id);
+          queue.push({ id: note.id, depth: parent.depth + 1 });
+        }
       }
 
+      const answers = fetchedRepliesTo(permalink, parent.id);
       if (found.complete) {
         await remove(
-          fetchedRepliesTo(parent.id).filter(
-            (activity) => activity.objectId !== null && !found.listed.has(activity.objectId),
-          ),
+          permalink,
+          answers.filter(({ id }) => !found.listed.has(id)),
         );
+      }
+      // One that waits for review is asked about only here. A collection can go on
+      // listing a note that is gone.
+      const readable = new Set(found.notes.map(({ id }) => id));
+      for (const reply of answers) {
+        if (!found.listed.has(reply.id) || readable.has(reply.id) || asked.has(reply.id)) continue;
+        const { kind } = await read(reply.id, signal);
+        if (signal.aborted) return;
+        if (kind === 'gone') await remove(permalink, [reply]);
       }
     }
   }
@@ -373,29 +398,67 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
     return activity.actorId === actorId && ownNoteOf(activity.json) !== undefined;
   }
 
-  function fetchedRepliesTo(noteId: string): InboxActivity[] {
-    return admin
-      .listActivitiesAbout([noteId])
-      .filter(
-        (activity) =>
-          activity.fetched && activity.activityType === 'Create' && activity.inReplyTo === noteId,
-      );
+  /**
+   * The replies that only the sweep knows of: those of `logged` that were fetched,
+   * and the post's stored comments `picks` says yes for that have no log line,
+   * because an earlier sweep took it. A delivered reply has a line that says so,
+   * and an imported one is not the sweep's.
+   */
+  function fetchedReplies(
+    permalink: string,
+    logged: readonly InboxActivity[],
+    picks: (comment: PostComment) => boolean,
+  ): FetchedReply[] {
+    const rows = logged.flatMap(({ fetched, objectId, actorId }) =>
+      fetched && objectId !== null ? [{ id: objectId, actorId }] : [],
+    );
+    const stored = admin.listCommentsFor(permalink).flatMap((comment) => {
+      const { source, kind, migrated, origin, actor } = comment;
+      if (source !== 'activitypub' || kind !== 'reply' || migrated === true) return [];
+      if (origin === undefined || actor === undefined || !picks(comment)) return [];
+      const isLogged = createsOf(origin).some((activity) => activity.actorId === actor);
+      return isLogged ? [] : [{ id: origin, actorId: actor }];
+    });
+    return [...rows, ...stored];
   }
 
-  /** Remove fetched replies and every fetched reply under them, which nothing would show. */
-  async function remove(activities: readonly InboxActivity[]): Promise<void> {
-    const gone = new Map<number, InboxActivity>();
-    let frontier = [...activities];
+  function fetchedRepliesTo(permalink: string, noteId: string): FetchedReply[] {
+    const key = repliesKey(noteId);
+    return fetchedReplies(
+      permalink,
+      admin
+        .listActivitiesAbout([noteId])
+        .filter(({ activityType, inReplyTo }) => activityType === 'Create' && inReplyTo === noteId),
+      ({ inReplyTo }) => inReplyTo === noteId || inReplyTo === key,
+    );
+  }
+
+  /**
+   * Remove fetched replies and every fetched reply under them, which nothing would
+   * show. The log lines go first: a stored comment left without one is found again
+   * by the next sweep.
+   */
+  async function remove(permalink: string, replies: readonly FetchedReply[]): Promise<void> {
+    const gone = new Map<string, FetchedReply>();
+    let frontier = replies;
     while (frontier.length > 0) {
-      const next: InboxActivity[] = [];
-      for (const activity of frontier) {
-        if (gone.has(activity.id) || activity.objectId === null) continue;
-        gone.set(activity.id, activity);
-        next.push(...fetchedRepliesTo(activity.objectId));
+      const next: FetchedReply[] = [];
+      for (const reply of frontier) {
+        const identity = `${reply.id} ${reply.actorId}`;
+        if (gone.has(identity)) continue;
+        gone.set(identity, reply);
+        next.push(...fetchedRepliesTo(permalink, reply.id));
       }
       frontier = next;
     }
-    await removeInboxActivities(records, [...gone.values()]);
+    const removed = [...gone.values()];
+    await removeInboxActivities(
+      records,
+      removed.flatMap(({ id, actorId }) =>
+        createsOf(id).filter((activity) => activity.fetched && activity.actorId === actorId),
+      ),
+    );
+    for (const { id, actorId } of removed) await options.review?.deleted(actorId, id);
   }
 
   return {

@@ -24,12 +24,14 @@ import {
 import { messageOf } from '../util/errors.ts';
 import { nonEmptyStringOrNull } from '../util/forms.ts';
 import { isRecord } from '../util/guards.ts';
-import { reviewMark } from '../store/inbox.ts';
+import { isAccountDelete, reviewMark } from '../store/inbox.ts';
 import {
   activityObject,
   editedNoteOf,
+  instrumentOf,
   isPublicActivity,
   ownNoteOf,
+  publishedAt,
   REPLY_ACTIVITY_TYPE,
   reviewTargetOf,
   uriOf,
@@ -189,18 +191,35 @@ export function readFollowers(contentDir: string, username: string): Follower[] 
  * as the index is, and an actor already in it keeps its place and its original
  * follow time — a repeated or redelivered `Follow` refreshes the name and the
  * avatar and nothing else.
+ *
+ * `stands` is asked while the file is locked, and nothing is recorded when it says
+ * no: an `Undo` is logged before it takes the follower out of the file, so either
+ * it is seen here or it comes for the follower next.
  */
+export function addFollower(
+  records: FederationRecords,
+  username: string,
+  follower: Omit<NewFollower, 'username'>,
+): Promise<Follower>;
+export function addFollower(
+  records: FederationRecords,
+  username: string,
+  follower: Omit<NewFollower, 'username'>,
+  stands: () => boolean,
+): Promise<Follower | undefined>;
 export async function addFollower(
   records: FederationRecords,
   username: string,
   follower: Omit<NewFollower, 'username'>,
-): Promise<Follower> {
+  stands: () => boolean = () => true,
+): Promise<Follower | undefined> {
   const { admin, contentDir, dataDir } = records;
   const file = followersFile(contentDir, username);
   const unreadable = unreadableId(follower);
   if (unreadable !== undefined) throw new Error(`Not followed: ${unreadable}`);
 
   return await withCrossProcessLock(file, async () => {
+    if (!stands()) return undefined;
     const held = readFollowers(contentDir, username);
     const existing = held.find((entry) => entry.actorId === follower.actorId);
     const stored: Follower = {
@@ -243,16 +262,20 @@ export async function addFollower(
  * Returns whether anything was there to forget. The index is emptied of the
  * actor whether or not the file held it, so a row left over from a file that
  * was edited by hand cannot go on being delivered to.
+ *
+ * `follows` is asked while the file is locked, and an actor it says yes for stays.
  */
 export async function removeFollower(
   records: FederationRecords,
   username: string,
   actorId: string,
+  follows: () => boolean = () => false,
 ): Promise<boolean> {
   const { admin, contentDir, dataDir } = records;
   const file = followersFile(contentDir, username);
 
   return await withCrossProcessLock(file, async () => {
+    if (follows()) return false;
     const held = readFollowers(contentDir, username);
     const next = held.filter((entry) => entry.actorId !== actorId);
     const unfollowed = next.length !== held.length;
@@ -355,7 +378,8 @@ export function* inboxLines(contentDir: string): Generator<InboxLine, void, unde
  * a note which is not its sender's own, as {@link ownNoteOf} reads it, is
  * dropped too. A `Create` that names its note by id alone is kept as a record.
  *
- * A `Create` of a note a moderator deleted is dropped as well.
+ * A `Create` of a note a moderator deleted is dropped as well, and so is an
+ * activity its sender has taken back already, as {@link isWithdrawn} reads it.
  *
  * An activity delivered again is not logged again: the line it has stays as it
  * was, and that row comes back with `repeat` set. {@link earlierRow} says what
@@ -392,6 +416,7 @@ export async function appendInboxActivity(
 
   return await withLogLock(contentDir, async () => {
     if (isRefused(row, readRefusedNotes(contentDir))) return undefined;
+    if (isWithdrawn(admin, row)) return undefined;
 
     const earlier = earlierRow(admin, row);
     if (earlier !== undefined && (fetched || !earlier.fetched)) return { ...earlier, repeat: true };
@@ -460,6 +485,31 @@ function isReviewed(row: NewInboxActivity): boolean {
 
 function isRefused(row: NewInboxActivity, refused: RefusedNotes): boolean {
   return row.activityType === REPLY_ACTIVITY_TYPE && refused.has(row.objectId, row.actorId);
+}
+
+/**
+ * Whether the sender of an activity took it back before it arrived: with an
+ * `Undo` or a `Delete` of the activity, of the note it creates or of the quote it
+ * asks approval for. An activity with a new id is a new one.
+ *
+ * What an account sends after it deleted itself is a new sender's, but a post it
+ * published before then went with the account. One the site fetched is on its
+ * author's server now, so its date does not count.
+ */
+function isWithdrawn(admin: AdminStore, row: NewInboxActivity): boolean {
+  if (WITHDRAWALS.has(row.activityType)) return false;
+  const deletedAt = row.fetched === true ? undefined : admin.accountDeletedAt(row.actorId);
+  if (deletedAt !== undefined && publishedAt(row.json) <= Date.parse(deletedAt)) return true;
+  const said = row.activityType === REPLY_ACTIVITY_TYPE ? row.objectId : quoteAskedFor(row);
+  const ids = [row.activityId, said].filter((id) => id !== null);
+  return ids.length > 0 && admin.isTakenBack(ids, row.actorId);
+}
+
+const WITHDRAWALS: ReadonlySet<string> = new Set(['Undo', 'Delete']);
+
+/** The quote a `QuoteRequest` is about, which it names as its `instrument`. */
+function quoteAskedFor(row: NewInboxActivity): string | null {
+  return row.activityType === 'QuoteRequest' ? instrumentOf(row.json) : null;
 }
 
 function embedsUnownedNote(row: NewInboxActivity): boolean {
@@ -622,26 +672,101 @@ export async function removeRefusedLines(
   });
 }
 
+/**
+ * Log that an account deleted itself, which takes everything else it sent out of
+ * the index. Returns what that was. `repeat` says that the log had the `Delete`
+ * already and nothing after it, so no line was written.
+ *
+ * The line names the account and has none of what the activity carried. The
+ * account's older lines go with {@link removeLinesOfDeleted}.
+ */
+export async function logAccountDelete(
+  { admin, contentDir }: FederationRecords,
+  account: { readonly actorId: string; readonly activityId: string | null },
+  recipient: string | null,
+): Promise<{ readonly earlier: readonly InboxActivity[]; readonly repeat: boolean }> {
+  const { actorId, activityId } = account;
+  const line: InboxLine = {
+    receivedAt: admin.now().toISOString(),
+    recipient,
+    fetched: false,
+    review: null,
+    json: JSON.stringify({
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      ...(activityId === null ? {} : { id: activityId }),
+      type: 'Delete',
+      actor: actorId,
+      object: actorId,
+    }),
+  };
+  return await withLogLock(contentDir, () => {
+    const earlier = admin.listActivitiesBy(actorId);
+    if (earlier.length === 1 && earlier.every(isAccountDelete)) {
+      return { earlier: [], repeat: true };
+    }
+    appendJsonLineSync(inboxFile(contentDir, line.receivedAt), inboxJson(line));
+    const row = inboxRowFrom(line);
+    if (row !== undefined) admin.logInboxActivity(row);
+    return { earlier, repeat: false };
+  });
+}
+
+/**
+ * Take the lines of these accounts from before their `Delete` out of the log.
+ * The index has dropped them already, so a line goes when it is not the one the
+ * index has, or when the index takes no line like it.
+ */
+export async function removeLinesOfDeleted(
+  { admin, contentDir }: FederationRecords,
+  actorIds: readonly string[],
+): Promise<void> {
+  if (actorIds.length === 0) return;
+  const deleted = new Set(actorIds);
+  await withLogLock(contentDir, () => {
+    rewriteLines(inboxFiles(contentDir), (line) => {
+      const actorId = senderOf(line);
+      if (actorId === null || !deleted.has(actorId)) return line;
+      const row = inboxRowFrom(line);
+      const held = row === undefined ? undefined : admin.findInboxActivity(row);
+      return held !== undefined && held.receivedAt === line.receivedAt ? line : undefined;
+    });
+  });
+}
+
+function senderOf(line: InboxLine): string | null {
+  const activity: unknown = JSON.parse(line.json);
+  return isRecord(activity) ? uriOf(activity['actor']) : null;
+}
+
 /** One lock for every month, because an activity can have its line in any of them. */
 function withLogLock<T>(contentDir: string, task: () => T | Promise<T>): Promise<T> {
   return withCrossProcessLock(inboxDirectory(contentDir), task);
 }
 
 /**
- * Pass every line of these month files that has a row through `change`, which
- * keeps it, replaces it or, by returning `undefined`, removes it. A line
- * {@link inboxRowFrom} makes no row of is kept. Every file is read before any is
- * written, and one nothing changed in is not written. A line that is kept keeps
- * its bytes. Needs the log's lock.
+ * {@link rewriteLines} for the lines that have a row. A line {@link inboxRowFrom}
+ * makes no row of is kept.
  */
 function rewriteLog(
   files: readonly string[],
   change: (line: InboxLine, row: NewInboxActivity) => InboxLine | undefined,
 ): void {
-  const next = (line: InboxLine): InboxLine | undefined => {
+  rewriteLines(files, (line) => {
     const row = inboxRowFrom(line);
     return row === undefined ? line : change(line, row);
-  };
+  });
+}
+
+/**
+ * Pass every line of these month files through `next`, which keeps it, replaces
+ * it or, by returning `undefined`, removes it. Every file is read before any is
+ * written, and one nothing changed in is not written. A line that is kept keeps
+ * its bytes. Needs the log's lock.
+ */
+function rewriteLines(
+  files: readonly string[],
+  next: (line: InboxLine) => InboxLine | undefined,
+): void {
   const changed = files.filter((file) => {
     let differs = false;
     for (const { line } of readInboxFile(file)) differs = next(line) !== line || differs;
@@ -710,6 +835,11 @@ export interface FederationIndexReport {
   activities: number;
   /** The month files that still hold a note a moderator deleted, for {@link removeRefusedLines}. */
   refusedIn: readonly string[];
+  /**
+   * The accounts whose `Delete` of themselves has older lines of theirs before it
+   * in the log, for {@link removeLinesOfDeleted}.
+   */
+  deletedWithLines: readonly string[];
 }
 
 /**
@@ -727,7 +857,8 @@ export interface FederationIndexReport {
  * parse throws with the file named and leaves the index exactly as it was,
  * rather than emptying it and then failing.
  *
- * A note a moderator deleted is left out, should its line still be there.
+ * A note a moderator deleted is left out, should its line still be there, and so
+ * is what an account sent before it deleted itself.
  */
 export function rebuildFederationIndexes(records: FederationRecords): FederationIndexReport {
   const { admin, contentDir } = records;
@@ -737,17 +868,22 @@ export function rebuildFederationIndexes(records: FederationRecords): Federation
   );
   const refused = readRefusedNotes(contentDir);
   const refusedIn = new Set<string>();
-  let activities = 0;
+  const senders = new Set<string>();
+  const deletedWithLines = new Set<string>();
   function* rows(): Generator<NewInboxActivity, void, undefined> {
     for (const file of inboxFiles(contentDir)) {
       for (const { line } of readInboxFile(file)) {
         const row = inboxRowFrom(line);
+        const sender = row?.actorId ?? senderOf(line);
+        if (row !== undefined && isAccountDelete(row) && senders.has(row.actorId)) {
+          deletedWithLines.add(row.actorId);
+        }
+        if (sender !== null) senders.add(sender);
         if (row === undefined) continue;
         if (isRefused(row, refused)) {
           refusedIn.add(file);
           continue;
         }
-        activities += 1;
         yield row;
       }
     }
@@ -756,7 +892,12 @@ export function rebuildFederationIndexes(records: FederationRecords): Federation
   admin.replaceInboxActivities(rows());
   admin.replaceFollowers(followers);
 
-  return { followers: followers.length, activities, refusedIn: [...refusedIn] };
+  return {
+    followers: followers.length,
+    activities: admin.countInboxActivities(),
+    refusedIn: [...refusedIn],
+    deletedWithLines: [...deletedWithLines],
+  };
 }
 
 /**

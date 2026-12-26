@@ -60,6 +60,12 @@ export const posted: { readonly url: string; readonly type: unknown }[] = [];
 export const VERIFYING_READS = 2;
 const redirects = new Map<string, { to: string; ownReads: number }>();
 
+/** What answers a GET of a URL in place of what is there, until the next test. */
+export const answers = new Map<
+  string,
+  () => Response | undefined | Promise<Response | undefined>
+>();
+
 /** A second URL on the peer's own server that serves the same document under the same id. */
 export function profileDocument(one: Peer): string {
   return `${one.id}.json`;
@@ -76,6 +82,7 @@ export function useSignedInbox(): void {
   beforeEach(() => {
     posted.length = 0;
     redirects.clear();
+    answers.clear();
   });
   before(async () => {
     const actors = new Map<string, unknown>();
@@ -109,6 +116,8 @@ export function useSignedInbox(): void {
       if (redirect !== undefined && redirect.ownReads-- <= 0) {
         return new Response(null, { status: 302, headers: { location: redirect.to } });
       }
+      const answer = await answers.get(url)?.();
+      if (answer !== undefined) return answer;
       const body = actors.get(url) ?? web[url];
       if (body === undefined) return new Response('Not found.', { status: 404 });
       return new Response(JSON.stringify(body), {

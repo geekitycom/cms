@@ -30,7 +30,8 @@ import {
   BACKFILL_PAGES,
   createReplyBackfill,
 } from './backfill.ts';
-import { appendInboxActivity } from './records.ts';
+import { updateComment } from '../comments/records.ts';
+import { appendInboxActivity, removeInboxActivities } from './records.ts';
 import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
 
 const box = sandbox();
@@ -550,6 +551,50 @@ describe('a reply held once and dropped when the remote drops it (AC #3)', () =>
     await cms.replyBackfill.sweep();
 
     assert.deepEqual(tree(cms, contentDir), [A]);
+  });
+
+  for (const how of ['no longer lists it', 'says it is gone'] as const) {
+    for (const status of ['pending', 'approved', 'its log line gone'] as const) {
+      it(`leaves the comments when its server ${how}: ${status}`, async () => {
+        serveNote(note(A, POST, 'Ada says hello.'), [B]);
+        serveNote(note(B, A, 'Bob answers Ada.'), []);
+        const { cms, contentDir, dataDir, clock } = await site(undefined, undefined, {
+          '_data/site.json': JSON.stringify({
+            title: 'A Site',
+            baseUrl: BASE_URL,
+            author: LOCAL_USER,
+          }),
+        });
+        const records = { admin: cms.admin, contentDir, dataDir };
+        await cms.replyBackfill.sweep();
+        const [held] = cms.admin.listComments({ status: 'pending' });
+        assert.equal(held?.origin, B);
+        if (status !== 'pending') await updateComment(records, held.id, { status: 'approved' });
+        if (status === 'its log line gone') await removeInboxActivities(records, creates(cms, B));
+
+        if (how === 'no longer lists it') serveNote(note(A, POST, 'Ada says hello.'), []);
+        else web[B] = () => new Response('gone', { status: 410 });
+        clock.at = new Date(clock.at.getTime() + BACKFILL_INTERVAL_MS);
+        await cms.replyBackfill.sweep();
+
+        assert.deepEqual(cms.admin.listComments({}), []);
+        assert.equal(creates(cms, B).length, 0);
+        assert.doesNotMatch(await (await cms.app.request(PERMALINK)).text(), /Bob answers Ada\./);
+      });
+    }
+  }
+
+  it('stays in the queue when its server fails for now', async () => {
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(note(B, A, 'Bob answers Ada.'), []);
+    const { cms, clock } = await site(undefined, undefined, {
+      '_data/site.json': JSON.stringify({ title: 'A Site', baseUrl: BASE_URL, author: LOCAL_USER }),
+    });
+    await cms.replyBackfill.sweep();
+    web[B] = () => new Response('busy', { status: 503 });
+    clock.at = new Date(clock.at.getTime() + BACKFILL_INTERVAL_MS);
+    await cms.replyBackfill.sweep();
+    assert.equal(cms.admin.listComments({ status: 'pending' }).length, 1);
   });
 
   it('leaves a delivered reply alone whatever its server says', async () => {

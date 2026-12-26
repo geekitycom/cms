@@ -48,6 +48,8 @@ export interface Booted {
   readonly settings: SettingsRegistry;
   /** The inbox logs that still hold a note a moderator deleted. */
   readonly refusedIn: readonly string[];
+  /** The accounts that deleted themselves and still have older lines in the log. */
+  readonly deletedWithLines: readonly string[];
 }
 
 export function boot(
@@ -107,7 +109,7 @@ export function boot(
   // who no longer exists.
   const federation = { admin, contentDir: resolved.contentDir, dataDir: resolved.dataDir };
   migrateFederationToFiles(federation);
-  const { refusedIn } = rebuildFederationIndexes(federation);
+  const { refusedIn, deletedWithLines } = rebuildFederationIndexes(federation);
 
   // And the Deletes sent before objectIds.json kept them, so a post they
   // tombstoned comes back under a fresh id. The delivery log is a cache a
@@ -139,7 +141,7 @@ export function boot(
 
   autosaveCopies(resolved.dataDir).prune(resolved.now());
 
-  return { resolved, plugins, store, admin, commentRecords, settings, refusedIn };
+  return { resolved, plugins, store, admin, commentRecords, settings, refusedIn, deletedWithLines };
 }
 
 function withFormDefences(resolved: ResolvedConfig, settings: SettingsRegistry): ResolvedConfig {

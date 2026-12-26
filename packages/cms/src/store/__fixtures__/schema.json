@@ -86,6 +86,12 @@
     },
     {
       "type": "index",
+      "name": "ap_inbox_withdrawals",
+      "tbl_name": "ap_inbox",
+      "sql": "CREATE INDEX ap_inbox_withdrawals ON ap_inbox (id) WHERE activity_type IN ('Undo', 'Delete')"
+    },
+    {
+      "type": "index",
       "name": "ap_relays_actor_id",
       "tbl_name": "ap_relays",
       "sql": "CREATE INDEX ap_relays_actor_id ON ap_relays (actor_id)"
@@ -95,6 +101,12 @@
       "name": "ap_relays_follow_id",
       "tbl_name": "ap_relays",
       "sql": "CREATE INDEX ap_relays_follow_id ON ap_relays (follow_id)"
+    },
+    {
+      "type": "index",
+      "name": "comments_actor",
+      "tbl_name": "comments",
+      "sql": "CREATE INDEX comments_actor ON comments (actor) WHERE actor IS NOT NULL"
     },
     {
       "type": "index",
@@ -364,6 +376,6 @@
   "userVersion": 0,
   "ledger": [
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
-    27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38
+    27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39
   ]
 }

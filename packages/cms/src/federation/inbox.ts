@@ -22,7 +22,7 @@ import {
 } from '@fedify/vocab';
 import type { Actor } from '@fedify/vocab';
 
-import type { NewFollower } from '../store/admin-store.ts';
+import type { InboxActivity, NewFollower } from '../store/admin-store.ts';
 import { holdOutbound } from '../dev-mode.ts';
 import { listUsers, primaryUser } from '../site/users.ts';
 import type { User } from '../site/users.ts';
@@ -35,16 +35,24 @@ import {
   withdrawUndone,
 } from './activity-notices.ts';
 import { articleObjectId, documentAuthor, postByObjectId } from './article.ts';
+import { NOTICE_RETENTION_MS } from '../notifications/notice-log.ts';
 import { postLabel } from '../content/post-type.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { isFederatedDocument } from '../content/served.ts';
 import type { FederationContextData } from './federation.ts';
-import { concernsSite } from './inbox-scope.ts';
+import { concernsSite, knowsAccount } from './inbox-scope.ts';
 import { authorizeQuote, quoteAuthorization, revokeQuotes } from './quotes.ts';
 import { profileFrom, senderOf } from './profiles.ts';
-import { addFollower, appendInboxActivity, removeFollower } from './records.ts';
+import {
+  addFollower,
+  appendInboxActivity,
+  logAccountDelete,
+  removeFollower,
+  removeLinesOfDeleted,
+} from './records.ts';
 import type { FederationRecords, LoggedActivity } from './records.ts';
 import { acceptRelay, rejectRelay } from './relays.ts';
+import { dropOldestUnmatched } from './unmatched-withdrawals.ts';
 import { dropOldestUnplaced } from './unplaced-replies.ts';
 
 /** What an inbox handler is handed: a Fedify context over the CMS's stores. */
@@ -53,6 +61,9 @@ export type SiteInboxContext = InboxContext<FederationContextData>;
 /**
  * Handle a `Follow`: store the follower under the user it named, and reply
  * `Accept` as that user.
+ *
+ * A `Follow` its sender has undone already, whichever of the two arrived first,
+ * adds nobody and gets no answer.
  *
  * A `Follow` of anything but one of this site's users is ignored rather than
  * refused — a peer that asked to follow a post has not done anything wrong, it
@@ -67,18 +78,23 @@ export type SiteInboxContext = InboxContext<FederationContextData>;
  * actor may follow two of this site's users, and that is two rows.
  */
 export async function handleFollow(context: SiteInboxContext, follow: Follow): Promise<void> {
-  const followed = followedUser(context, follow);
-  await logActivity(context, follow, followed?.username);
-  if (follow.id === null || follow.objectId === null || followed === undefined) return;
+  const followed = followedUser(context, follow.objectId);
+  const logged = await logActivity(context, follow, followed?.username);
+  if (logged === undefined || follow.id === null || followed === undefined) return;
+  const followId = follow.id.href;
 
   const actor = await senderOf(follow, dereference(context));
   if (actor === undefined) return;
   const follower = await followerFrom(actor, dereference(context));
   if (follower === undefined) return;
 
-  const already = context.data.admin.getFollower(followed.username, follower.actorId);
-  await addFollower(recordsOf(context), followed.username, follower);
-  if (already === undefined) await noticeFollower(context, follow.id.href, followed, follower);
+  const { admin } = context.data;
+  const already = admin.getFollower(followed.username, follower.actorId);
+  const added = await addFollower(recordsOf(context), followed.username, follower, () =>
+    admin.listStandingFollows(follower.actorId).some((one) => one.activityId === followId),
+  );
+  if (added === undefined) return;
+  if (already === undefined) await noticeFollower(context, followId, followed, follower);
 
   await reply(
     context,
@@ -101,7 +117,7 @@ export async function handleFollow(context: SiteInboxContext, follow: Follow): P
 }
 
 /**
- * The user a `Follow` is a follow of, or `undefined` when it names none.
+ * The user a `Follow` of this object is a follow of, or `undefined` when it names none.
  *
  * `parseUri` is what decides whether the object is one of this site's actors:
  * comparing strings would have to know how Fedify spells an actor's URL, and
@@ -114,15 +130,15 @@ export async function handleFollow(context: SiteInboxContext, follow: Follow): P
  * is not a path Fedify dispatches. Matched on the whole URL, as it is
  * everywhere else.
  */
-function followedUser(context: SiteInboxContext, follow: Follow): User | undefined {
-  if (follow.objectId === null) return undefined;
+function followedUser(context: SiteInboxContext, object: URL | null): User | undefined {
+  if (object === null) return undefined;
 
-  const parsed = context.parseUri(follow.objectId);
+  const parsed = context.parseUri(object);
   if (parsed?.type === 'actor') {
     return userByUsername(context.data.config.dataDir, parsed.identifier);
   }
 
-  const wanted = follow.objectId.href;
+  const wanted = object.href;
   return listUsers(context.data.config.dataDir).find((user) => user.actorId === wanted);
 }
 
@@ -134,23 +150,34 @@ function followedUser(context: SiteInboxContext, follow: Follow): User | undefin
  * signed actor could unfollow the site on somebody else's behalf, since the
  * activity carrying the instruction is signed by its sender and says nothing
  * about who the follow belonged to.
+ *
+ * An `Undo` of something that has not arrived does nothing here. It is in the
+ * log, which is what turns that something away when it comes.
  */
 export async function handleUndo(context: SiteInboxContext, undo: Undo): Promise<void> {
-  const object = await undo.getObject({ ...dereference(context), suppressError: true });
-  const followed = object instanceof Follow ? followedUser(context, object) : undefined;
-  await logActivity(context, undo, followed?.username);
-
   const undoer = undo.actorId?.href;
+  const undone = undo.objectId?.href;
+  const followed = await undoneFollow(context, undo);
+  await logActivity(context, undo, followed?.username);
   if (undoer === undefined) return;
-  // An `Undo` that names which actor was followed unfollows exactly that one;
-  // one that does not — the object arrived as a bare id nothing could
-  // dereference — unfollows everybody, which is what "I do not want your
-  // posts" means when it says nothing more.
-  if (object instanceof Follow && object.actorId?.href === undoer) {
-    await forget(context, undoer, followed?.username);
+
+  if (followed !== undefined) {
+    const { admin } = context.data;
+    // Two activities can overtake each other, so this may be the end of a follow
+    // that a newer one has replaced.
+    const followsAgain = (): boolean => {
+      const before = undone === undefined ? undefined : admin.getActivity(undone, undoer);
+      if (before === undefined) return false;
+      return admin
+        .listStandingFollows(undoer)
+        .some(
+          (one) =>
+            one.id > before.id && userFollowedIn(context, one)?.username === followed.username,
+        );
+    };
+    await removeFollower(recordsOf(context), followed.username, undoer, followsAgain);
   }
 
-  const undone = undo.objectId?.href;
   if (undone === undefined) return;
   await withdrawUndone(context, undoer, undone);
   // A withdrawn QuoteRequest takes its approval with it. Matched on the ids
@@ -161,47 +188,82 @@ export async function handleUndo(context: SiteInboxContext, undo: Undo): Promise
   );
   await withdrawQuotes(context, revoked);
   for (const { actor, quote } of revoked) await context.data.replies?.deleted(actor, quote);
+  await dropOldestUnmatched(recordsOf(context));
 }
 
 /**
- * Handle a `Delete`: an actor deleting itself stops being a follower.
+ * The user whose follower an `Undo` takes away, or `undefined` when it undoes no
+ * `Follow` of its sender's, or one of somebody unknown here.
  *
- * A `Delete` whose object is its own actor is how an instance announces that
- * an account is gone, and is logged when the site knows the account. A `Delete`
- * of a note is always logged, which is what takes it off a page, and a note of
- * the sender's that was waiting for review leaves the queue with it.
+ * An `Undo` may embed the `Follow` or name it by id. One named by id is looked up
+ * in the log, and asked of the sender's server only when the log does not have it.
+ */
+async function undoneFollow(context: SiteInboxContext, undo: Undo): Promise<User | undefined> {
+  const { actorId: undoer, objectId: undone } = undo;
+  if (undoer === null) return undefined;
+  const logged =
+    undone === null ? undefined : context.data.admin.getActivity(undone.href, undoer.href);
+  const object = await undo.getObject({
+    ...dereference(context),
+    ...(logged === undefined ? {} : { documentLoader: notAsked }),
+    suppressError: true,
+  });
+  const named =
+    object instanceof Follow && object.actorId?.href === undoer.href
+      ? followedUser(context, object.objectId)
+      : undefined;
+  return named ?? (logged === undefined ? undefined : userFollowedIn(context, logged));
+}
+
+function notAsked(url: string): Promise<never> {
+  return Promise.reject(new Error(`${url} is in the log.`));
+}
+
+function userFollowedIn(
+  context: SiteInboxContext,
+  { activityType, objectId }: InboxActivity,
+): User | undefined {
+  if (activityType !== 'Follow' || objectId === null) return undefined;
+  return followedUser(context, new URL(objectId));
+}
+
+/**
+ * Handle a `Delete`: of a note, or of the sender's own account.
+ *
+ * A `Delete` of a note is always logged, which is what takes the note off a page.
+ * A note of the sender's that was stored for review goes with it, and so does the
+ * approval of a quote. A `Delete` whose object is its own actor is how an instance
+ * announces that an account is gone, which {@link withdrawAccount} acts on.
  */
 export async function handleDelete(context: SiteInboxContext, activity: Delete): Promise<void> {
-  await logActivity(context, activity, context.recipient ?? undefined);
-
   const actor = activity.actorId;
   const object = activity.objectId;
-  if (actor === null || object === null) return;
-
-  if (actor.href !== object.href) {
-    await context.data.replies?.deleted(actor.href, object.href);
-    // A quote its author deleted is no longer one this site vouches for.
-    const revoked = await revokeQuotes(
-      context.data.config.contentDir,
-      (record) => record.quote === object.href && record.actor === actor.href,
-    );
-    await withdrawQuotes(context, revoked);
+  if (actor !== null && actor.href === object?.href) {
+    await withdrawAccount(context, actor.href, activity.id?.href ?? null, context.recipient);
     return;
   }
 
-  // An account that is gone is gone from everybody's followers, whichever
-  // inbox the announcement happened to reach.
-  await forget(context, object.href);
+  await logActivity(context, activity);
+  if (actor === null || object === null) return;
+  await context.data.replies?.deleted(actor.href, object.href);
+  // A quote its author deleted is no longer one this site vouches for.
+  const revoked = await revokeQuotes(
+    context.data.config.contentDir,
+    (record) => record.quote === object.href && record.actor === actor.href,
+  );
+  await withdrawQuotes(context, revoked);
+  await dropOldestUnmatched(recordsOf(context));
 }
 
 /**
  * Whether an unverifiable delivery is the `Delete` of an account that is gone,
- * acted on here: its followers entry is removed.
+ * acted on here as a verified one is.
  *
  * The key went with the account, so no signature on it can be checked. The
  * proof is the 410 Gone its own server answered for the key, which has to be
  * the actor's own document; no third party can make a live account's server
- * say that.
+ * say that. It proves that the account is gone and nothing else the activity
+ * says, so the activity's id is not kept.
  */
 export async function acceptGoneActorDelete(
   context: Context<FederationContextData>,
@@ -217,36 +279,43 @@ export async function acceptGoneActorDelete(
   keyDocument.hash = '';
   if (keyDocument.href !== actor.href) return false;
 
-  await forget(context, actor.href);
+  await withdrawAccount(context, actor.href, null, null);
   return true;
 }
 
 /**
- * Take one actor off a user's followers, or off every user's.
+ * Take everything an account that is gone sent off the site: its follows, whichever
+ * inbox the announcement happened to reach, its likes and boosts, its replies and
+ * quotes and the comments stored for them, and the approvals of its quotes.
  *
- * Which users to touch is asked of the index rather than of the file listing,
- * because the index is the one place that already knows which of this site's
- * people an actor follows; `removeFollower` then rewrites each file and
- * corrects the index inside the same lock, so the two cannot disagree.
+ * The log comes first, because a site that stops after it finishes the rest on its
+ * next start. Nothing is logged for an account the site has nothing of.
  */
-async function forget(
+async function withdrawAccount(
   context: Context<FederationContextData>,
-  actorHref: string,
-  username?: string,
+  actorId: string,
+  activityId: string | null,
+  recipient: string | null,
 ): Promise<void> {
+  if (!knowsAccount(context.data, actorId)) return;
   const records = recordsOf(context);
-  if (username !== undefined) {
-    await removeFollower(records, username, actorHref);
-    return;
+  const { earlier, repeat } = await logAccountDelete(records, { actorId, activityId }, recipient);
+
+  const follows = context.data.admin.listFollowers().filter((one) => one.actorId === actorId);
+  for (const { username } of follows) await removeFollower(records, username, actorId);
+  const oldestNotice = context.data.config.now().getTime() - NOTICE_RETENTION_MS;
+  for (const { activityId: sent, receivedAt } of earlier) {
+    if (sent === null || Date.parse(receivedAt) < oldestNotice) continue;
+    await withdrawUndone(context, actorId, sent);
   }
 
-  const usernames = new Set(
-    context.data.admin
-      .listFollowers()
-      .filter((follower) => follower.actorId === actorHref)
-      .map((follower) => follower.username),
+  if (!repeat) await removeLinesOfDeleted(records, [actorId]);
+  await context.data.replies?.accountDeleted(actorId);
+  const revoked = await revokeQuotes(
+    context.data.config.contentDir,
+    (record) => record.actor === actorId,
   );
-  for (const name of usernames) await removeFollower(records, name, actorHref);
+  await withdrawQuotes(context, revoked);
 }
 
 /**
@@ -259,21 +328,23 @@ async function forget(
  * server too, as Mastodon insists of any activity: otherwise anybody could
  * obtain a stamp for somebody else's post. An approval is stored, then sent
  * as the `result` of an `Accept`; a refusal is a `Reject` and stores nothing.
- * Either way the answer comes from the post's author, to the requester.
+ * Either way the answer comes from the post's author, to the requester. A request
+ * that was undone, or whose quote was deleted, before it is handled gets none.
  */
 export async function handleQuoteRequest(
   context: SiteInboxContext,
   request: QuoteRequest,
 ): Promise<void> {
-  const { config, store } = context.data;
+  const { admin, config, store } = context.data;
   const post =
     request.objectId === null ? undefined : postByObjectId(store, request.objectId.href, config);
   const author =
     post === undefined
       ? (userByUsername(config.dataDir, context.recipient ?? '') ?? primaryUser(config.dataDir))
       : documentAuthor(context, post);
-  await logActivity(context, request, author?.username);
-  if (request.id === null || author === undefined) return;
+  const logged = await logActivity(context, request, author?.username);
+  if (logged === undefined || request.id === null || author === undefined) return;
+  const requestId = request.id.href;
 
   const requester = await senderOf(request, dereference(context));
   if (requester === undefined || requester.id === null) return;
@@ -297,17 +368,23 @@ export async function handleQuoteRequest(
     return;
   }
 
-  const { record, created } = await authorizeQuote(
+  const asker = requester.id.href;
+  const approval = await authorizeQuote(
     config.contentDir,
     author.username,
     {
       quote: quote.href,
       post: articleObjectId(context, post).href,
-      request: request.id.href,
-      actor: requester.id.href,
+      request: requestId,
+      actor: asker,
     },
     config.now(),
+    () =>
+      admin.getActivity(requestId, asker) !== undefined &&
+      !admin.isTakenBack([requestId, quote.href], asker),
   );
+  if (approval === undefined) return;
+  const { record, created } = approval;
   if (created) {
     const quoted = {
       title: postLabel(post, context.data.cited),

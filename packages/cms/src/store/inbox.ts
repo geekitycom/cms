@@ -35,6 +35,22 @@ const NOT_TAKEN_BACK = `NOT EXISTS (
         )
     )`;
 
+/**
+ * That the row `taken` is an `Undo` or a `Delete` of nothing the log holds. An
+ * account's `Delete` of itself is not one.
+ */
+const TAKES_NOTHING_BACK = `taken.activity_type IN ('Undo', 'Delete')
+  AND taken.object_id IS NOT taken.actor_id
+  AND NOT EXISTS (
+    SELECT 1 FROM ap_inbox AS said
+    WHERE said.activity_id = taken.object_id AND said.actor_id = taken.actor_id
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM ap_inbox AS said
+    WHERE said.object_id = taken.object_id AND said.actor_id = taken.actor_id
+      AND said.activity_type = '${REPLY_ACTIVITY_TYPE}'
+  )`;
+
 /** The stored comment for the note of the row `said`, unless it was held from another account. */
 const HELD = `FROM comments AS held
   WHERE held.id = said.reply_key
@@ -205,6 +221,19 @@ const INTERACTION_KINDS: Readonly<Record<string, InboxInteraction['kind']>> = {
   [REPLY_ACTIVITY_TYPE]: 'reply',
 };
 
+/** When an account said that it is gone. */
+export interface AccountDelete {
+  readonly actorId: string;
+  readonly receivedAt: string;
+}
+
+/** Whether an activity is an account's `Delete` of itself. */
+export function isAccountDelete(
+  activity: Pick<InboxActivity, 'activityType' | 'actorId' | 'objectId'>,
+): boolean {
+  return activity.activityType === 'Delete' && activity.objectId === activity.actorId;
+}
+
 /** What {@link InboxStore.searchInboxActivities} narrows by. Every field given must match. */
 export interface InboxSearch {
   readonly id?: number | undefined;
@@ -241,6 +270,9 @@ export interface InboxStore {
    * activity id and actor so a redelivered `Like` stays one like. An activity
    * that arrived without an id is always a new row: there is nothing to match
    * it against.
+   *
+   * An account's `Delete` of itself takes every earlier row of the account with
+   * it, here and in {@link replaceInboxActivities}.
    */
   logInboxActivity(activity: NewInboxActivity): InboxActivity;
   /**
@@ -249,6 +281,28 @@ export interface InboxStore {
    * and the same type, actor and object.
    */
   findInboxActivity(activity: NewInboxActivity): InboxActivity | undefined;
+  /** The row an actor's activity has, by its id. */
+  getActivity(activityId: string, actorId: string): InboxActivity | undefined;
+  /**
+   * Whether this actor has undone or deleted one of these ids: an activity's, or
+   * a note's. Nobody else's `Undo` or `Delete` counts.
+   */
+  isTakenBack(ids: readonly string[], actorId: string): boolean;
+  /** Every row of one actor, in the order they arrived. */
+  listActivitiesBy(actorId: string): InboxActivity[];
+  /** When this account last deleted itself, or `undefined`. */
+  accountDeletedAt(actorId: string): string | undefined;
+  /** Every account that has deleted itself, as far as the log says. */
+  listAccountDeletes(): AccountDelete[];
+  /** An actor's `Follow` activities that they have not undone, in the order they arrived. */
+  listStandingFollows(actorId: string): InboxActivity[];
+  /**
+   * How many `Undo` and `Delete` activities take back nothing the log holds. An
+   * account's `Delete` of itself does not count.
+   */
+  countUnmatchedWithdrawals(): number;
+  /** The first of those, in the order they arrived. */
+  listUnmatchedWithdrawals(limit: number): InboxActivity[];
   /** Forget one logged activity by its row id. Returns `false` when there was none. */
   deleteInboxActivity(id: number): boolean;
   /**
@@ -284,7 +338,7 @@ export interface InboxStore {
   countUnheldReplies(): number;
   /** Those replies, in the order they arrived. */
   listUnheldReplies(): UnheldReply[];
-  /** Whether an account follows a user here or has an activity in the log. */
+  /** Whether an account follows a user here, has an activity in the log or a stored comment. */
   isKnownActor(actorId: string): boolean;
   /** Every object that such a reply answers. */
   listUndecidedTargets(): string[];
@@ -382,7 +436,38 @@ export function openInboxStore(
     knownActor: db.prepare(`
       SELECT 1 FROM followers WHERE actor_id = :actor
       UNION ALL SELECT 1 FROM ap_inbox WHERE actor_id = :actor
+      UNION ALL SELECT 1 FROM comments WHERE actor = :actor
       LIMIT 1
+    `),
+    // The plus keeps this on the index over object_id: a relay has very many rows.
+    takenBack: db.prepare(`
+      SELECT 1 FROM ap_inbox
+      WHERE object_id IN (SELECT value FROM json_each(?)) AND +actor_id = ?
+        AND activity_type IN ('Undo', 'Delete')
+      LIMIT 1
+    `),
+    activitiesBy: db.prepare('SELECT * FROM ap_inbox WHERE actor_id = ? ORDER BY id'),
+    clearActivitiesBy: db.prepare('DELETE FROM ap_inbox WHERE actor_id = ?'),
+    accountDeletedAt: db.prepare(`
+      SELECT received_at FROM ap_inbox
+      WHERE object_id = ? AND actor_id = object_id AND activity_type = 'Delete'
+    `),
+    // Named as the partial index over withdrawals names them, so that it is used.
+    accountDeletes: db.prepare(`
+      SELECT actor_id, received_at FROM ap_inbox
+      WHERE activity_type IN ('Undo', 'Delete') AND activity_type = 'Delete'
+        AND object_id = actor_id
+    `),
+    standingFollows: db.prepare(`
+      SELECT * FROM ap_inbox AS said
+      WHERE actor_id = ? AND activity_type = 'Follow' AND ${NOT_TAKEN_BACK}
+      ORDER BY id
+    `),
+    countUnmatchedWithdrawals: db.prepare(`
+      SELECT COUNT(*) AS count FROM ap_inbox AS taken WHERE ${TAKES_NOTHING_BACK}
+    `),
+    unmatchedWithdrawals: db.prepare(`
+      SELECT * FROM ap_inbox AS taken WHERE ${TAKES_NOTHING_BACK} ORDER BY id LIMIT ?
     `),
     undecidedTargets: db.prepare(`
       SELECT DISTINCT in_reply_to FROM ap_inbox AS said WHERE ${IS_UNDECIDED}
@@ -437,6 +522,11 @@ export function openInboxStore(
     },
 
     logInboxActivity(activity) {
+      if (isAccountDelete(activity)) {
+        const cleared = allRows(statements.activitiesBy, toInboxActivity, activity.actorId);
+        statements.clearActivitiesBy.run(activity.actorId);
+        for (const row of cleared) written(activityWrite(row));
+      }
       const logged = getRow(
         statements.logInboxActivity,
         toInboxActivity,
@@ -465,6 +555,41 @@ export function openInboxStore(
       return activityId === null
         ? getRow(statements.loggedWithoutId, toInboxActivity, actorId, activityType, objectId, json)
         : getRow(statements.loggedUnderId, toInboxActivity, activityId, actorId);
+    },
+
+    getActivity(activityId, actorId) {
+      return getRow(statements.loggedUnderId, toInboxActivity, activityId, actorId);
+    },
+
+    isTakenBack(ids, actorId) {
+      return statements.takenBack.get(JSON.stringify(ids), actorId) !== undefined;
+    },
+
+    listActivitiesBy(actorId) {
+      return allRows(statements.activitiesBy, toInboxActivity, actorId);
+    },
+
+    accountDeletedAt(actorId) {
+      return getRow(statements.accountDeletedAt, (row) => String(row['received_at']), actorId);
+    },
+
+    listAccountDeletes() {
+      return allRows(statements.accountDeletes, (row) => ({
+        actorId: String(row['actor_id']),
+        receivedAt: String(row['received_at']),
+      }));
+    },
+
+    listStandingFollows(actorId) {
+      return allRows(statements.standingFollows, toInboxActivity, actorId);
+    },
+
+    countUnmatchedWithdrawals() {
+      return readCount(statements.countUnmatchedWithdrawals);
+    },
+
+    listUnmatchedWithdrawals(limit) {
+      return allRows(statements.unmatchedWithdrawals, toInboxActivity, limit);
     },
 
     markReplyShown(noteId, actorId) {
@@ -530,6 +655,7 @@ export function openInboxStore(
         // log always produces the same ids however many times it is rebuilt.
         statements.resetInboxSequence.run();
         for (const activity of activities) {
+          if (isAccountDelete(activity)) statements.clearActivitiesBy.run(activity.actorId);
           statements.indexInboxActivity.run(
             activity.activityId,
             activity.activityType,

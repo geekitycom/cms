@@ -65,7 +65,9 @@ directory sees the followers as `federation.{username}.followers` and the log as
 `federation.inbox`.
 
 - A `Follow` appends to `followers.json`.
-- An `Undo(Follow)`, or an actor's own `Delete`, removes the entry.
+- An `Undo(Follow)`, or an account's `Delete` of itself, removes the entry. An
+  `Undo` can carry the `Follow` or name it by id. It removes the sender's follow
+  of the one user the `Follow` named.
 - A like, a boost, or a reply of something here appends a line to the inbox log.
 
 ### What the inbox log keeps
@@ -82,12 +84,12 @@ They are answered 202 like the rest, and nothing is logged:
   this site's, or is addressed to or mentions somebody here. A `Create` that
   names its note by id alone is logged too.
 - An `Undo` of a like or a boost is logged when the like or the boost was, or
-  would be. An `Undo` that names it by id alone is always logged, and does
-  nothing when there is no such like.
-- An account's `Delete` of itself is logged when the account follows a user here
-  or has an activity in the log. Servers send these for every account that is
-  deleted, and most are about accounts the site never dealt with. The follow
-  ends in either case. A `Delete` of a note is always logged.
+  would be. An `Undo` that names it by id alone is always logged.
+- An account's `Delete` of itself is logged when the site has something of the
+  account: a follow, an activity in the log, a stored comment or an approved
+  quote. Servers send these for every account that is deleted, and most are
+  about accounts the site never dealt with. A `Delete` of a note is always
+  logged.
 - An `Update` is not logged. It changes the words of the note it is about, or
   waits for review.
 - Every other activity the inbox handles is logged.
@@ -95,6 +97,40 @@ They are answered 202 like the rest, and nothing is logged:
 A reply can arrive before the reply it answers, so a reply to something the site
 does not know is kept until that arrives. The site keeps 2,000 of these. When
 there are more, it drops the oldest 500 or so from the log.
+
+### Undo and Delete
+
+An `Undo` or a `Delete` counts whether it arrives before or after what it takes
+back. Only the account that sent an activity or wrote a note can take it back.
+
+When the `Undo` or the `Delete` arrives first, its line in the log is what the
+site remembers it by. The `Follow`, `QuoteRequest`, reply, quote, like or boost
+that arrives later is answered 202 and is not logged. No follower is added and no
+approval is given. This is also true after a restart, and when an activity that
+failed is tried again. Activities are matched by id, so a new `Follow` with an id
+of its own counts.
+
+The site keeps 2,000 `Undo` and `Delete` lines that take back nothing in the log.
+When there are more, it drops the oldest 500 or so. A line that takes something
+back is never dropped, and an account's `Delete` of itself is not counted.
+
+When an account deletes itself, the site takes away everything it has from that
+account:
+
+- its follows
+- its lines in the inbox log, so its likes, boosts, replies and quotes
+- its comments and the edits that wait for review, approved and imported ones
+  included
+- the approvals of its quotes
+
+The account's `Delete` stays in the log as one line with the account's id and
+nothing else about it. The older lines stay in the git history. If the server
+stops before all of this is done, it finishes at its next start. A log from an
+earlier version that holds such a `Delete` has the account's older lines removed
+at the first start.
+
+An account can come back under the same id. What it sends after its `Delete` is
+kept. A post that arrives after the `Delete` but was published before it is not.
 
 An activity larger than 256 KiB as JSON is not logged whole. The site keeps the
 properties it reads: the ids, the types, the dates, what the note answers and
@@ -203,7 +239,9 @@ One unverifiable delivery is accepted: an account's `Delete` of itself, when
 its server answered `410 Gone` for the key, and the key is in the account's own
 actor document. The key went with the account, so its signature cannot be
 checked, but nobody else can make that server say the account is gone. The
-site removes the account from the followers, answers 202, and logs nothing.
+site answers 202 and takes away what the account sent, as
+[Undo and Delete](#undo-and-delete) describes. The line in the log has no
+activity id, because nothing else in the delivery could be checked.
 
 To verify a signature, the site fetches the sender's key. The fetch is signed:
 by the inbox's owner at a personal inbox, and by the site's first account at
@@ -709,15 +747,17 @@ Approvals are files, like followers.
 that user's posts. Each approval is served unsigned, as ActivityStreams JSON, at
 `{baseUrl}/author/{username}/quotes/{id}/`, while the post is still published.
 An `Undo` of the `QuoteRequest`, or a `Delete` of the quoting post, removes the
-approval. Its URL then answers 404. A new approval sends the
+approval. Its URL then answers 404. An account's `Delete` of itself removes all of
+its approvals. A new approval sends the
 [Quotes notice](comments.md#being-told-about-one).
 
 A `quotes.json` that is not valid is read as holding no approvals, with a warning
 in the server's output that names the file. The quotes it approved are not shown
 until it is fixed. Pages, feeds, follows and the other users' quotes are not
 affected. The server never writes over the damaged file. A new quote of that
-user's posts is therefore not approved, and an `Undo` or a `Delete` that arrives
-in the meantime does not remove an approval from it.
+user's posts is therefore not approved. An `Undo` or a `Delete` that arrives in
+the meantime takes its approval out of the file at the first start after the file
+is fixed.
 
 Mastodon keeps the copy of a post it fetched first. A post federated before the
 quote policy existed cannot be quoted until its followers receive an `Update`.
@@ -799,6 +839,9 @@ The site removes a fetched reply, with the fetched replies under it, when:
 
 - its server answers 404 or 410 for it, or
 - a collection read to its end no longer lists it.
+
+The stored comment goes with it, whether it waits for review or was approved. A
+reply that waits is read again only while the collection it was found in lists it.
 
 The site never removes a delivered reply this way. These change nothing: a
 note with no `replies` collection, a server that answers with any other error,

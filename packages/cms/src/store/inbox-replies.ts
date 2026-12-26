@@ -319,6 +319,17 @@ export function activityObject(json: string): Record<string, unknown> | undefine
   return isRecord(object) ? object : undefined;
 }
 
+/** When an activity, or the object it embeds, says it was published. `NaN` when neither does. */
+export function publishedAt(json: string): number {
+  const said = activityObject(json)?.['published'] ?? parsedRecord(json)?.['published'];
+  return Date.parse(textOf(said) ?? '');
+}
+
+/** What an activity was done with, which is the quote in a `QuoteRequest`. */
+export function instrumentOf(json: string): string | null {
+  return uriOf(parsedRecord(json)?.['instrument']);
+}
+
 function parsedRecord(json: string): Record<string, unknown> | undefined {
   try {
     const parsed: unknown = JSON.parse(json);
