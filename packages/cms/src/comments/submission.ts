@@ -243,9 +243,6 @@ export async function submitComment(options: SubmitCommentOptions): Promise<Comm
   const timing = formTimingRefusal(form.loaded, now);
   if (timing !== undefined) return refused({ kind: timing });
 
-  // Counted before anything is awaited and whatever becomes of it: a machine
-  // posting rubbish should not get unlimited free attempts because the rubbish
-  // was recognised.
   const wait = throttle.take(commentKeys(options.address));
   if (wait !== undefined) return refused({ kind: 'rate-limited', retryAfter: wait });
 

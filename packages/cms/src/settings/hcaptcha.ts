@@ -6,6 +6,13 @@ export const HCAPTCHA_PAIR_STATUSES = ['valid', 'invalid', 'unchecked'] as const
 
 export type HcaptchaPairStatus = (typeof HCAPTCHA_PAIR_STATUSES)[number];
 
+export function isRefusingForms(held: {
+  readonly status: HcaptchaPairStatus;
+  readonly refused_since: string;
+}): boolean {
+  return held.status !== 'invalid' && held.refused_since !== '';
+}
+
 export const HCAPTCHA_FILE = declareDataFile({
   pattern: 'hcaptcha.json',
   dataClass: { kind: 'credential' },
@@ -37,6 +44,12 @@ export const HCAPTCHA = declareNamespace({
       type: instantOrEmpty,
       default: '',
       description: 'When the site key and secret were last checked, as an instant.',
+    },
+    refused_since: {
+      type: instantOrEmpty,
+      default: '',
+      description:
+        'When hCaptcha began refusing to check forms, as an instant. Empty once a token passes.',
     },
   },
 });

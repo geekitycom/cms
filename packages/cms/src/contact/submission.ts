@@ -117,9 +117,6 @@ export async function submitContactMessage(
   const timing = formTimingRefusal(form.loaded, now);
   if (timing !== undefined) return refused({ kind: timing });
 
-  // Counted before anything is awaited and whatever becomes of it: a machine
-  // sending rubbish should not get unlimited free attempts because the rubbish
-  // was recognised.
   const wait = throttle.take(contactKeys(options.address));
   if (wait !== undefined) return refused({ kind: 'rate-limited', retryAfter: wait });
 

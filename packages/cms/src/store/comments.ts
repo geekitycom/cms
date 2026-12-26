@@ -324,12 +324,10 @@ export interface CommentStore {
   /** How many comments stand at each status. What the dashboard shows. */
   countCommentsByStatus(): Record<CommentStatus, number>;
   /**
-   * Whether this name and email have had a form comment approved before.
-   *
-   * WordPress's rule, and the whole of the auto-approval decision: somebody a
-   * moderator has already let through does not queue again. Both have to
-   * match, so an author with no email is never known. Webmentions, fediverse
-   * comments and imported comments by a site user do not count.
+   * Whether this name and email have had a visitor's comment approved before,
+   * sent from the form or imported. An author with no email is never known.
+   * Webmentions, fediverse comments and imported comments by a site user do
+   * not count.
    */
   hasApprovedAuthor(name: string, email: string | null): boolean;
   hasApprovedActor(actorId: string): boolean;

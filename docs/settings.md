@@ -856,25 +856,26 @@ the admin's settings pages do not hold them. They are kept in one settings
 registry (decision-53). Each setting is named `namespace.key`, and each
 namespace keeps its values in one file under `data/`:
 
-| Setting               | File                    | What it does                                                                                               |
-| --------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `maintenance.on`      | `data/maintenance.json` | Answer 503 to the public site, feeds and inboxes. See [Maintenance mode](public-site.md#maintenance-mode). |
-| `maintenance.until`   | `data/maintenance.json` | When the site is expected back, as an instant. Sent as `Retry-After`.                                      |
-| `dev_mode.on`         | `data/dev-mode.json`    | Hold every outbound side effect. See [Dev mode](deploying.md#dev-mode).                                    |
-| `mail.brevo_api_key`  | `data/mail.json`        | Brevo's API key. Secret. See [Email](email.md).                                                            |
-| `mail.smtp_host`      | `data/mail.json`        | The SMTP server. Empty means no server.                                                                    |
-| `mail.smtp_port`      | `data/mail.json`        | The SMTP port, 587 by default. 465 needs `mail.smtp_secure` true, and 587 needs it false.                  |
-| `mail.smtp_secure`    | `data/mail.json`        | Whether the SMTP connection is TLS from the first byte.                                                    |
-| `mail.smtp_user`      | `data/mail.json`        | The SMTP username.                                                                                         |
-| `mail.smtp_password`  | `data/mail.json`        | The SMTP password. Secret.                                                                                 |
-| `akismet.key`         | `data/akismet.json`     | The Akismet API key. Secret. See [Akismet](comments.md#akismet).                                           |
-| `akismet.status`      | `data/akismet.json`     | What Akismet said about the key when it was last checked: `valid`, `invalid` or `unchecked`.               |
-| `akismet.checked_at`  | `data/akismet.json`     | When the key was last checked.                                                                             |
-| `tmdb.key`            | `data/tmdb.json`        | The TMDb API key or read access token that Look up uses. Secret. See [Look up](admin.md#look-up).          |
-| `hcaptcha.site_key`   | `data/hcaptcha.json`    | The hCaptcha site key. Not secret: the page prints it. See [hCaptcha](comments.md#hcaptcha).               |
-| `hcaptcha.secret`     | `data/hcaptcha.json`    | The hCaptcha secret. Secret.                                                                               |
-| `hcaptcha.status`     | `data/hcaptcha.json`    | What hCaptcha said about the pair when it was last checked: `valid`, `invalid` or `unchecked`.             |
-| `hcaptcha.checked_at` | `data/hcaptcha.json`    | When the pair was last checked.                                                                            |
+| Setting                  | File                    | What it does                                                                                               |
+| ------------------------ | ----------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `maintenance.on`         | `data/maintenance.json` | Answer 503 to the public site, feeds and inboxes. See [Maintenance mode](public-site.md#maintenance-mode). |
+| `maintenance.until`      | `data/maintenance.json` | When the site is expected back, as an instant. Sent as `Retry-After`.                                      |
+| `dev_mode.on`            | `data/dev-mode.json`    | Hold every outbound side effect. See [Dev mode](deploying.md#dev-mode).                                    |
+| `mail.brevo_api_key`     | `data/mail.json`        | Brevo's API key. Secret. See [Email](email.md).                                                            |
+| `mail.smtp_host`         | `data/mail.json`        | The SMTP server. Empty means no server.                                                                    |
+| `mail.smtp_port`         | `data/mail.json`        | The SMTP port, 587 by default. 465 needs `mail.smtp_secure` true, and 587 needs it false.                  |
+| `mail.smtp_secure`       | `data/mail.json`        | Whether the SMTP connection is TLS from the first byte.                                                    |
+| `mail.smtp_user`         | `data/mail.json`        | The SMTP username.                                                                                         |
+| `mail.smtp_password`     | `data/mail.json`        | The SMTP password. Secret.                                                                                 |
+| `akismet.key`            | `data/akismet.json`     | The Akismet API key. Secret. See [Akismet](comments.md#akismet).                                           |
+| `akismet.status`         | `data/akismet.json`     | What Akismet said about the key when it was last checked: `valid`, `invalid` or `unchecked`.               |
+| `akismet.checked_at`     | `data/akismet.json`     | When the key was last checked.                                                                             |
+| `tmdb.key`               | `data/tmdb.json`        | The TMDb API key or read access token that Look up uses. Secret. See [Look up](admin.md#look-up).          |
+| `hcaptcha.site_key`      | `data/hcaptcha.json`    | The hCaptcha site key. Not secret: the page prints it. See [hCaptcha](comments.md#hcaptcha).               |
+| `hcaptcha.secret`        | `data/hcaptcha.json`    | The hCaptcha secret. Secret.                                                                               |
+| `hcaptcha.status`        | `data/hcaptcha.json`    | What hCaptcha said about the pair when it was last checked: `valid`, `invalid` or `unchecked`.             |
+| `hcaptcha.checked_at`    | `data/hcaptcha.json`    | When the pair was last checked.                                                                            |
+| `hcaptcha.refused_since` | `data/hcaptcha.json`    | When hCaptcha began refusing to check forms. Empty once a token passes.                                    |
 
 The value in effect is the first of these that is set:
 

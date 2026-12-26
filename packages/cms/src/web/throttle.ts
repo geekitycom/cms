@@ -46,10 +46,9 @@ export interface LoginThrottle {
   /** Record one failed attempt against every key. */
   fail(keys: readonly string[]): void;
   /**
-   * Check and count in one synchronous step: the seconds left when any of
-   * these keys is locked, else `undefined` with one attempt recorded against
-   * every key. A caller with work to await takes its attempt first, so
-   * requests that arrive together are each counted before any of them goes on.
+   * The seconds left when any of these keys is locked, else `undefined` with
+   * one attempt recorded against every key. Call it before awaiting anything,
+   * so requests that arrive together are each counted.
    */
   take(keys: readonly string[]): number | undefined;
   /** Forget every failure against these keys, which is what a success does. */

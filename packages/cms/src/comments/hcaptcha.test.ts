@@ -10,6 +10,7 @@ import { createSettingsRegistry } from '../settings/registry.ts';
 import type { SettingsRegistry } from '../settings/types.ts';
 import {
   createHcaptchaChallenge,
+  HCAPTCHA_MAX_TOKEN_LENGTH,
   HCAPTCHA_RESPONSE_FIELD,
   HCAPTCHA_SCRIPT_URL,
   HCAPTCHA_VERIFY_URL,
@@ -113,6 +114,7 @@ describe('checking an hCaptcha site key and secret', () => {
       secret: '0xthe-secret',
       status: 'valid',
       checked_at: CHECKED_AT.toISOString(),
+      refused_since: '',
     });
   });
 
@@ -181,9 +183,12 @@ function challengeOver(
   settings: SettingsRegistry,
   fetch: typeof globalThis.fetch,
   warnings: string[] = [],
+  baseUrl = 'https://blog.example',
 ): ReturnType<typeof createHcaptchaChallenge> {
   return createHcaptchaChallenge({
     settings,
+    baseUrl: () => Promise.resolve(baseUrl),
+    now: () => CHECKED_AT,
     fetch,
     logger: {
       warn: (message) => {
@@ -263,6 +268,8 @@ describe('the hCaptcha form challenge', () => {
     }) as typeof fetch;
     const challenge = createHcaptchaChallenge({
       settings: await paired(),
+      baseUrl: () => Promise.resolve('https://blog.example'),
+      now: () => CHECKED_AT,
       fetch: hanging,
       timeoutMs: 5,
       logger: { warn: () => undefined },
@@ -271,7 +278,164 @@ describe('the hCaptcha form challenge', () => {
     assert.equal(await challenge.verify(attempt('a-solved-token')), 'unknown');
   });
 
-  it('has no opinion when hCaptcha says the pair itself is wrong', async () => {
+  it('fails a token hCaptcha answers with a 4xx', async () => {
+    for (const status of [400, 401, 422]) {
+      const { fetch: stubbed } = stub(() => new Response('no', { status }));
+      const warnings: string[] = [];
+      const challenge = challengeOver(await paired(), stubbed, warnings);
+
+      assert.equal(await challenge.verify(attempt('a-token')), 'fail');
+      assert.deepEqual(warnings, [`hCaptcha refused to check a token: HTTP ${String(status)}`]);
+    }
+  });
+
+  it('has no opinion, and records no refusal, when hCaptcha answers 408 or 429', async () => {
+    for (const status of [408, 429]) {
+      const { fetch: stubbed } = stub(() => new Response('later', { status }));
+      const settings = await paired();
+      const challenge = challengeOver(settings, stubbed);
+
+      assert.equal(await challenge.verify(attempt('a-token')), 'unknown');
+      assert.equal(await settings.get(HCAPTCHA.refused_since), '');
+    }
+  });
+
+  it('fails a token longer than a real one without sending it', async () => {
+    const { fetch: stubbed, calls } = stub(() => Response.json({ success: true }));
+    const challenge = challengeOver(await paired(), stubbed);
+
+    assert.equal(
+      await challenge.verify(attempt('x'.repeat(HCAPTCHA_MAX_TOKEN_LENGTH + 1))),
+      'fail',
+    );
+    assert.equal(calls.length, 0);
+    assert.equal(await challenge.verify(attempt('x'.repeat(HCAPTCHA_MAX_TOKEN_LENGTH))), 'pass');
+  });
+
+  const solvedOn = async (
+    hostname: unknown,
+    baseUrl?: string,
+    settings?: SettingsRegistry,
+  ): Promise<string> => {
+    const { fetch: stubbed } = stub(() => Response.json({ success: true, hostname }));
+    const challenge = challengeOver(settings ?? (await paired()), stubbed, [], baseUrl);
+    return await challenge.verify(attempt('a-solved-token'));
+  };
+
+  it('fails a token solved on another host', async () => {
+    assert.equal(await solvedOn('elsewhere.example'), 'fail');
+    assert.equal(await solvedOn('blog.example.elsewhere.example'), 'fail');
+    assert.equal(await solvedOn('other.blog.example'), 'fail');
+    assert.equal(await solvedOn('not a host'), 'fail');
+  });
+
+  it("passes a token solved on the site's host, with or without www and whatever the port", async () => {
+    assert.equal(await solvedOn('blog.example'), 'pass');
+    assert.equal(await solvedOn('Blog.Example'), 'pass');
+    assert.equal(await solvedOn('www.blog.example'), 'pass');
+    assert.equal(await solvedOn('blog.example', 'https://www.blog.example'), 'pass');
+    assert.equal(await solvedOn('blog.example', 'https://blog.example:8443/'), 'pass');
+  });
+
+  it('passes a token when hCaptcha does not say where it was solved', async () => {
+    assert.equal(await solvedOn(undefined), 'pass');
+    assert.equal(await solvedOn(null), 'pass');
+    assert.equal(await solvedOn(''), 'pass');
+    assert.equal(await solvedOn('not-provided'), 'pass');
+  });
+
+  it('compares no host on a local site or with the published test secret', async () => {
+    assert.equal(await solvedOn('test.mydomain.com', 'http://localhost:3000'), 'pass');
+    const testKeys = await paired(
+      '10000000-ffff-ffff-ffff-000000000001',
+      '0x0000000000000000000000000000000000000000',
+    );
+    assert.equal(await solvedOn('dummy-key-pass', 'https://blog.example', testKeys), 'pass');
+  });
+
+  for (const code of [
+    'invalid-sitekey',
+    'invalid-input-secret',
+    'missing-input-secret',
+    'sitekey-secret-mismatch',
+  ]) {
+    it(`fails a token that draws ${code} while the stored pair is valid`, async () => {
+      const { fetch: stubbed } = stub(() => refused(code));
+      const settings = await paired();
+      await settings.set('hcaptcha', new Map([['status', 'valid']]), 'admin');
+      const warnings: string[] = [];
+      const challenge = challengeOver(settings, stubbed, warnings);
+
+      assert.equal(await challenge.verify(attempt('a-token')), 'fail');
+      assert.equal(warnings.length, 1);
+      assert.equal(await settings.get(HCAPTCHA.status), 'valid', 'the challenge stays on');
+    });
+  }
+
+  it('records when hCaptcha began refusing requests, until a token passes', async () => {
+    let reply = (): Response => refused('sitekey-secret-mismatch');
+    const { fetch: stubbed } = stub(() => reply());
+    const settings = await paired();
+    await settings.set('hcaptcha', new Map([['status', 'valid']]), 'admin');
+    let now = CHECKED_AT;
+    const challenge = createHcaptchaChallenge({
+      settings,
+      baseUrl: () => Promise.resolve('https://blog.example'),
+      now: () => now,
+      fetch: stubbed,
+      logger: { warn: () => undefined },
+    });
+    const since = (): Promise<string> => settings.get(HCAPTCHA.refused_since);
+
+    await challenge.verify(attempt('a-token'));
+    assert.equal(await since(), CHECKED_AT.toISOString());
+
+    now = new Date(CHECKED_AT.getTime() + 60_000);
+    reply = () => new Response('no', { status: 400 });
+    await challenge.verify(attempt('a-token'));
+    assert.equal(await since(), CHECKED_AT.toISOString(), 'the first refusal is kept');
+
+    reply = () => refused('invalid-input-response');
+    await challenge.verify(attempt('a-token'));
+    assert.equal(await since(), CHECKED_AT.toISOString(), 'a rejected token proves nothing');
+
+    reply = () => Response.json({ success: true });
+    await challenge.verify(attempt('a-token'));
+    assert.equal(await since(), '');
+  });
+
+  it('records nothing against a pair that replaced the one it asked about', async () => {
+    const settings = await paired();
+    const { fetch: stubbed } = stub(async () => {
+      await settings.set('hcaptcha', new Map([['secret', '0xa-new-secret']]), 'admin');
+      return new Response('no', { status: 400 });
+    });
+
+    assert.equal(await challengeOver(settings, stubbed).verify(attempt('a-token')), 'fail');
+    assert.equal(await settings.get(HCAPTCHA.refused_since), '');
+  });
+
+  it('forgets a refusal recorded while a passing token was being checked', async () => {
+    const settings = await paired();
+    const { fetch: stubbed } = stub(async () => {
+      const refusedSince = new Map([['refused_since', CHECKED_AT.toISOString()]]);
+      await settings.set('hcaptcha', refusedSince, 'boot');
+      return Response.json({ success: true });
+    });
+
+    assert.equal(await challengeOver(settings, stubbed).verify(attempt('a-token')), 'pass');
+    assert.equal(await settings.get(HCAPTCHA.refused_since), '');
+  });
+
+  it('records nothing for a token hCaptcha merely rejects', async () => {
+    const { fetch: stubbed } = stub(() => refused('invalid-input-response'));
+    const settings = await paired();
+
+    await challengeOver(settings, stubbed).verify(attempt('a-token'));
+    assert.equal(await settings.get(HCAPTCHA.refused_since), '');
+  });
+
+  it('has no opinion when hCaptcha names a pair nobody has checked', async () => {
     const { fetch: stubbed } = stub(() => refused('invalid-input-secret'));
     const warnings: string[] = [];
     const challenge = challengeOver(await paired(), stubbed, warnings);

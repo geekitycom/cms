@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 
 import { AKISMET } from '../settings/akismet.ts';
-import { HCAPTCHA } from '../settings/hcaptcha.ts';
+import { HCAPTCHA, isRefusingForms } from '../settings/hcaptcha.ts';
 import { editUserPath } from '../site/admin-paths.ts';
 import type { User } from '../site/users.ts';
 import type { GeekityEnv } from '../web/env.ts';
@@ -53,6 +53,13 @@ export async function setupWarnings(
       text: 'hCaptcha refused the stored site key or secret, so no form is challenged.',
       href: settingsPagePath('discussion'),
       linkLabel: 'Correct the hCaptcha keys',
+    });
+  }
+  if (hcaptcha.site_key !== '' && hcaptcha.secret !== '' && isRefusingForms(hcaptcha)) {
+    warnings.push({
+      text: 'hCaptcha refused to check a visitor’s form, and none has passed since. Forms it refuses are filed as spam. The site key or the secret may be wrong.',
+      href: settingsPagePath('discussion'),
+      linkLabel: 'Check the hCaptcha keys',
     });
   }
   if (akismet.key !== '' && akismet.status === 'invalid') {

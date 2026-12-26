@@ -218,6 +218,7 @@ describe('the hcaptcha namespace', () => {
       secret: '',
       status: 'unchecked',
       checked_at: '',
+      refused_since: '',
     });
   });
 

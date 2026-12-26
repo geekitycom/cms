@@ -253,6 +253,31 @@ describe('hCaptcha on the Discussion settings screen', () => {
     assert.match(screen, /hCaptcha refused/);
   });
 
+  it('says when hCaptcha is refusing to check forms, until the pair is saved again', async () => {
+    const { agent, dataDir } = await admin();
+    await storePair(dataDir);
+    await settingsOver({ dataDir }).set(
+      'hcaptcha',
+      new Map([['refused_since', '2026-10-27T08:00:00.000Z']]),
+      'admin',
+    );
+
+    const shown = await (await agent.get(SETTINGS_PATH)).text();
+    assert.match(shown, /Refusing forms/);
+    assert.match(shown, /on 2026-10-27T08:00:00.000Z, and none has passed since/);
+
+    const checked = await submit(agent, { [HCAPTCHA_FIELDS.action]: HCAPTCHA_VERIFY });
+    assert.match(checked.screen, /Refusing forms/, 'the check cannot prove the secret');
+
+    const { screen } = await submit(agent, {
+      [HCAPTCHA_FIELDS.siteKey]: SITE_KEY,
+      [HCAPTCHA_FIELDS.secret]: '0xa-new-secret',
+    });
+    assert.doesNotMatch(screen, /Refusing forms/);
+    assert.match(screen, /Connected/);
+    assert.equal(pairFile(dataDir)?.['refused_since'], undefined);
+  });
+
   it('shows values the environment sets as set by it, and refuses to store one over them (AC #2)', async () => {
     await withEnv(
       {
