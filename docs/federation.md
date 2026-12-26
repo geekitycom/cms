@@ -88,8 +88,8 @@ They are answered 202 like the rest, and nothing is logged:
   or has an activity in the log. Servers send these for every account that is
   deleted, and most are about accounts the site never dealt with. The follow
   ends in either case. A `Delete` of a note is always logged.
-- An `Update` is not logged. It changes the words of the stored comment it is
-  about.
+- An `Update` is not logged. It changes the words of the note it is about, or
+  waits for review.
 - Every other activity the inbox handles is logged.
 
 A reply can arrive before the reply it answers, so a reply to something the site
