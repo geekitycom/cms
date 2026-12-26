@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.78.0](https://github.com/geekitycom/cms/compare/v0.77.1...v0.78.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* **cms:** addressHash is no longer in content/_data/comments. It is stored beside the commenter's email in data/comments.
+* **cms:** a comment sent to a closed post is answered with closedComment in the template context instead of commentForm. A theme with its own post, page or wiki layout includes partials/comment-closed.njk to show the message and the typed words.
+* **cms:** comment files are named {readable}-{key}.json after the post's permalink instead of {slug}.json, and PostComment has no slug. An Eleventy config copied from the example needs its conversation filter and geekity-slug preprocessor copied again.
+
+### Bug Fixes
+
+* **cms:** apply the comment form's approval, rate and challenge rules consistently ([45f57c4](https://github.com/geekitycom/cms/commit/45f57c4f1f8bb88acfc1d1032773d7f5c9046e72))
+* **cms:** correct what the comment form and moderation do at the edges ([e5dc77b](https://github.com/geekitycom/cms/commit/e5dc77b17757760b0e87b955bed21fcccf335a09))
+* **cms:** count comments in a fixed window and leave signed-in replies out ([fcc932a](https://github.com/geekitycom/cms/commit/fcc932a5baaaa091b0a90f669c3a0588e523b710))
+* **cms:** count form submissions on arrival and ipv6 clients by their /64 ([b8251c1](https://github.com/geekitycom/cms/commit/b8251c11b7b30121b7df39a466fcfc40f108fcbd))
+* **cms:** file a form as spam when hcaptcha refuses its token or names another host ([cfb423c](https://github.com/geekitycom/cms/commit/cfb423c22c32a58459ba186302253e7a3fec3333))
+* **cms:** keep a comment on its own post when two posts share a slug ([bdef642](https://github.com/geekitycom/cms/commit/bdef6420586bd6d054eceb56bb56cf6eb1c1ce32))
+* **cms:** keep admin list pages in range and request limits bounded ([109863d](https://github.com/geekitycom/cms/commit/109863d86bd96ae82cb5baeec9dbfa03eb87cfbd))
+* **cms:** keep comments with their post when a boot or a move cannot place them ([b4c113d](https://github.com/geekitycom/cms/commit/b4c113d40868fc68ce11eb684361f2df0e6b9446))
+* **cms:** keep the address hash out of the published comment file ([66c9478](https://github.com/geekitycom/cms/commit/66c947874d08b65c6fc9f5a35a2043f620612ee2))
+* **cms:** make a plugin command and a running server take turns on a comment file ([67db463](https://github.com/geekitycom/cms/commit/67db4630b222a5f1b283bcd5c75a382302f58225))
+* **cms:** match approved commenters by name and email from form comments only ([f785a8c](https://github.com/geekitycom/cms/commit/f785a8c57aa428d7fb36d2fea62239693d2c857b))
+
 ## [0.77.1](https://github.com/geekitycom/cms/compare/v0.77.0...v0.77.1) (2026-12-26)
 
 
