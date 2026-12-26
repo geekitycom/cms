@@ -224,7 +224,7 @@ export const COMMENT_SALT = declareDataFile({
 export const COMMENT_EMAILS = declareDataFile({
   pattern: 'comments/*.json',
   dataClass: KEPT,
-  lost: "Commenters' emails, and their reply subscriptions.",
+  lost: "Commenters' emails and reply subscriptions, and the hashes of their addresses.",
 });
 
 export const CONTACT_MESSAGES = declareDataFile({

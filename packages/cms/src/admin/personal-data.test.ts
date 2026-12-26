@@ -138,6 +138,7 @@ describe('Tools > Personal data', () => {
     assert.doesNotMatch(written, /"Ada"/, 'nor their name');
     const emails = await readFile(commentEmailsFile(dataDir, '/2026/09/hello-world/'), 'utf8');
     assert.doesNotMatch(emails, /ada@example\.com/i, 'nor their address in data/');
+    assert.doesNotMatch(emails, /hash-0000000000000001/, 'nor the hash of where they wrote from');
     assert.match(emails, /grace@example\.com/, 'somebody else’s address is untouched');
 
     const one = cms.admin.getComment('0000000000000001');

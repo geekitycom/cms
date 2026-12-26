@@ -755,7 +755,7 @@ describe('comment files named by slug, at the next boot', () => {
     assert.doesNotMatch(await inData(site), /nobody@/);
     assert.equal((await inData(site)).match(/kept@/g)?.length, 2);
     assert.ok(
-      logged.some((line) => /emails? of 1 comment/.test(line)),
+      logged.some((line) => /hashes of 1 comment/.test(line)),
       logged.join('\n'),
     );
 

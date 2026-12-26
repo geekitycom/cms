@@ -151,6 +151,8 @@ describe('the retention sweep', () => {
 
     const emails = await readFile(commentEmailsFile(dataDir, PERMALINK), 'utf8');
     assert.doesNotMatch(emails, /ada@example\.com/, 'the 211-day-old email is gone from data/');
+    assert.doesNotMatch(emails, /hash-00000000000000a[12]/, 'and so are the hashes past 30 days');
+    assert.match(emails, /hash-00000000000000a3/, 'the recent hash is kept');
     const [old, middling, recent] = readComments(cms.config, PERMALINK);
     assert.equal(old?.author.email, null, 'and from the comment as the files say it');
     assert.equal(old?.addressHash, null);

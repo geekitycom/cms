@@ -137,7 +137,6 @@ describe('a comment file', () => {
             },
             content: { markdown: 'Good post.', html: '<p>Good post.</p>\n' },
             submitted: '2026-09-04T10:00:00.000Z',
-            addressHash: 'abc123',
             inReplyTo: null,
             url: null,
           },
@@ -146,7 +145,7 @@ describe('a comment file', () => {
     );
   });
 
-  it('keeps the commenter’s email out of content/, in a 0600 file under data/', async () => {
+  it('keeps the commenter’s email and address hash out of content/, in a 0600 file under data/', async () => {
     const site = await records();
 
     const stored = await addComment(site, ada({ notify: true }));
@@ -156,22 +155,47 @@ describe('a comment file', () => {
     for (const [file, text] of Object.entries(published)) {
       assert.ok(!text.includes('ada@example.com'), `${file} carries no email`);
       assert.ok(!text.includes('"notify"'), `${file} says nothing about notices`);
+      assert.doesNotMatch(text, /abc123|addressHash/, `${file} carries no address hash`);
     }
 
     const privateFile = commentEmailsFile(site.dataDir, '/2026/09/hello-world/');
     assert.deepEqual(JSON.parse(await readFile(privateFile, 'utf8')), {
-      comments: { [stored.id]: { email: 'ada@example.com', notify: true } },
+      comments: {
+        [stored.id]: { email: 'ada@example.com', notify: true, addressHash: 'abc123' },
+      },
     });
     assert.equal((await stat(privateFile)).mode & 0o777, 0o600);
-    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.author.email, 'ada@example.com');
+    const [held] = readComments(site, '/2026/09/hello-world/');
+    assert.equal(held?.author.email, 'ada@example.com');
+    assert.equal(held?.addressHash, 'abc123');
   });
 
-  it('writes no private file for a post whose comments carry no email', async () => {
+  it('keeps the address hash of a comment with no email, through a rebuild and a moderation', async () => {
+    const site = await records();
+    const { id } = await addComment(
+      site,
+      ada({ author: { name: 'Grace', url: null, email: null, avatar: null } }),
+    );
+
+    rebuildCommentIndexes(site);
+    await updateComment(site, id, { status: 'approved' });
+
+    assert.equal(site.admin.getComment(id)?.addressHash, 'abc123');
+    assert.deepEqual(
+      JSON.parse(await readFile(commentEmailsFile(site.dataDir, '/2026/09/hello-world/'), 'utf8')),
+      { comments: { [id]: { addressHash: 'abc123' } } },
+    );
+  });
+
+  it('writes no private file for a post whose comments carry neither', async () => {
     const site = await records();
 
     await addComment(
       site,
-      ada({ author: { name: 'Grace', url: null, email: null, avatar: null } }),
+      ada({
+        author: { name: 'Grace', url: null, email: null, avatar: null },
+        addressHash: null,
+      }),
     );
 
     assert.deepEqual(await filesUnder(site.dataDir).then(Object.keys), []);
@@ -464,8 +488,8 @@ describe('moderating a stored comment', () => {
   });
 });
 
-describe('a comment file written before emails moved to data/', () => {
-  /** A legacy file: two emails, a webmention with none, and an entry nothing can read. */
+describe('a comment file written before emails and address hashes moved to data/', () => {
+  /** A legacy file: two emails, two hashes, and an entry nothing can read. */
   const LEGACY = {
     post: '/2026/09/hello-world/',
     comments: [
@@ -475,6 +499,7 @@ describe('a comment file written before emails moved to data/', () => {
         author: { name: 'Ada', url: null, email: 'ada@example.com', avatar: null },
         content: { markdown: 'Hi', html: '<p>Hi</p>' },
         notify: true,
+        addressHash: 'abc123',
         someday: 'a key this version does not know',
       },
       {
@@ -482,7 +507,9 @@ describe('a comment file written before emails moved to data/', () => {
         source: 'webmention',
         author: { name: 'Grace', url: 'https://grace.example/', email: null, avatar: null },
         notify: false,
+        addressHash: 'def456',
       },
+      { id: 'c3', author: { name: 'Cy', url: null, avatar: null }, addressHash: null },
       { author: { name: 'Nameless', email: 'nameless@example.com' } },
     ],
   };
@@ -495,11 +522,14 @@ describe('a comment file written before emails moved to data/', () => {
     return site;
   }
 
-  it('is read with its emails before anything has moved them', async () => {
+  it('is read with both before anything has moved them', async () => {
     const site = await legacySite();
 
-    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.author.email, 'ada@example.com');
-    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.notify, true);
+    const [held, other] = readComments(site, '/2026/09/hello-world/');
+    assert.equal(held?.author.email, 'ada@example.com');
+    assert.equal(held?.notify, true);
+    assert.equal(held?.addressHash, 'abc123');
+    assert.equal(other?.addressHash, 'def456');
   });
 
   it('has them moved to data/ on boot, and nothing else about it changed', async () => {
@@ -512,6 +542,7 @@ describe('a comment file written before emails moved to data/', () => {
       'utf8',
     );
     assert.ok(!published.includes('@example.com'), 'no email is left under content/');
+    assert.ok(!published.includes('addressHash'), 'nor any address hash');
     assert.deepEqual(JSON.parse(published), {
       post: '/2026/09/hello-world/',
       comments: [
@@ -527,6 +558,7 @@ describe('a comment file written before emails moved to data/', () => {
           source: 'webmention',
           author: { name: 'Grace', url: 'https://grace.example/', avatar: null },
         },
+        { id: 'c3', author: { name: 'Cy', url: null, avatar: null } },
         // An entry nothing can read has no id to key an email by, so the email
         // is taken off it and not kept: there is nothing it could ever be used for.
         { author: { name: 'Nameless' } },
@@ -535,11 +567,15 @@ describe('a comment file written before emails moved to data/', () => {
 
     const privateFile = commentEmailsFile(site.dataDir, '/2026/09/hello-world/');
     assert.deepEqual(JSON.parse(await readFile(privateFile, 'utf8')), {
-      comments: { c1: { email: 'ada@example.com', notify: true } },
+      comments: {
+        c1: { email: 'ada@example.com', notify: true, addressHash: 'abc123' },
+        c2: { addressHash: 'def456' },
+      },
     });
     assert.equal((await stat(privateFile)).mode & 0o777, 0o600);
 
     rebuildCommentIndexes(site);
+    assert.equal(site.admin.getComment('c2')?.addressHash, 'def456');
     assert.equal(site.admin.getComment('c1')?.author.email, 'ada@example.com');
     assert.equal(site.admin.getComment('c1')?.notify, true);
   });
@@ -554,6 +590,36 @@ describe('a comment file written before emails moved to data/', () => {
     assert.equal(migrateCommentEmails(site).files, 0);
     assert.deepEqual(await filesUnder(site.contentDir), content);
     assert.deepEqual(await filesUnder(site.dataDir), data);
+  });
+
+  it('loses nothing when the boot stops between the two files', async () => {
+    const site = await legacySite();
+    const file = commentsFile(site.contentDir, '/2026/09/hello-world/');
+    const before = readComments(site, '/2026/09/hello-world/');
+
+    await stoppedBefore(file, () => migrateCommentEmails(site));
+    assert.deepEqual(readComments(site, '/2026/09/hello-world/'), before);
+    migrateCommentEmails(site);
+
+    assert.deepEqual(readComments(site, '/2026/09/hello-world/'), before);
+    assert.doesNotMatch(await readFile(file, 'utf8'), /@example\.com|addressHash/);
+  });
+
+  it('adds the hash to the email data/ already holds', async () => {
+    const site = await legacySite();
+    const privateFile = commentEmailsFile(site.dataDir, '/2026/09/hello-world/');
+    await mkdir(path.dirname(privateFile), { recursive: true });
+    await writeFile(
+      privateFile,
+      JSON.stringify({ comments: { c2: { email: 'grace@example.com', notify: true } } }),
+    );
+
+    migrateCommentEmails(site);
+
+    const grace = readComments(site, '/2026/09/hello-world/')[1];
+    assert.equal(grace?.author.email, 'grace@example.com');
+    assert.equal(grace?.notify, true);
+    assert.equal(grace?.addressHash, 'def456');
   });
 
   it('keeps an email data/ already holds over one somebody wrote into content/', async () => {
