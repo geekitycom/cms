@@ -110,6 +110,11 @@ approval is given. This is also true after a restart, and when an activity that
 failed is tried again. Activities are matched by id, so a new `Follow` with an id
 of its own counts.
 
+Misskey and some others give every `Follow` of one account by another the same id.
+When such an id comes back more than a day after the last `Follow` with it, that is
+a new `Follow`. Its line takes the place of the old `Follow` and `Undo` lines. When
+the log has only the `Undo`, the day counts from that.
+
 The site keeps 2,000 `Undo` and `Delete` lines that take back nothing in the log.
 When there are more, it drops the oldest 500 or so. A line that takes something
 back is never dropped, and an account's `Delete` of itself is not counted.

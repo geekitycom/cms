@@ -416,7 +416,9 @@ export async function appendInboxActivity(
 
   return await withLogLock(contentDir, async () => {
     if (isRefused(row, readRefusedNotes(contentDir))) return undefined;
-    if (isWithdrawn(admin, row)) return undefined;
+    const replaced = replacedByFollow(admin, row);
+    if (replaced.length === 0 && isWithdrawn(admin, row)) return undefined;
+    dropActivities(records, replaced);
 
     const earlier = earlierRow(admin, row);
     if (earlier !== undefined && (fetched || !earlier.fetched)) return { ...earlier, repeat: true };
@@ -490,7 +492,8 @@ function isRefused(row: NewInboxActivity, refused: RefusedNotes): boolean {
 /**
  * Whether the sender of an activity took it back before it arrived: with an
  * `Undo` or a `Delete` of the activity, of the note it creates or of the quote it
- * asks approval for. An activity with a new id is a new one.
+ * asks approval for. An activity with a new id is a new one, and so is a `Follow`
+ * that {@link replacedByFollow} finds something for.
  *
  * What an account sends after it deleted itself is a new sender's, but a post it
  * published before then went with the account. One the site fetched is on its
@@ -503,6 +506,29 @@ function isWithdrawn(admin: AdminStore, row: NewInboxActivity): boolean {
   const said = row.activityType === REPLY_ACTIVITY_TYPE ? row.objectId : quoteAskedFor(row);
   const ids = [row.activityId, said].filter((id) => id !== null);
   return ids.length > 0 && admin.isTakenBack(ids, row.actorId);
+}
+
+/**
+ * How long a `Follow` that comes again under an id its sender has undone is the
+ * old one, late or delivered twice. Fedify answers a repeated id by itself for as
+ * long.
+ */
+const FOLLOW_REPEAT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The lines that a new `Follow` takes the place of: the last one with its id and
+ * the `Undo` of it. Some servers name a follow by the two accounts, so somebody
+ * who follows again sends an id that was undone. None for any other activity.
+ */
+function replacedByFollow(admin: AdminStore, row: NewInboxActivity): readonly InboxActivity[] {
+  if (row.activityType !== 'Follow' || row.activityId === null) return [];
+  const undone = admin
+    .listActivitiesAbout([row.activityId])
+    .filter((one) => one.actorId === row.actorId && WITHDRAWALS.has(one.activityType));
+  const last = admin.getActivity(row.activityId, row.actorId) ?? undone.at(-1);
+  if (undone.length === 0 || last === undefined) return [];
+  if (admin.now().getTime() - Date.parse(last.receivedAt) < FOLLOW_REPEAT_MS) return [];
+  return last.activityType === 'Follow' ? [last, ...undone] : undone;
 }
 
 const WITHDRAWALS: ReadonlySet<string> = new Set(['Undo', 'Delete']);
@@ -715,15 +741,20 @@ export async function logAccountDelete(
  * Take the lines of these accounts from before their `Delete` out of the log.
  * The index has dropped them already, so a line goes when it is not the one the
  * index has, or when the index takes no line like it.
+ *
+ * With `earlier`, the rows the index had, only the months they can be in are read.
+ * A line the index never had can then stay until the next start finds it.
  */
 export async function removeLinesOfDeleted(
   { admin, contentDir }: FederationRecords,
   actorIds: readonly string[],
+  earlier?: readonly InboxActivity[],
 ): Promise<void> {
   if (actorIds.length === 0) return;
   const deleted = new Set(actorIds);
   await withLogLock(contentDir, () => {
-    rewriteLines(inboxFiles(contentDir), (line) => {
+    const files = earlier === undefined ? inboxFiles(contentDir) : filesOf(contentDir, earlier);
+    rewriteLines(files, (line) => {
       const actorId = senderOf(line);
       if (actorId === null || !deleted.has(actorId)) return line;
       const row = inboxRowFrom(line);

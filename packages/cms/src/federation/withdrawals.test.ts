@@ -1,6 +1,7 @@
 /** An `Undo` or a `Delete` counts whether it arrives before or after what it takes back. */
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 
 import { queuedMessages } from '../__testing__/federation-queue.ts';
@@ -43,6 +44,7 @@ import { MAX_UNMATCHED_WITHDRAWALS } from './unmatched-withdrawals.ts';
 
 useSignedInbox();
 
+const HOUR_MS = 60 * 60 * 1000;
 const SECOND_USER = 'second';
 const actorOf = (username: string): string => `${BASE}/author/${username}/`;
 
@@ -111,6 +113,36 @@ describe('a Follow and its Undo', () => {
         assert.deepEqual(followers(box), [ADA.id], 'a new Follow counts');
       });
     }
+  }
+
+  // Misskey names a follow by the two accounts, so each new one has the id of the last.
+  for (const [what, lines] of [
+    ['the Follow is a day old', [following(1)]],
+    ['only the Undo is here, and it is a day old', [undo(following(1))]],
+  ] as const) {
+    it(`leave a follower when the Follow is sent again under its old id and ${what}`, async () => {
+      const first = await site();
+      const receivedAt = new Date(first.clock.at.getTime() - 25 * HOUR_MS).toISOString();
+      const month = path.join(inboxDirectory(first.contentDir), `${receivedAt.slice(0, 7)}.jsonl`);
+      const box = await restart(first, async () => {
+        await mkdir(path.dirname(month), { recursive: true });
+        const logged = lines.map(
+          (line) => `${JSON.stringify({ receivedAt, actor: ADA.id, ...line })}\n`,
+        );
+        await writeFile(month, logged.join(''));
+      });
+      if (what.startsWith('the Follow')) await deliver(box, ADA, undo(following(1)));
+      assert.deepEqual(followers(box), []);
+
+      await deliver(box, ADA, following(1));
+      assert.deepEqual(followers(box), [ADA.id]);
+      assert.deepEqual(types(box), ['Follow'], 'it takes the place of the old lines');
+
+      const again = await restart(box);
+      assert.deepEqual(followers(again), [ADA.id]);
+      await deliver(again, ADA, undo(following(1)));
+      assert.deepEqual(followers(again), []);
+    });
   }
 
   it('leave no follower when the Undo is handled while the Follow reads the actor', async () => {

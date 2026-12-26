@@ -309,7 +309,7 @@ async function withdrawAccount(
     await withdrawUndone(context, actorId, sent);
   }
 
-  if (!repeat) await removeLinesOfDeleted(records, [actorId]);
+  if (!repeat) await removeLinesOfDeleted(records, [actorId], earlier);
   await context.data.replies?.accountDeleted(actorId);
   const revoked = await revokeQuotes(
     context.data.config.contentDir,
