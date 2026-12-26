@@ -479,5 +479,15 @@ describe('the setup warnings', () => {
       },
     });
     assert.match(refused, /hCaptcha refused the stored site key or secret/);
+
+    const refusing = await dashboard({
+      hcaptcha: {
+        site_key: '10000000-ffff-ffff-ffff-000000000001',
+        secret: 'not-a-secret',
+        status: 'valid',
+        refused_since: '2026-10-28T12:00:00.000Z',
+      },
+    });
+    assert.match(refusing, /hCaptcha refused to check a visitor/);
   });
 });

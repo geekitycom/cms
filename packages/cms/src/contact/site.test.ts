@@ -467,6 +467,49 @@ describe('the defences in front of the contact form', () => {
     assert.equal(listContactMessages(dataDir).length, CONTACT_RATE_LIMIT);
   });
 
+  it('holds messages sent at the same time from one address to the limit', async () => {
+    let release = (): void => undefined;
+    const allChecking = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let checking = 0;
+    const { cms, dataDir } = await site(PAGES, {
+      trustProxy: true,
+      commentChecker: {
+        async check(): Promise<CommentVerdict> {
+          checking += 1;
+          if (checking === CONTACT_RATE_LIMIT) release();
+          await allChecking;
+          return 'unknown';
+        },
+      },
+    });
+
+    const responses = await Promise.all(
+      Array.from({ length: CONTACT_RATE_LIMIT + 3 }, () =>
+        send(cms, submission(), { 'x-forwarded-for': '198.51.100.7' }),
+      ),
+    );
+
+    const statuses = responses.map((response) => response.status);
+    assert.deepEqual(statuses.sort(), [303, 303, 303, 303, 303, 429, 429, 429]);
+    assert.equal(listContactMessages(dataDir).length, CONTACT_RATE_LIMIT);
+  });
+
+  it('counts the addresses of one IPv6 /64 as one client', async () => {
+    const { cms, dataDir } = await site(PAGES, { trustProxy: true });
+    const from = async (address: string): Promise<number> =>
+      (await send(cms, submission(), { 'x-forwarded-for': address })).status;
+
+    for (let n = 1; n <= CONTACT_RATE_LIMIT; n += 1) {
+      assert.equal(await from(`2001:db8:1:2::${String(n)}`), 303, `message ${String(n)}`);
+    }
+
+    assert.equal(await from('2001:db8:1:2::6'), 429);
+    assert.equal(listContactMessages(dataDir).length, CONTACT_RATE_LIMIT);
+    assert.equal(await from('2001:db8:1:3::1'), 303, 'another /64 is another client');
+  });
+
   it('asks the checker as a contact-form and keeps what it calls spam (AC #3)', async () => {
     const seen: CommentSubmission[] = [];
     const provider = createMemoryMailProvider();

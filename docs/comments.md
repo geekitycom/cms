@@ -159,7 +159,9 @@ reply, a like or a boost from the fediverse arrives because a remote server
 sent it, whatever these settings say.
 
 The server holds a comment for a moderator unless the same **name and email**
-had a comment approved before. WordPress uses the same rule.
+had a comment approved before, sent from the form or imported. A comment with
+no email never matches. Approved webmentions, fediverse comments
+and imported comments by a site user do not count as earlier approvals.
 
 The form posts to `/_geekity/comments` as an
 `application/x-www-form-urlencoded` form, which is what the default theme's
@@ -168,11 +170,16 @@ than 256 KiB gets `413`, by its `Content-Length` or by the bytes that arrive,
 and the server reads no further and stores nothing. A body that does not parse
 as its content type gets `400`.
 
-Before the name and email check, a stranger's submission meets these defences,
-in order:
+A submission with a field to put right gets the form back, and does not count
+toward the rate limit. The others meet these defences, in order, when a
+stranger sends them:
 
 - a minimum time between rendering the form and submitting it
-- a per-address rate limit
+- a per-address rate limit. After five comments, each within ten minutes of the
+  one before, the next gets `429` with `Retry-After`. The wait starts at ten
+  minutes and doubles if the address goes on. The site counts a comment when it arrives, before
+  it asks the challenge or the checker, so comments sent at the same time are
+  held to the same limit. It counts IPv6 addresses by their /64.
 - a honeypot field. A comment that filled it in is filed as spam and nobody is
   told. The challenge and the checker are not asked.
 - the form challenge, if the site has one. A comment with no answer, or one
@@ -180,7 +187,7 @@ in order:
   [hCaptcha](#hcaptcha).
 - the comment checker, if the site has one. See [Akismet](#akismet).
 
-A signed-in commenter is not challenged.
+A signed-in commenter is held to the same rate limit and is not challenged.
 
 Comments render from Markdown with raw HTML off, images not embedded and every
 link marked `rel="nofollow ugc"`.
@@ -538,7 +545,8 @@ hCaptcha is off until a site has both a site key and a secret. They are the
 at mode `0600` and never in `content/_data/site.json`. The secret is a secret
 setting. The site key is not, because every page that shows the challenge
 prints it. The same file holds `hcaptcha.status` and `hcaptcha.checked_at`, the
-result of the last check and when it was made.
+result of the last check and when it was made, and `hcaptcha.refused_since`,
+which is described below.
 
 A deployment can set either value in the environment instead, as
 `GEEKITY_HCAPTCHA__SITE_KEY` and `GEEKITY_HCAPTCHA__SECRET`. A value set there
@@ -559,6 +567,8 @@ then shows one of these:
   `invalid-input-secret`, `missing-input-secret` or `sitekey-secret-mismatch`
 - Not checked: hCaptcha could not be reached, answered with an error status or
   did not answer in ten seconds
+- Refusing forms: hCaptcha refused to check a visitor's form, and no form has
+  passed since
 - Incomplete: only one of the two values is set
 - Not connected
 
@@ -578,11 +588,40 @@ the site key, the secret and the visitor's IP address as `remoteip`. The check
 comes after the form's age, the rate limit and the honeypot, and before the
 comment checker.
 
-| The challenge says                                                        | What happens                                                             |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Passed                                                                    | The submission goes on as if there were no challenge.                    |
-| No token, or hCaptcha rejects the token                                   | Filed as spam, and nobody is told. A checker's `discard` still drops it. |
-| hCaptcha names the site key or the secret, a non-200, a timeout, no route | No opinion: the same as no challenge. The failure is logged.             |
+| The challenge says                                                                 | What happens                                                             |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Passed                                                                             | The submission goes on as if there were no challenge.                    |
+| No token, a token over 16,384 characters, or hCaptcha rejects the token            | Filed as spam, and nobody is told. A checker's `discard` still drops it. |
+| The token was solved on another host                                               | Filed as spam. The host is logged.                                       |
+| hCaptcha answers with a 4xx other than 408 or 429                                  | Filed as spam. The status is logged and recorded.                        |
+| hCaptcha names the site key or the secret, and the last check found the pair valid | Filed as spam. The code is logged and recorded.                          |
+| hCaptcha names the site key or the secret, and the pair is Not checked             | No opinion: the same as no challenge. The code is logged.                |
+| A 408, a 429, a 5xx, a timeout, no route, or an answer that is not JSON            | No opinion: the same as no challenge. The failure is logged.             |
+
+A token over 16,384 characters is not sent to hCaptcha.
+
+`siteverify` answers with the `hostname` the token was solved on. The server
+compares it with the host of the [base URL](configuration.md) in effect. The
+port and a leading `www.` do not count. A site that visitors reach on another
+host as well has the forms sent from that host filed as spam. The server
+compares nothing in these cases:
+
+- `hostname` is missing, empty or `not-provided`, which is what hCaptcha sends
+  under heavy traffic
+- The base URL is a local one, such as `http://localhost:3000`
+- The secret is hCaptcha's published test secret
+
+hCaptcha does not accept `localhost` as a hostname. To try the challenge on a
+local site, use the
+[test keys](https://docs.hcaptcha.com/#integration-testing-test-keys), or add a
+name to the hosts file and open the site on that name.
+
+When hCaptcha answers with a 4xx other than 408 or 429, or names a pair that was
+found valid, the site key or the secret can be wrong. A check of the pair cannot
+see a wrong secret, so the server does not check it again. It stores the time of
+the first such answer as `hcaptcha.refused_since`. The hCaptcha panel then shows
+Refusing forms, and the dashboard shows a warning. Both go away when hCaptcha
+next accepts a token, or when the pair is saved again.
 
 A visitor with JavaScript off sends no token, so their comment or message
 lands on a spam list, not in the queue or the inbox. A pair that a check on
@@ -669,7 +708,7 @@ from the same modules, so the two public forms always follow the same rules.
 | Defence             | What it refuses                                                                                                     |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | The form's age      | Submitted under three seconds after the page loaded, or from a form rendered more than a day ago.                   |
-| The rate limit      | Five messages per address per ten minutes, on the same limiter the login form uses. The sixth is a 429.             |
+| The rate limit      | Five messages per address per ten minutes, counted as a comment is. The sixth is a 429.                             |
 | The honeypot        | A hidden field labelled to be left empty. A message that filled it goes to the Spam list, with the usual thank-you. |
 | The challenge       | The `formChallenge` seam. With an hCaptcha pair stored, that is [hCaptcha](#hcaptcha). It refuses nothing itself.   |
 | The comment checker | The `commentChecker` seam, told `comment_type: contact-form`. With an Akismet key stored, that is Akismet.          |

@@ -10,10 +10,11 @@ import { checkWebmentionRequest } from '../webmention/receive.ts';
 import { siteView } from './site-view.ts';
 import type { ReceivedWebmention } from '../webmention/service.ts';
 import { postSyndicatedAt } from '../webmention/syndication.ts';
+import { addressKey } from '../util/address-key.ts';
 import { messageOf } from '../util/errors.ts';
 import { readBounded } from './bounded-body.ts';
 import type { GeekityEnv } from './env.ts';
-import { addressKey, clientAddress, createRequestLimit } from './throttle.ts';
+import { clientAddress, createRequestLimit } from './throttle.ts';
 import type { RequestLimit } from './throttle.ts';
 
 const BUSY_RETRY_AFTER_SECONDS = 300;

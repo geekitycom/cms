@@ -181,6 +181,29 @@ describe('the login throttle', () => {
   });
 });
 
+describe('taking an attempt from the login throttle', () => {
+  it('counts each one until the keys are locked, then says how long is left', () => {
+    const throttle = throttleOn(fakeClock());
+    const keys = ['comment:198.51.100.7'];
+
+    const taken = Array.from({ length: 4 }, () => throttle.take(keys));
+
+    assert.deepEqual(taken, [undefined, undefined, undefined, 60]);
+  });
+
+  it('counts nothing when it is refused, so the wait does not grow', () => {
+    const clock = fakeClock();
+    const throttle = throttleOn(clock);
+    const keys = ['comment:198.51.100.7'];
+    for (let i = 0; i < 3; i += 1) throttle.take(keys);
+
+    throttle.take(keys);
+    clock.advance(20);
+
+    assert.equal(throttle.take(keys), 40);
+  });
+});
+
 describe('the sign-in throttle', () => {
   const owner = { identifier: 'ada', address: '203.0.113.9' };
   const stranger = { identifier: 'ada', address: '198.51.100.1' };

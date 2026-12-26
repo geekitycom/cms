@@ -33,6 +33,7 @@ import { migratePluginSettings } from '../plugins/migrate-settings.ts';
 import { sitePluginRegistry } from '../plugins/site-registry.ts';
 import { latchDevModeOn } from '../settings/dev-mode.ts';
 import { createSettings, SITE } from '../site/namespace.ts';
+import { effectiveBaseUrl } from '../site/settings.ts';
 import type { SettingsRegistry } from '../settings/types.ts';
 import { listUsers } from '../site/users.ts';
 
@@ -155,7 +156,13 @@ function withFormDefences(resolved: ResolvedConfig, settings: SettingsRegistry):
         // the settings screen reaches Akismet without a restart either.
         language: () => settings.get(SITE.language),
       }),
-    formChallenge: resolved.formChallenge ?? createHcaptchaChallenge({ settings }),
+    formChallenge:
+      resolved.formChallenge ??
+      createHcaptchaChallenge({
+        settings,
+        baseUrl: async () => effectiveBaseUrl(resolved, await settings.values(SITE)),
+        now: resolved.now,
+      }),
   });
 }
 

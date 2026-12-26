@@ -213,6 +213,8 @@
         {{ status('connected', 'Connected') }} Site key <code>{{ hcaptchaSiteKey }}</code>, checked {{ hcaptchaCheckedAt }}.
       {% elif hcaptchaState == 'invalid' %}
         {{ status('rejected', 'Refused') }} hCaptcha refused site key <code>{{ hcaptchaSiteKey }}</code> or its secret, checked {{ hcaptchaCheckedAt }}.
+      {% elif hcaptchaState == 'refusing' %}
+        {{ status('rejected', 'Refusing forms') }} hCaptcha refused to check a form sent with site key <code>{{ hcaptchaSiteKey }}</code> on {{ hcaptchaRefusedSince }}, and none has passed since.
       {% elif hcaptchaState == 'unchecked' %}
         {{ status('unreachable', 'Not checked') }} hCaptcha could not be reached to check site key <code>{{ hcaptchaSiteKey }}</code>.
       {% elif hcaptchaState == 'incomplete' %}

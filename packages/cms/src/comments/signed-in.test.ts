@@ -9,7 +9,7 @@ import type { Document } from '../content/document.ts';
 import type { Cms, GeekityConfig } from '../index.ts';
 import { COMMENT_POST_PATH } from './form.ts';
 import { commentsFile, readComments } from './records.ts';
-import { COMMENT_FIELDS } from './submission.ts';
+import { COMMENT_FIELDS, COMMENT_RATE_LIMIT } from './submission.ts';
 import type { CommentChecker, CommentSubmission } from '../forms/checker.ts';
 import { writeUsers } from '../admin/__testing__/users.ts';
 
@@ -198,6 +198,26 @@ describe('a reply from somebody signed in', () => {
     const [reply] = replyPosts(cms);
     assert.equal(reply?.author, ADA.username);
     assert.ok(!(await postPage(agent)).includes('Somebody Else'));
+  });
+
+  it('is held to the limit when several are sent at the same time from one address', async () => {
+    const { cms, agent } = await signedInSite({ trustProxy: true });
+    const token = tokenIn(await postPage(agent));
+    assert.ok(token !== undefined);
+
+    const responses = await Promise.all(
+      Array.from({ length: COMMENT_RATE_LIMIT + 3 }, (_, n) =>
+        agent.post(
+          COMMENT_POST_PATH,
+          submission(token, { [COMMENT_FIELDS.body]: `Reply ${String(n)}.` }),
+          { 'x-forwarded-for': '198.51.100.7' },
+        ),
+      ),
+    );
+
+    const statuses = responses.map((response) => response.status);
+    assert.deepEqual(statuses.sort(), [303, 303, 303, 303, 303, 429, 429, 429]);
+    assert.equal(replyPosts(cms).length, COMMENT_RATE_LIMIT);
   });
 });
 

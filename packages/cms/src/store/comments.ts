@@ -159,9 +159,7 @@ export interface CommentRecord {
    * files of a site that has never swept stay byte for byte what they were.
    *
    * It is what tells an email that was taken away from one that was never
-   * given: an author whose email was removed must not match the auto-approval
-   * rule the way an author who gave none does, or anybody typing their name
-   * would walk past the queue.
+   * given.
    */
   redacted?: readonly RedactedField[];
   /**
@@ -326,11 +324,10 @@ export interface CommentStore {
   /** How many comments stand at each status. What the dashboard shows. */
   countCommentsByStatus(): Record<CommentStatus, number>;
   /**
-   * Whether this name and email have had a comment approved before.
-   *
-   * WordPress's rule, and the whole of the auto-approval decision: somebody a
-   * moderator has already let through does not queue again. Both have to
-   * match, so a stranger typing a regular's name is still held.
+   * Whether this name and email have had a visitor's comment approved before,
+   * sent from the form or imported. An author with no email is never known.
+   * Webmentions, fediverse comments and imported comments by a site user do
+   * not count.
    */
   hasApprovedAuthor(name: string, email: string | null): boolean;
   hasApprovedActor(actorId: string): boolean;
@@ -375,8 +372,8 @@ export function openCommentStore(
     ),
     hasApprovedAuthor: db.prepare(`
       SELECT 1 FROM comments
-      WHERE status = 'approved' AND author_name = ? AND author_email IS ?
-        AND NOT EXISTS (SELECT 1 FROM json_each(comments.redacted) WHERE value = 'email')
+      WHERE status = 'approved' AND source = 'comment' AND user IS NULL
+        AND author_name = ? AND author_email = ?
       LIMIT 1
     `),
     hasApprovedActor: db.prepare(`
@@ -473,8 +470,6 @@ export function openCommentStore(
     },
 
     hasApprovedAuthor(name, email) {
-      // `IS` rather than `=`, so an author who gave no email is matched by the
-      // rows that gave none either instead of matching nothing.
       return statements.hasApprovedAuthor.get(name, email) !== undefined;
     },
 

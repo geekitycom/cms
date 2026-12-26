@@ -1,9 +1,8 @@
-import { isIPv4, isIPv6 } from 'node:net';
-
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context } from 'hono';
 
 import type { ResolvedConfig } from '../config.ts';
+import { addressKey, KEY_PART_LENGTH } from '../util/address-key.ts';
 import type { Clock } from '../util/clock.ts';
 import type { GeekityEnv } from './env.ts';
 
@@ -19,8 +18,6 @@ export const LOCKOUT_GROWTH_LIMIT = 16;
 export const THROTTLE_CAPACITY = 4096;
 
 export const USERNAME_ATTEMPT_FACTOR = 10;
-
-const KEY_PART_LENGTH = 320;
 
 /** What {@link createLoginThrottle} needs to know. */
 export interface LoginThrottleOptions {
@@ -48,6 +45,12 @@ export interface LoginThrottle {
   retryAfter(keys: readonly string[]): number | undefined;
   /** Record one failed attempt against every key. */
   fail(keys: readonly string[]): void;
+  /**
+   * The seconds left when any of these keys is locked, else `undefined` with
+   * one attempt recorded against every key. Call it before awaiting anything,
+   * so requests that arrive together are each counted.
+   */
+  take(keys: readonly string[]): number | undefined;
   /** Forget every failure against these keys, which is what a success does. */
   succeed(keys: readonly string[]): void;
   forgetPrefix(prefix: string): void;
@@ -99,7 +102,7 @@ export function createLoginThrottle(options: LoginThrottleOptions): LoginThrottl
     }
   }
 
-  return {
+  const throttle: LoginThrottle = {
     retryAfter(keys) {
       const at = clock().getTime();
       let longest = 0;
@@ -144,6 +147,12 @@ export function createLoginThrottle(options: LoginThrottleOptions): LoginThrottl
       evictBeyondCapacity(entries, at);
     },
 
+    take(keys) {
+      const wait = throttle.retryAfter(keys);
+      if (wait === undefined) throttle.fail(keys);
+      return wait;
+    },
+
     succeed(keys) {
       for (const key of keys) entries.delete(key);
     },
@@ -158,6 +167,7 @@ export function createLoginThrottle(options: LoginThrottleOptions): LoginThrottl
       return entries.size;
     },
   };
+  return throttle;
 }
 
 function evictBeyondCapacity(entries: Map<string, Attempts>, at: number): void {
@@ -285,42 +295,6 @@ export function signInKeys(attempt: SignInAttempt): { strict: string[]; wide: st
   if (address !== undefined) strict.push(`addr:${address}`);
   if (attempt.confirming === true) strict.push(confirmingKey(name));
   return { strict, wide: [identifierKey(name)] };
-}
-
-/**
- * The address as a throttle counts it. An IPv6 client is usually handed a
- * whole /64, so counting each address in it separately would give one client
- * more addresses than it could ever be locked out of.
- */
-export function addressKey(address: string): string {
-  if (isIPv4(address)) return address;
-  const groups = ipv6Groups(address);
-  if (groups === undefined) return address.slice(0, KEY_PART_LENGTH);
-  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
-    const [high = 0, low = 0] = groups.slice(6);
-    return [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
-  }
-  return `${groups
-    .slice(0, 4)
-    .map((group) => group.toString(16))
-    .join(':')}::/64`;
-}
-
-function ipv6Groups(address: string): number[] | undefined {
-  let text = address.split('%')[0] ?? '';
-  if (!isIPv6(text)) return undefined;
-  const embedded = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
-  if (embedded !== null) {
-    const [a, b, c, d] = embedded.slice(1).map(Number) as [number, number, number, number];
-    text = `${text.slice(0, embedded.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
-  }
-  const hex = (part: string): number[] =>
-    part === '' ? [] : part.split(':').map((group) => Number.parseInt(group, 16));
-  const [head = '', tail] = text.split('::');
-  if (tail === undefined) return hex(head);
-  const before = hex(head);
-  const after = hex(tail);
-  return [...before, ...Array<number>(8 - before.length - after.length).fill(0), ...after];
 }
 
 function keyPart(identifier: string): string {

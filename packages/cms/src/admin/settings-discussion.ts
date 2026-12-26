@@ -12,7 +12,7 @@ import { verifyAkismetKey } from '../comments/akismet.ts';
 import { verifyHcaptchaPair } from '../comments/hcaptcha.ts';
 import { AKISMET } from '../settings/akismet.ts';
 import type { AkismetKeyStatus } from '../settings/akismet.ts';
-import { HCAPTCHA } from '../settings/hcaptcha.ts';
+import { HCAPTCHA, isRefusingForms } from '../settings/hcaptcha.ts';
 import type { HcaptchaPairStatus } from '../settings/hcaptcha.ts';
 import type { SettingsRegistry } from '../settings/types.ts';
 import type { GeekityEnv } from '../web/env.ts';
@@ -275,6 +275,7 @@ async function submittedPair(
   const changes = new Map<string, unknown>([
     ['status', 'unchecked'],
     ['checked_at', ''],
+    ['refused_since', undefined],
   ]);
 
   if (siteKey !== '') changes.set('site_key', siteKey);
@@ -330,6 +331,17 @@ export async function hcaptchaPanel(settings: SettingsRegistry): Promise<Record<
       hcaptchaHint: half
         ? 'Not on yet: a challenge needs both a site key and a secret.'
         : 'Not connected: no site key and secret, so no form is challenged.',
+    };
+  }
+
+  if (isRefusingForms(hcaptcha)) {
+    return {
+      ...forms,
+      hcaptchaPresent: true,
+      hcaptchaState: 'refusing',
+      hcaptchaRefusedSince: hcaptcha.refused_since,
+      hcaptchaHint:
+        'hCaptcha refused a visitor’s form in a way that can mean the site key or the secret is wrong, and none has passed since. Those forms are on the spam lists. Save the secret again if they look honest. This goes away when a form passes.',
     };
   }
 

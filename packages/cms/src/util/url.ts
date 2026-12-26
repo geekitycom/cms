@@ -69,6 +69,6 @@ export function isOnSite(url: URL, site: URL): boolean {
   return url.port === site.port && bareHost(url.hostname) === bareHost(site.hostname);
 }
 
-function bareHost(hostname: string): string {
+export function bareHost(hostname: string): string {
   return hostname.startsWith('www.') ? hostname.slice(4) : hostname;
 }

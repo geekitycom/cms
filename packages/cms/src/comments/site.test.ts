@@ -11,7 +11,12 @@ import { createCms } from '../index.ts';
 import type { Cms, GeekityConfig } from '../index.ts';
 import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
 import { writeSiteSettings } from '../__testing__/site-settings.ts';
-import { COMMENT_FIELDS, MAXIMUM_BODY_LENGTH, MINIMUM_SUBMIT_SECONDS } from './submission.ts';
+import {
+  COMMENT_FIELDS,
+  COMMENT_RATE_LIMIT,
+  MAXIMUM_BODY_LENGTH,
+  MINIMUM_SUBMIT_SECONDS,
+} from './submission.ts';
 import type { CommentChecker, CommentSubmission, CommentVerdict } from '../forms/checker.ts';
 import { COMMENT_POST_PATH } from './form.ts';
 import { commentEmailsFile, commentsFile, updateComment } from './records.ts';
@@ -99,10 +104,14 @@ function submission(overrides: Record<string, string> = {}): Record<string, stri
 }
 
 /** Post a comment form. */
-async function submit(cms: Cms, fields: Record<string, string>): Promise<Response> {
+async function submit(
+  cms: Cms,
+  fields: Record<string, string>,
+  headers: Record<string, string> = {},
+): Promise<Response> {
   return await cms.app.request(COMMENT_POST_PATH, {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
     body: new URLSearchParams(fields).toString(),
   });
 }
@@ -463,6 +472,63 @@ describe('the defences in front of the form', () => {
 
     // A different address is untouched by somebody else's flooding.
     assert.equal((await submit(cms, submission())).status, 303);
+  });
+
+  it('holds comments sent at the same time from one address to the limit', async () => {
+    let release = (): void => undefined;
+    const allChecking = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let checking = 0;
+    const { cms } = await site(undefined, {
+      trustProxy: true,
+      commentChecker: {
+        async check(): Promise<CommentVerdict> {
+          checking += 1;
+          if (checking === COMMENT_RATE_LIMIT) release();
+          await allChecking;
+          return 'unknown';
+        },
+      },
+    });
+
+    const responses = await Promise.all(
+      Array.from({ length: COMMENT_RATE_LIMIT + 3 }, (_, n) =>
+        submit(cms, submission({ [COMMENT_FIELDS.body]: `Comment ${String(n)}.` }), {
+          'x-forwarded-for': '198.51.100.7',
+        }),
+      ),
+    );
+
+    const statuses = responses.map((response) => response.status);
+    assert.deepEqual(statuses.sort(), [303, 303, 303, 303, 303, 429, 429, 429]);
+    assert.equal(cms.admin.listComments({}).length, COMMENT_RATE_LIMIT);
+  });
+
+  it('counts the addresses of one IPv6 /64 as one client', async () => {
+    const { cms } = await site(undefined, { trustProxy: true });
+    const from = async (address: string): Promise<number> =>
+      (await submit(cms, submission(), { 'x-forwarded-for': address })).status;
+
+    for (let n = 1; n <= COMMENT_RATE_LIMIT; n += 1) {
+      assert.equal(await from(`2001:db8:1:2::${String(n)}`), 303, `comment ${String(n)}`);
+    }
+
+    assert.equal(await from('2001:db8:1:2::6'), 429);
+    assert.equal(cms.admin.listComments({}).length, COMMENT_RATE_LIMIT);
+    assert.equal(await from('2001:db8:1:3::1'), 303, 'another /64 is another client');
+  });
+
+  it('does not count a form sent back to be put right', async () => {
+    const { cms } = await site(undefined, { trustProxy: true });
+    const from = { 'x-forwarded-for': '198.51.100.7' };
+
+    for (let n = 0; n <= COMMENT_RATE_LIMIT; n += 1) {
+      const returned = await submit(cms, submission({ [COMMENT_FIELDS.name]: '' }), from);
+      assert.equal(returned.status, 400);
+    }
+
+    assert.equal((await submit(cms, submission(), from)).status, 303);
   });
 });
 

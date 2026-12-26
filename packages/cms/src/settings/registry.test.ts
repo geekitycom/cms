@@ -455,6 +455,7 @@ describe('registering a plugin namespace', () => {
       'hcaptcha.secret',
       'hcaptcha.status',
       'hcaptcha.checked_at',
+      'hcaptcha.refused_since',
     ];
     assert.deepEqual(named(), [...core, '@acme/plugin-llm.api_key']);
     registry.unregister('@acme/plugin-llm');

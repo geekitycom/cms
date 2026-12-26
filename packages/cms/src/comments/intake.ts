@@ -125,10 +125,8 @@ export type CommentIntakeOutcome =
  * three different answers to the same four questions.
  *
  * **Where the site would put it, before anybody judged it.** A form comment
- * whose name and email together have been approved before is approved again —
- * WordPress's rule, and the whole of the auto-approval decision. A webmention
- * waits, because a page linking here is as much a stranger's words as a form
- * submission is.
+ * whose name and email together match an approved visitor's comment is
+ * approved. One with no email waits, and so does a webmention.
  *
  * **What the checker says.** Everything goes through {@link CommentChecker}; a
  * checker that is down or throws is no opinion, so a service having a bad

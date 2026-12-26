@@ -44,7 +44,7 @@ Write to me.
 
 const ADMIN = { username: 'ada', password: FIRST_ADMIN.password, email: 'ada@example.com' };
 
-type Answer = 'pass' | 'reject' | 'unreachable';
+type Answer = 'pass' | 'elsewhere' | 'reject' | 'refuse' | 'unreachable';
 
 let answer: Answer = 'pass';
 let siteverify: Record<string, string>[] = [];
@@ -82,10 +82,14 @@ function stubTheWeb(): () => void {
       Object.fromEntries(new URLSearchParams(typeof body === 'string' ? body : '').entries()),
     );
     if (answer === 'unreachable') return Promise.reject(new TypeError('fetch failed'));
+    if (answer === 'refuse') return Promise.resolve(new Response('no', { status: 400 }));
+    if (answer === 'elsewhere') {
+      return Promise.resolve(Response.json({ success: true, hostname: 'elsewhere.example' }));
+    }
     return Promise.resolve(
       Response.json(
         answer === 'pass'
-          ? { success: true }
+          ? { success: true, hostname: 'blog.example' }
           : { success: false, 'error-codes': ['invalid-input-response'] },
       ),
     );
@@ -294,6 +298,21 @@ for (const form of FORMS) {
       assert.deepEqual(await form.statuses(target), ['spam']);
       assert.equal(target.provider.sent.length, 0);
     });
+
+    for (const [name, given] of [
+      ['a token solved on another site', 'elsewhere'],
+      ['a token hCaptcha answers with a 400', 'refuse'],
+    ] as const) {
+      it(`files ${name} as spam, and tells nobody`, async () => {
+        answer = given;
+        const target = await site();
+
+        assert.equal((await form.send(target, 'a-token')).status, 303);
+
+        assert.deepEqual(await form.statuses(target), ['spam']);
+        assert.equal(target.provider.sent.length, 0);
+      });
+    }
 
     it('asks nobody about what the honeypot or the form age caught (AC #5)', async () => {
       const target = await site();
