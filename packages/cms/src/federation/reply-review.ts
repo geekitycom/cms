@@ -4,7 +4,8 @@ import { commentKeyAt, heldComment } from '../comments/conversation.ts';
 import type { ConversationReader } from '../comments/conversation.ts';
 import type { CommentNotices, PublishedComment } from '../comments/intake.ts';
 import { contentOf, wordsOf } from '../comments/note-words.ts';
-import { addComment, deleteComment } from '../comments/records.ts';
+import type { NoteWords } from '../comments/note-words.ts';
+import { addComment, addComments, deleteComment } from '../comments/records.ts';
 import type { ResolvedConfig } from '../config.ts';
 import { isWebUrl } from '../content/enclosure.ts';
 import type { Document } from '../content/document.ts';
@@ -36,7 +37,7 @@ import type { Quote, Reply } from '../store/inbox-replies.ts';
 import { messageOf } from '../util/errors.ts';
 import { createSerialQueue } from '../util/queue.ts';
 import { absoluteUrl } from '../util/url.ts';
-import { dropEdits, editKey, setWords } from './note-edits.ts';
+import { dropEdits, editKey, rewordUnapproved, setWords } from './note-edits.ts';
 import { objectIdsOf, readObjectIds } from './object-ids.ts';
 import { readAllQuoteAuthorizations } from './quotes.ts';
 import {
@@ -44,10 +45,11 @@ import {
   refuseReply,
   removeNote,
   removeRefusedLines,
+  rewordNote,
   showReplies,
 } from './records.ts';
 import type { FederationRecords, LoggedActivity } from './records.ts';
-import { readRefusedNotes } from './refused-notes.ts';
+import { readRefusedNotes, refuseNote } from './refused-notes.ts';
 import type { RefusedNote } from './refused-notes.ts';
 
 /**
@@ -70,7 +72,10 @@ import type { RefusedNote } from './refused-notes.ts';
 export interface ReplyReview {
   /** What to log a new reply or quote as. */
   readonly decide: (reply: NewInboxActivity) => Promise<ReviewMark>;
-  /** Hold or announce a reply or quote that was logged, and decide what waited for it. */
+  /**
+   * Hold or announce a reply that was logged, and decide what waited for it. A
+   * quote is decided, never announced.
+   */
   received(activity: LoggedActivity): Promise<void>;
   /** Decide a quote the site has just approved, when its note is here. */
   quoteApproved(noteId: string): Promise<void>;
@@ -85,8 +90,8 @@ export interface ReplyReview {
   /** Decide the replies that arrived before this document did. */
   documentChanged(document: Document): Promise<void>;
   /**
-   * Finish the deletes a stop interrupted and drop the comments an earlier
-   * version made from private notes, then decide what is undecided in the
+   * Finish the deletes a stop interrupted and drop the comments whose note is
+   * not addressed to the public, then decide what is undecided in the
    * background.
    */
   start(): Promise<void>;
@@ -112,6 +117,9 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
 
   const queue = createSerialQueue();
   let stopped = false;
+
+  /** What each note answers or quotes that {@link queueEdit} left undecided. */
+  const withoutPost = new Map<string, string>();
 
   function hasShownReply(actorId: string, except: string): boolean {
     const answered = new Map<string, boolean>();
@@ -157,60 +165,63 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
   }
 
   /**
-   * Decide the undecided replies to these objects, then the replies to those.
-   * One that cannot be stored stays undecided, and the first such failure is
-   * thrown once the rest are done.
+   * Decide the undecided replies to these objects, then the replies to those,
+   * and store the answers together: one write for each post, then one for the
+   * log. A site that stops before a write has those replies undecided still.
+   *
+   * One that cannot be stored stays undecided, and so does all that answers it.
+   * The first such failure is thrown once the rest are done.
    */
   async function settle(targets: Iterable<string>): Promise<void> {
     const reached = new Set(targets);
-    const failures: unknown[] = [];
+    const placed = new Map<string, Place>();
+    const verdicts = new Map<string, boolean>();
+    const decided: DecidedReply[] = [];
     let visited = 0;
     // A set hands its iterator what is added while it runs.
     for (const target of reached) {
       if (stopped) return;
       visited += 1;
       if (visited % TARGETS_BETWEEN_PAUSES === 0) await setImmediate();
-      for (const reply of await settleRepliesTo(target, failures)) reached.add(reply.id);
-    }
-    if (failures.length > 0) throw failures[0];
-  }
+      const post = placed.get(target)?.post ?? conversation.documentOf(target);
+      if (post === undefined) continue;
+      const undecided = ownedReplies(admin, admin.listUndecidedRepliesTo([target]));
+      if (undecided.length === 0) continue;
 
-  /** Decide the undecided replies to one object. Returns the ones it decided. */
-  async function settleRepliesTo(target: string, failures: unknown[]): Promise<Reply[]> {
-    const post = conversation.documentOf(target);
-    if (post === undefined) return [];
-    const undecided = ownedReplies(admin, admin.listUndecidedRepliesTo([target]));
-    if (undecided.length === 0) return [];
-
-    const parent = parentOf(admin, config.baseUrl, target);
-    const verdicts = new Map<string, boolean>();
-    const shown: typeof undecided = [];
-    const decided: Reply[] = [];
-    for (const one of undecided) {
-      const { reply } = one;
-      const shows = verdicts.get(reply.actorId) ?? (await showsAtOnce(reply.actorId, reply.id));
-      verdicts.set(reply.actorId, shows);
-      if (shows) {
-        shown.push(one);
-        continue;
-      }
-      try {
-        await hold(reply, commentOf(reply, post, 'reply'), parent);
-        decided.push(reply);
-      } catch (thrown) {
-        failures.push(thrown);
+      const { heldAs, underHeld = false } = placed.get(target) ?? {};
+      const parent = heldAs ?? parentOf(admin, config.baseUrl, target);
+      for (const { activity, reply } of undecided) {
+        const shows = verdicts.get(reply.actorId) ?? (await showsAtOnce(reply.actorId, reply.id));
+        verdicts.set(reply.actorId, shows);
+        decided.push({ activity, reply, post, parent, shows, underHeld });
+        placed.set(
+          reply.id,
+          shows ? { post, underHeld } : { post, underHeld: true, heldAs: repliesKey(reply.id) },
+        );
+        reached.add(reply.id);
       }
     }
 
+    const { failures, failedPosts } = await holdAll(
+      decided
+        .filter(({ shows }) => !shows)
+        .map(({ reply, post, parent }) => ({
+          reply,
+          comment: commentOf(reply, post, 'reply'),
+          inReplyTo: parent,
+        })),
+    );
+    const shown = decided.filter(
+      ({ shows, underHeld, post }) => shows && !(underHeld && failedPosts.has(post.permalink)),
+    );
     await showReplies(
       records,
       shown.map(({ reply }) => reply),
     );
-    for (const { activity, reply } of shown) {
+    for (const { activity, reply, post } of shown) {
       if (isNews(activity)) notices.published(commentOf(reply, post, 'reply'));
-      decided.push(reply);
     }
-    return decided;
+    if (failures.length > 0) throw failures[0];
   }
 
   /**
@@ -224,25 +235,22 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
         .filter(({ quote }) => wanted(quote))
         .map((approval) => [approval.quote, approval]),
     );
-    const failures: unknown[] = [];
-    for (const activity of activitiesAbout(admin, [...approved.keys()])) {
-      if (stopped) return;
+    const shown: Quote[] = [];
+    const waiting: Held[] = [];
+    for (const activity of admin.listStandingNotes([...approved.keys()])) {
       const quote = activity.review === 'waiting' ? quoteFrom(activity) : undefined;
       if (quote === undefined || approved.get(quote.id)?.actor !== quote.actorId) continue;
       const held = admin.getComment(repliesKey(quote.id));
       if (held?.origin === quote.id && held.actor === quote.actorId) continue;
       const post = conversation.documentOf(quote.quoted);
       if (post === undefined) continue;
-      if (await showsAtOnce(quote.actorId, quote.id)) {
-        await showReplies(records, [quote]);
-        continue;
-      }
-      try {
-        await hold(quote, commentOf(quote, post, 'mention'), null);
-      } catch (thrown) {
-        failures.push(thrown);
-      }
+      if (await showsAtOnce(quote.actorId, quote.id)) shown.push(quote);
+      else
+        waiting.push({ reply: quote, comment: commentOf(quote, post, 'mention'), inReplyTo: null });
     }
+    if (stopped) return;
+    const { failures } = await holdAll(waiting);
+    await showReplies(records, shown);
     if (failures.length > 0) throw failures[0];
   }
 
@@ -263,25 +271,47 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     };
   }
 
-  async function hold(
-    reply: Pick<Reply, 'id' | 'actorId'>,
-    comment: PublishedComment,
-    inReplyTo: string | null,
-  ): Promise<void> {
-    const heldFromAnotherAccount = admin.getComment(comment.id);
-    if (heldFromAnotherAccount !== undefined) {
-      await deleteComment(records, heldFromAnotherAccount.id);
+  /** Store these as pending comments, in one write for each post, and tell the moderators. */
+  async function holdAll(
+    all: readonly Held[],
+  ): Promise<{ failures: unknown[]; failedPosts: ReadonlySet<string> }> {
+    const byPost = new Map<string, Held[]>();
+    for (const one of all) {
+      const { permalink } = one.comment;
+      const onPost = byPost.get(permalink);
+      if (onPost === undefined) byPost.set(permalink, [one]);
+      else onPost.push(one);
     }
-    const held = await addComment(records, {
-      ...comment,
-      status: 'pending',
-      addressHash: null,
-      inReplyTo,
-      notify: false,
-      origin: reply.id,
-      actor: reply.actorId,
-    });
-    notices.pending(held);
+    const failures: unknown[] = [];
+    const failedPosts = new Set<string>();
+    for (const [permalink, waiting] of byPost) {
+      try {
+        for (const { comment } of waiting) {
+          const heldFromAnotherAccount = admin.getComment(comment.id);
+          if (heldFromAnotherAccount !== undefined) {
+            await deleteComment(records, heldFromAnotherAccount.id);
+          }
+        }
+        const stored = await addComments(
+          records,
+          permalink,
+          waiting.map(({ reply, comment, inReplyTo }) => ({
+            ...comment,
+            status: 'pending',
+            addressHash: null,
+            inReplyTo,
+            notify: false,
+            origin: reply.id,
+            actor: reply.actorId,
+          })),
+        );
+        for (const held of stored) notices.pending(held);
+      } catch (thrown) {
+        failures.push(thrown);
+        failedPosts.add(permalink);
+      }
+    }
+    return { failures, failedPosts };
   }
 
   async function forget(actorId: string, noteId: string): Promise<void> {
@@ -290,23 +320,49 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     if (held !== undefined) await deleteComment(records, held.id);
   }
 
-  async function takeEdit(
-    note: { readonly id: string; readonly actor: string },
-    content: CommentContent,
-  ): Promise<void> {
+  async function takeEdit(note: Note, content: CommentContent): Promise<void> {
     const words = wordsOf(admin, note.id, note.actor);
     if (words === undefined) return;
+    if (words.html === content.html) {
+      await dropEdits(records, note.id, note.actor);
+      return;
+    }
+    const refused = readRefusedNotes(config.contentDir);
+    if (refused.hasEdit(note.id, note.actor, editKey(note.id, content.html))) return;
+
+    const holds = (await replyRule()) === 'hold';
+    if (holds && words.shown) {
+      await queueEdit(note, words, content);
+      return;
+    }
+    await dropEdits(records, note.id, note.actor);
+    if (words.comment === undefined || !holds) {
+      await setWords(records, note, content);
+      const reworded = heldFrom(note.actor, note.id);
+      if (reworded?.status === 'pending') notices.pending(reworded);
+      return;
+    }
+    const reworded = await rewordUnapproved(records, words.comment.id, content);
+    if (reworded?.status === 'pending') notices.pending(reworded);
+    if (reworded !== undefined) return;
+    const approved = wordsOf(admin, note.id, note.actor);
+    if (approved?.shown === true) await queueEdit(note, approved, content);
+  }
+
+  /**
+   * Let an edit of a note on a page wait. When the post is not in the index
+   * there is no queue to put it in, so the note itself takes the new words and
+   * is undecided until its post is back.
+   */
+  async function queueEdit(note: Note, words: NoteWords, content: CommentContent): Promise<void> {
     const id = editKey(note.id, content.html);
+    if (admin.getComment(id) !== undefined) return;
     const permalink =
       words.comment?.permalink ?? conversation.documentOf(words.about ?? '')?.permalink;
-    const changes = words.html !== content.html;
-    const waits = changes && words.shown && (await replyRule()) === 'hold';
-    if (waits && admin.getComment(id) !== undefined) return;
-
     await dropEdits(records, note.id, note.actor);
-    if (!changes) return;
-    if (!waits || permalink === undefined) {
-      await setWords(records, note, content);
+    if (permalink === undefined) {
+      await rewordNote(records, note, content.html, 'waiting');
+      if (words.about !== undefined) withoutPost.set(note.id, words.about);
       return;
     }
     const edit = await addComment(records, {
@@ -329,7 +385,13 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
   }
 
   async function finishDeletes(): Promise<void> {
-    const { notes } = readRefusedNotes(config.contentDir);
+    const { notes, edits } = readRefusedNotes(config.contentDir);
+    for (const { id, actor, edit } of edits) {
+      const waiting = edit === undefined ? undefined : admin.getComment(edit);
+      if (waiting?.edits === id && waiting.actor === actor) {
+        await deleteComment(records, waiting.id);
+      }
+    }
     if (notes.length === 0) return;
     for (const { id, actor } of notes) {
       const comment = admin.getComment(repliesKey(id));
@@ -342,8 +404,8 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
   }
 
   /**
-   * The log is read only when a comment has no `Create` in the index, which
-   * holds public ones, so a site without such a comment pays nothing.
+   * The index holds public notes only, so the log is read only when a comment
+   * has no `Create` there.
    */
   async function dropPrivateComments(): Promise<void> {
     const held = new Map(
@@ -409,12 +471,20 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
 
     async documentChanged(document) {
       const { baseUrl, contentDir } = config;
-      await settleInBackground(() =>
-        settle([
+      await settleInBackground(async () => {
+        const back = [...withoutPost].filter(
+          ([, about]) => conversation.documentOf(about) !== undefined,
+        );
+        await settle([
           absoluteUrl(document.permalink, baseUrl),
           ...objectIdsOf(readObjectIds(contentDir), postObjectId(document, baseUrl)),
-        ]),
-      );
+          ...back.map(([, about]) => about),
+        ]);
+        if (back.length === 0) return;
+        const notes = new Map(back);
+        await settleQuotes((id) => notes.has(id));
+        for (const id of notes.keys()) withoutPost.delete(id);
+      });
     },
 
     async start() {
@@ -466,6 +536,10 @@ export async function deleteModerated(
 ): Promise<void> {
   const refused = refusedNoteOf(comment);
   if (refused !== undefined) await refuseReply(records, refused);
+  if (comment.edits !== undefined) {
+    const { edits, actor, id } = comment;
+    await refuseNote(records.contentDir, { id: edits, actor, edit: id });
+  }
   await deleteComment(records, comment.id);
   if (refused === undefined) return;
   await dropEdits(records, refused.id, refused.actor);
@@ -475,6 +549,35 @@ export async function deleteModerated(
 function refusedNoteOf({ source, kind, origin, actor }: PostComment): RefusedNote | undefined {
   if (source !== 'activitypub' || origin === undefined) return undefined;
   return kind === 'reply' || kind === 'mention' ? { id: origin, actor } : undefined;
+}
+
+/** An account's note. */
+interface Note {
+  readonly id: string;
+  readonly actor: string;
+}
+
+/** Where a reply decided by the same settling belongs, for the replies to it. */
+interface Place {
+  readonly post: Document;
+  /** The id of the comment it is to be stored as, when it is held. */
+  readonly heldAs?: string;
+  /** Whether it, or one it answers, is held by the same settling. */
+  readonly underHeld: boolean;
+}
+
+interface DecidedReply extends Pick<Place, 'post' | 'underHeld'> {
+  readonly activity: InboxActivity;
+  readonly reply: Reply;
+  readonly parent: string | null;
+  readonly shows: boolean;
+}
+
+/** A reply or a quote that is to wait, and the comment it waits as. */
+interface Held {
+  readonly reply: Pick<Reply, 'id' | 'actorId'>;
+  readonly comment: PublishedComment;
+  readonly inReplyTo: string | null;
 }
 
 /** How many objects are looked up before other work gets a turn. */

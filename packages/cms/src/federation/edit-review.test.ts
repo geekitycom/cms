@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
-import { describe, it } from 'node:test';
+import { readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { describe, it, mock } from 'node:test';
 
+import { moderateComment, saidDigest } from '../comments/moderate.ts';
+import type { ModerationAction, ModerationOutcome } from '../comments/moderate.ts';
+import { addComment, commentsFile, updateComment } from '../comments/records.ts';
+import { withCrossProcessLock } from '../files/atomic.ts';
+import { MODERATE_PATH } from '../notifications/links.ts';
+import { signNotificationToken } from '../notifications/tokens.ts';
 import {
   ADA,
   EVE,
+  PERMALINK,
   POST,
   PUBLIC,
   activity,
@@ -12,6 +20,7 @@ import {
   deliver,
   edit,
   get,
+  logged,
   moderate,
   noteId,
   outputs,
@@ -26,6 +35,7 @@ import {
   useSignedInbox,
 } from './__testing__/signed-inbox.ts';
 import type { Site } from './__testing__/signed-inbox.ts';
+import { applyEdit } from './note-edits.ts';
 import { inboxFile, readInboxLog } from './records.ts';
 import { deleteModerated } from './reply-review.ts';
 
@@ -244,4 +254,364 @@ describe('an edit', () => {
     await deleteModerated({ ...config, admin }, held);
     assert.deepEqual(comments(box), []);
   });
+});
+
+const waitingWords = (box: Site): string[] => waiting(box).map(({ content }) => content.markdown);
+
+const recordsOf = (box: Site) => ({ ...box.cms.config, admin: box.cms.admin });
+
+/** What each notice sent so far says, oldest first. */
+const notices = (box: Site): string[] => box.provider.sent.map(({ text }) => text);
+
+/** The approve link of the newest notice about these words, as a path. */
+function approveLink(box: Site, about: string): string {
+  const text = notices(box).findLast((one) => one.includes(about)) ?? '';
+  const link = /https:\/\/blog\.example(\/_geekity\/\S*action=approve\S*)/.exec(text)?.[1];
+  assert.ok(link !== undefined, text);
+  return link;
+}
+
+/** Press the button of a page a link opened, as it was when it was read. */
+async function press(box: Site, html: string): Promise<{ status: number; html: string }> {
+  const fields = [...html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)];
+  assert.ok(fields.length > 0, html);
+  const response = await box.cms.app.request(MODERATE_PATH, {
+    method: 'POST',
+    body: new URLSearchParams(fields.map(([, name = '', value = '']) => [name, value])),
+  });
+  await box.cms.notifications.settled();
+  return { status: response.status, html: await response.text() };
+}
+
+async function decide(
+  box: Site,
+  id: string,
+  action: ModerationAction,
+  seen?: string,
+): Promise<ModerationOutcome> {
+  return await moderateComment({
+    records: recordsOf(box),
+    id,
+    action,
+    seen,
+    remove: deleteModerated,
+    applyEdit,
+    baseUrl: 'https://blog.example',
+  });
+}
+
+for (const [name, kind] of Object.entries(KINDS)) {
+  describe(`the link to approve a ${name} that its author has edited since`, () => {
+    async function edited(): Promise<{ box: Site; link: string }> {
+      const box = await site('hold');
+      await kind.send(box);
+      const link = approveLink(box, FIRST);
+      await kind.edit(box, NEW);
+      return { box, link };
+    }
+
+    it('does not approve the new words', async () => {
+      const { box } = await edited();
+      assert.equal(await moderate(box, 'approve', FIRST), 409);
+      assert.deepEqual(waitingWords(box), [NEW]);
+      assert.ok(!(await page(box)).includes(NEW));
+    });
+
+    it('opens a page that says so and approves the words it shows', async () => {
+      const { box, link } = await edited();
+      const html = await get(box, link);
+      assert.match(html, /has changed since/);
+      assert.ok(html.includes(NEW));
+      assert.equal((await press(box, html)).status, 200);
+      assert.ok((await page(box)).includes(NEW));
+    });
+
+    it('does not approve them from a page opened before the edit, and can be tried again', async () => {
+      const box = await site('hold');
+      await kind.send(box);
+      const before = await get(box, approveLink(box, FIRST));
+      await kind.edit(box, NEW);
+
+      const refused = await press(box, before);
+      assert.equal(refused.status, 409);
+      assert.match(refused.html, /has changed since/);
+      assert.ok(refused.html.includes(NEW));
+      assert.deepEqual(waitingWords(box), [NEW]);
+
+      assert.equal((await press(box, refused.html)).status, 200);
+      assert.ok((await page(box)).includes(NEW));
+    });
+
+    for (const action of ['spam', 'delete']) {
+      it(`still works for ${action}`, async () => {
+        const { box } = await edited();
+        assert.equal(await moderate(box, action, FIRST), 200);
+        assert.deepEqual(waitingWords(box), []);
+      });
+    }
+  });
+
+  describe(`an edit of a ${name} on a page, when its post is not in the index`, () => {
+    it('waits with the new words, and shows neither until a moderator approves', async () => {
+      const first = await site('show');
+      await kind.send(first);
+      await setRule(first.contentDir, 'hold');
+      const box = await restart(first);
+      const file = path.join(box.contentDir, 'posts/2026-09-19-hello-world.md');
+      const away = path.join(box.dataDir, 'away.md');
+      await rename(file, away);
+      await box.cms.sync();
+
+      await kind.edit(box, NEW);
+      await rename(away, file);
+      await box.cms.sync();
+
+      for (const output of await outputs(box)) assert.ok(!output.includes(NEW), output);
+      assert.deepEqual(waitingWords(box), [NEW]);
+      await box.cms.notifications.settled();
+      await box.cms.mail.settled();
+      await moderate(box, 'approve', NEW);
+      assert.ok((await page(box)).includes(NEW));
+    });
+  });
+
+  describe(`an edit of a ${name} that a moderator deleted`, () => {
+    async function refused(): Promise<Site> {
+      const box = await site('hold');
+      await kind.send(box);
+      await moderate(box, 'approve', FIRST);
+      await kind.edit(box, NEW);
+      await moderate(box, 'delete', NEW);
+      assert.deepEqual(waitingWords(box), []);
+      return box;
+    }
+
+    it('stays gone when another Update carries the same words, also after a restart', async () => {
+      const box = await refused();
+      await kind.edit(box, NEW);
+      assert.deepEqual(waitingWords(box), []);
+      const again = await restart(box);
+      await kind.edit(again, NEW);
+      assert.deepEqual(waitingWords(again), []);
+      assert.ok((await page(again)).includes(FIRST));
+    });
+
+    it('leaves none of its words in the content directory, and does not refuse the note', async () => {
+      const box = await refused();
+      for (const file of await readdir(box.contentDir, { recursive: true, withFileTypes: true })) {
+        if (!file.isFile()) continue;
+        const text = await readFile(path.join(file.parentPath, file.name), 'utf8');
+        assert.ok(!text.includes('new words'), file.name);
+      }
+      await serve(box);
+      assert.ok((await page(box)).includes(FIRST));
+    });
+
+    it('does not stop other words from waiting, nor take those away', async () => {
+      const box = await refused();
+      await kind.edit(box, 'Other words.');
+      await kind.edit(box, NEW);
+      assert.deepEqual(waitingWords(box), ['Other words.']);
+    });
+  });
+}
+
+describe('an edit of a reply to a reply, when the post is not in the index', () => {
+  it('waits once the post is back', async () => {
+    const first = await site('show');
+    await reply(first, EVE, 1, 'The parent.');
+    await reply(first, ADA, 1, FIRST, { inReplyTo: noteId(EVE, 1) });
+    await setRule(first.contentDir, 'hold');
+    const box = await restart(first);
+    const file = path.join(box.contentDir, 'posts/2026-09-19-hello-world.md');
+    const post = await readFile(file, 'utf8');
+    await rm(file);
+    await box.cms.sync();
+    await edit(box, ADA, 1, NEW, { inReplyTo: noteId(EVE, 1) });
+    await writeFile(file, post);
+    await box.cms.sync();
+    assert.deepEqual(waitingWords(box), [NEW]);
+    assert.ok(!(await page(box)).includes(NEW));
+  });
+});
+
+describe('an edit whose delete a stop interrupted', () => {
+  it('leaves the queue before the next start serves', async () => {
+    const box = await site('hold');
+    await reply(box, ADA, 1, FIRST);
+    await moderate(box, 'approve', FIRST);
+    await edit(box, ADA, 1, NEW);
+    const file = commentsFile(box.contentDir, PERMALINK);
+    const before = await readFile(file, 'utf8');
+    await moderate(box, 'delete', NEW);
+
+    const again = await restart(box, async () => {
+      await writeFile(file, before);
+    });
+    assert.deepEqual(waitingWords(again), [NEW]);
+    await serve(again);
+    assert.deepEqual(waitingWords(again), []);
+    assert.ok((await page(again)).includes(FIRST));
+  });
+});
+
+describe('an edit that arrives after its note was taken back', () => {
+  for (const [how, taking] of Object.entries({
+    'by a Delete of the note': () =>
+      activity(ADA, 'Delete', { id: noteId(ADA, 1), type: 'Tombstone' }),
+    'by an Undo of its Create': (box: Site) =>
+      activity(ADA, 'Undo', logged(box, noteId(ADA, 1))[0]?.activityId),
+  })) {
+    it(`is ignored (${how})`, async () => {
+      const first = await site('show');
+      await reply(first, ADA, 1, FIRST);
+      await setRule(first.contentDir, 'hold');
+      const box = await restart(first);
+      await deliver(box, ADA, taking(box));
+      const sent = box.provider.sent.length;
+      await edit(box, ADA, 1, NEW);
+      assert.deepEqual(waitingWords(box), []);
+      assert.equal(box.provider.sent.length, sent);
+      assert.ok(!(await page(box)).includes(NEW));
+    });
+  }
+
+  it('is taken when it was another account that said Delete', async () => {
+    const box = await site('hold');
+    await reply(box, ADA, 1, FIRST);
+    await moderate(box, 'approve', FIRST);
+    await deliver(box, EVE, activity(EVE, 'Delete', { id: noteId(ADA, 1), type: 'Tombstone' }));
+    await edit(box, ADA, 1, NEW);
+    assert.deepEqual(waitingWords(box), [NEW]);
+  });
+});
+
+describe('a link sent before links named the words they were for', () => {
+  const linked = async (box: Site, id: string): Promise<{ status: number; html: string }> => {
+    const token = signNotificationToken(
+      box.dataDir,
+      { action: 'approve', subject: id, lifetimeSeconds: 3600 },
+      box.clock.at,
+    );
+    const response = await box.cms.app.request(MODERATE_PATH, {
+      method: 'POST',
+      body: new URLSearchParams({ token, action: 'approve' }),
+    });
+    return { status: response.status, html: await response.text() };
+  };
+
+  it('asks the moderator to look again at a fediverse reply', async () => {
+    const box = await site('hold');
+    await reply(box, ADA, 1, FIRST);
+    const asked = await linked(box, comments(box)[0]?.id ?? '');
+    assert.equal(asked.status, 409);
+    assert.deepEqual(waitingWords(box), [FIRST]);
+    assert.equal((await press(box, asked.html)).status, 200);
+    assert.deepEqual(waitingWords(box), []);
+  });
+
+  it('approves a comment left through the form', async () => {
+    const box = await site('hold');
+    const { id } = await addComment(recordsOf(box), {
+      permalink: PERMALINK,
+      source: 'comment',
+      kind: 'reply',
+      status: 'pending',
+      author: { name: 'Bob', url: null, email: null, avatar: null },
+      content: { markdown: FIRST, html: `<p>${FIRST}</p>` },
+      submitted: '2026-09-20T11:00:00Z',
+      addressHash: null,
+      inReplyTo: null,
+      url: null,
+      notify: false,
+    });
+    assert.equal((await linked(box, id)).status, 200);
+    assert.equal(box.cms.admin.getComment(id)?.status, 'approved');
+  });
+});
+
+describe('an edit and an approval at the same moment', () => {
+  /** Start `task` and resolve once `method` of the index has been called by it. */
+  async function untilCalled(
+    box: Site,
+    method: 'listEditsOf',
+    task: () => Promise<void>,
+  ): Promise<{ done: Promise<void> }> {
+    let called = (): void => {};
+    const calling = new Promise<void>((resolve) => {
+      called = resolve;
+    });
+    const watched = mock.method(box.cms.admin, method, (...args: [string]) => {
+      called();
+      watched.mock.restore();
+      return box.cms.admin[method](...args);
+    });
+    const done = task();
+    await calling;
+    return { done };
+  }
+
+  it('approve the words the moderator saw and queue the edit, when the approval is first', async () => {
+    const box = await site('hold');
+    await reply(box, EVE, 1, FIRST);
+    const [held] = comments(box);
+    assert.ok(held !== undefined);
+    let approval: Promise<ModerationOutcome> | undefined;
+    let editing: { done: Promise<void> } | undefined;
+    await withCrossProcessLock(commentsFile(box.contentDir, PERMALINK), async () => {
+      approval = decide(box, held.id, 'approve', saidDigest(held));
+      editing = await untilCalled(box, 'listEditsOf', () => edit(box, EVE, 1, NEW));
+    });
+    assert.equal((await approval)?.kind, 'moved');
+    await editing?.done;
+    const html = await page(box);
+    assert.ok(html.includes(FIRST) && !html.includes(NEW), html);
+    assert.deepEqual(waitingWords(box), [NEW]);
+  });
+
+  it('refuse the approval when the edit is first', async () => {
+    const box = await site('hold');
+    await reply(box, EVE, 1, FIRST);
+    const [held] = comments(box);
+    assert.ok(held !== undefined);
+    let approval: Promise<ModerationOutcome> | undefined;
+    await withCrossProcessLock(commentsFile(box.contentDir, PERMALINK), () => {
+      void updateComment(recordsOf(box), held.id, {
+        content: { markdown: NEW, html: `<p>${NEW}</p>` },
+      });
+      approval = decide(box, held.id, 'approve', saidDigest(held));
+    });
+    assert.equal((await approval)?.kind, 'changed');
+    assert.deepEqual(waitingWords(box), [NEW]);
+  });
+});
+
+describe('the notice about words that changed while they waited', () => {
+  it('goes out for the new words, and its link approves them', async () => {
+    const box = await site('hold');
+    await reply(box, ADA, 1, FIRST);
+    await edit(box, ADA, 1, NEW);
+    assert.equal(notices(box).filter((text) => text.includes(NEW)).length, 1);
+    assert.equal(await moderate(box, 'approve', NEW), 200);
+    assert.ok((await page(box)).includes(NEW));
+  });
+
+  for (const state of ['waiting', 'approved']) {
+    it(`goes out five times in a day at most for one ${state} reply`, async () => {
+      const box = await site('hold');
+      await reply(box, ADA, 1, FIRST);
+      if (state === 'approved') await moderate(box, 'approve', FIRST);
+      const words = Array.from({ length: 12 }, (_unused, at) => `Version ${String(at)}.`);
+      for (const text of words) await edit(box, ADA, 1, text);
+      assert.equal(box.provider.sent.length, 5);
+      assert.deepEqual(waitingWords(box), ['Version 11.'], 'the queue has the newest');
+
+      await reply(box, EVE, 1, 'Somebody else.');
+      assert.equal(box.provider.sent.length, 6, 'another reply is not held back');
+
+      box.clock.at = new Date(box.clock.at.getTime() + 25 * 60 * 60 * 1000);
+      await edit(box, ADA, 1, NEW);
+      assert.equal(box.provider.sent.length, 7);
+    });
+  }
 });

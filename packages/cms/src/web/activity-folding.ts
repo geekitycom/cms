@@ -187,17 +187,32 @@ export function fromQuotes(
   objectIds: readonly string[],
   naming: (actorId: string) => InteractionAuthor,
 ): Part {
-  const approvals = readAllQuoteAuthorizations(context.contentDir);
+  const approvals = readAllQuoteAuthorizations(context.contentDir).filter(({ post }) =>
+    objectIds.includes(post),
+  );
   return {
-    said: quotesOf(context.admin, approvals, objectIds, naming).map(
+    said: quotesOf(approvedNotes(context.admin, approvals), approvals, objectIds, naming).map(
       (quote) => ['mentions', quote] as const,
     ),
   };
 }
 
+/** The logged notes these approvals are for, by the note's id. */
+export function approvedNotes(
+  admin: AdminStore,
+  approvals: readonly QuoteAuthorizationRecord[],
+): ReadonlyMap<string, readonly InboxActivity[]> {
+  const byNote = new Map<string, InboxActivity[]>();
+  for (const row of admin.listStandingNotes(approvals.map(({ quote }) => quote))) {
+    if (row.objectId === null) continue;
+    byNote.set(row.objectId, [...(byNote.get(row.objectId) ?? []), row]);
+  }
+  return byNote;
+}
+
 // FEP-044f: a quote its author never approved should not be displayed.
 export function quotesOf(
-  admin: AdminStore,
+  notes: ReadonlyMap<string, readonly InboxActivity[]>,
   approvals: readonly QuoteAuthorizationRecord[],
   objectIds: readonly string[],
   naming: (actorId: string) => InteractionAuthor,
@@ -206,7 +221,7 @@ export function quotesOf(
   for (const approval of approvals) {
     if (!objectIds.includes(approval.post)) continue;
 
-    for (const activity of admin.listActivitiesAbout([approval.quote])) {
+    for (const activity of notes.get(approval.quote) ?? []) {
       if (activity.actorId !== approval.actor) continue;
       // One that waits is shown from its comment, once a moderator approves it.
       if (activity.review === 'waiting') continue;

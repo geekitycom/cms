@@ -516,9 +516,11 @@ describe('a reply post answering a pending comment (TASK-333)', () => {
     await settled(cms);
     assert.equal(toldAnn(provider), 0, 'nothing at boot');
 
+    const ann = cms.admin.getComment(ANN);
+    assert.ok(ann !== undefined);
     const link = moderationLink(
       { dataDir: cms.config.dataDir, baseUrl: BASE_URL, now: NOW },
-      ANN,
+      ann,
       'approve',
     );
     const url = new URL(link);

@@ -20,7 +20,6 @@ import {
   isPublicActivity,
   ownNoteOf,
   REPLY_ACTIVITY_TYPE,
-  replyTargetOf,
   reviewTargetOf,
   uriOf,
   withoutPrivateObjects,
@@ -288,12 +287,12 @@ export interface InboxLine {
    */
   readonly fetched: boolean;
   /**
-   * What the review rule said about a reply, written with the line itself.
-   * `null`, and absent from the file, for every other activity and for a reply
-   * logged before the log kept this.
+   * What the review rule said about a reply or a quote. `null`, and absent
+   * from the file, for every other activity and for one logged before the log
+   * kept this.
    */
   readonly review: ReviewMark | null;
-  /** The activity as compacted JSON-LD, exactly as it arrived. */
+  /** The activity as compacted JSON-LD. */
   readonly json: string;
 }
 
@@ -390,7 +389,8 @@ export interface LoggedActivity extends InboxActivity {
 /**
  * The row an activity already has. A note is created once, so for a `Create`
  * that is the row its sender's note has, whatever the activity's id. For the
- * rest it is the one {@link AdminStore.findInboxActivity} finds.
+ * rest, and for a `Create` with an id whose note has no row, it is the one
+ * {@link AdminStore.findInboxActivity} finds.
  */
 function earlierRow(admin: AdminStore, row: NewInboxActivity): InboxActivity | undefined {
   const note = row.activityType === REPLY_ACTIVITY_TYPE ? ownNoteOf(row.json) : undefined;
@@ -401,7 +401,10 @@ function earlierRow(admin: AdminStore, row: NewInboxActivity): InboxActivity | u
   return created ?? (row.activityId === null ? undefined : admin.findInboxActivity(row));
 }
 
-/** The mark a new row is written with. A fetched copy that was shown is shown when it is delivered. */
+/**
+ * The mark a new row is written with. A note shown from a fetched copy stays
+ * shown when it is delivered with the same words.
+ */
 async function reviewOf(
   row: NewInboxActivity,
   fetchedCopy: InboxActivity | undefined,
@@ -423,10 +426,7 @@ function isCreateOf(row: NewInboxActivity, noteId: string, actorId: string | und
 
 /** Whether a row gets a mark: it is a reply or a quote. */
 function isReviewed(row: NewInboxActivity): boolean {
-  return (
-    row.activityType === REPLY_ACTIVITY_TYPE &&
-    (replyTargetOf(row.json) ?? reviewTargetOf(row.json)) !== null
-  );
+  return row.activityType === REPLY_ACTIVITY_TYPE && reviewTargetOf(row.json) !== null;
 }
 
 function isRefused(row: NewInboxActivity, refused: RefusedNotes): boolean {
@@ -490,21 +490,29 @@ export async function removeNote(
   );
 }
 
-/** Put other words in an account's note, in its log line and in the index. */
+/**
+ * Put other words in an account's note, in its log line and in the index. With
+ * `review`, the note takes that mark with them.
+ */
 export async function rewordNote(
   records: FederationRecords,
   note: { readonly id: string; readonly actor: string },
   html: string,
+  review?: ReviewMark,
 ): Promise<void> {
   const { admin, contentDir } = records;
   const reworded = (row: NewInboxActivity): boolean =>
     isCreateOf(row, note.id, note.actor) && ownNoteOf(row.json) !== undefined;
   await withLogLock(contentDir, () => {
     rewriteLog(contentDir, (line, row) =>
-      reworded(row) ? { ...line, json: withWords(line.json, html) } : line,
+      reworded(row)
+        ? { ...line, json: withWords(line.json, html), review: review ?? line.review }
+        : line,
     );
     for (const row of admin.listActivitiesAbout([note.id])) {
-      if (reworded(row)) admin.replaceActivityJson(row.id, withWords(row.json, html));
+      if (reworded(row)) {
+        admin.replaceActivityJson(row.id, withWords(row.json, html), review ?? row.review);
+      }
     }
   });
 }
@@ -553,9 +561,11 @@ function withLogLock<T>(contentDir: string, task: () => T | Promise<T>): Promise
 }
 
 /**
- * Pass every line of the log through `change`, which keeps it, replaces it or,
- * by returning `undefined`, removes it. Every month is read before any is
- * written, and a month nothing changed in is not written. Needs the log's lock.
+ * Pass every line of the log that has a row through `change`, which keeps it,
+ * replaces it or, by returning `undefined`, removes it. A line
+ * {@link inboxRowFrom} makes no row of is kept. Every month is read before any
+ * is written, and a month nothing changed in is not written. Needs the log's
+ * lock.
  */
 function rewriteLog(
   contentDir: string,
@@ -825,8 +835,7 @@ function readInboxFile(file: string): InboxLine[] {
       throw new Error(`${file}: line ${String(index + 1)} is not an activity.`);
     }
 
-    // These are the log's own words and everything else is the activity, so
-    // taking them off leaves exactly what the peer delivered.
+    // These are the log's own words. Everything else is the activity.
     const { receivedAt, recipient, fetched, review, ...activity } = parsed;
     lines.push({
       receivedAt: typeof receivedAt === 'string' ? receivedAt : '',

@@ -15,6 +15,7 @@ import {
 } from '../store/admin-store.ts';
 import type {
   AdminStore,
+  CommentContent,
   CommentRecord,
   CommentStatus,
   PostComment,
@@ -480,19 +481,46 @@ export async function addComment(
   records: CommentRecords,
   comment: NewComment,
 ): Promise<PostComment> {
-  const { permalink } = comment;
-  const stored: PostComment = { ...commentRecordOf(comment), permalink };
-  assertKeys(commentsFile(records.contentDir, permalink), [stored.id]);
-  const elsewhere = idsByOtherPermalink(records, permalink, [stored]);
+  const stored: PostComment = { ...commentRecordOf(comment), permalink: comment.permalink };
+  await appendComments(records, comment.permalink, [stored]);
+  return stored;
+}
 
-  await withCrossProcessLock(commentsFile(records.contentDir, permalink), () => {
+/** Record several comments on one post as {@link addComment} records one, in one write. */
+export async function addComments(
+  records: CommentRecords,
+  permalink: string,
+  comments: readonly Omit<NewComment, 'permalink'>[],
+): Promise<PostComment[]> {
+  const stored = comments.map((comment) => ({
+    ...commentRecordOf({ ...comment, permalink }),
+    permalink,
+  }));
+  await appendComments(records, permalink, stored);
+  return stored;
+}
+
+async function appendComments(
+  records: CommentRecords,
+  permalink: string,
+  comments: readonly PostComment[],
+): Promise<void> {
+  const file = commentsFile(records.contentDir, permalink);
+  assertKeys(
+    file,
+    comments.map(({ id }) => id),
+  );
+  const elsewhere = idsByOtherPermalink(records, permalink, comments);
+
+  await withCrossProcessLock(file, () => {
     const held = readPost(records, permalink);
-    if (held.comments.some((comment) => comment.id === stored.id)) return;
-    writePost(records, permalink, [...held.comments, stored], held.uninterpreted);
-    records.admin.putComment(stored);
+    const taken = new Set(held.comments.map(({ id }) => id));
+    const added = comments.filter(({ id }) => !taken.has(id));
+    if (added.length === 0) return;
+    writePost(records, permalink, [...held.comments, ...added], held.uninterpreted);
+    for (const comment of added) records.admin.putComment(comment);
   });
   await takeOffOtherPosts(records, elsewhere);
-  return stored;
 }
 
 export async function putComments(
@@ -630,9 +658,9 @@ function withInReplyToRenamed(entry: unknown, moved: ReadonlyMap<string, string>
 export async function updateComment(
   records: CommentRecords,
   id: string,
-  change: Partial<
-    Pick<CommentRecord, 'content' | 'author' | 'kind' | 'submitted' | 'inReplyTo'>
-  > & {
+  change: Partial<Pick<CommentRecord, 'author' | 'kind' | 'submitted' | 'inReplyTo'>> & {
+    /** What it says now, or how to decide that from the entry as the file holds it. */
+    readonly content?: CommentContent | ((current: CommentRecord) => CommentContent);
     /**
      * Where it stands now, or how to decide that from the entry as the file
      * holds it, read inside the lock so a moderator's move is never written over.
@@ -660,7 +688,7 @@ export async function updateComment(
     }
 
     const current = held[at] as CommentRecord;
-    const { rsvp, via, carriers, status, ...fields } = change;
+    const { rsvp, via, carriers, status, content, ...fields } = change;
     const {
       rsvp: was,
       via: carried,
@@ -670,6 +698,9 @@ export async function updateComment(
       ...known,
       ...current,
       ...fields,
+      ...(content === undefined
+        ? {}
+        : { content: typeof content === 'function' ? content(current) : content }),
       ...(status === undefined
         ? {}
         : { status: typeof status === 'function' ? status(current) : status }),

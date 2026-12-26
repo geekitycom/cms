@@ -574,7 +574,7 @@ function conversationIn(inbox, objectId, permalink) {
       const id = uriOf(note.id);
       const inReplyTo = uriOf(note.inReplyTo);
       if (id === undefined || inReplyTo === undefined || byOrigin.has(id)) continue;
-      // A log from an earlier version may hold replies sent to a few people.
+      // Only a reply addressed to the public is shown.
       if (!isPublic(activity)) continue;
       // A log written before the CMS kept this word has none, and shows.
       if ((activity.review ?? 'shown') !== 'shown') continue;

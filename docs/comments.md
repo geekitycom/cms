@@ -190,7 +190,8 @@ otherwise its `url`.
 If the same comment arrives again, the site keeps the stored one, with the
 moderator's decision on it. A decision a moderator makes while the comment
 checker is judging the resent copy stands too, unless the checker calls the
-new copy spam. The server matches arrivals as follows:
+new copy spam. An approval made in that time does not count for a copy with
+other words, which is decided again. The server matches arrivals as follows:
 
 - A resent webmention matches by its source.
 - A redelivered `Create` or `Like`, and a note that the
@@ -346,7 +347,8 @@ moderated like any other comment:
   when it is delivered or fetched again. If the server stops during a delete, it
   finishes the delete at its next start.
 - When its author sends an `Update` while it waits, the stored copy takes the
-  new words. When its author sends a `Delete`, the stored copy goes.
+  new words and the moderators get a notice with them. When its author sends a
+  `Delete`, the stored copy goes.
 
 **Quotes.** The site approves a request to quote a post at once, whatever the
 rule says, so other servers can show the quote (see
@@ -373,19 +375,30 @@ alone:
 | ------- | ----------------------------------------------------------------------------------------------- |
 | Approve | The new words replace the ones on the page, and the edit leaves the queue.                      |
 | Spam    | The page keeps its words. The edit moves to the Spam list and can still be approved from there. |
-| Delete  | The page keeps its words, and the edit is gone. The reply itself is not refused.                |
+| Delete  | The page keeps its words. The site refuses this edit, but not the reply or its other edits.     |
 
 A note has one edit in the queue. A later edit replaces it, sends a new notice,
 and the links in the earlier notice no longer work. An edit back to the words on
 the page takes the waiting edit away. When the author deletes the note, or a
-moderator deletes the reply, the edit goes with it.
+moderator deletes the reply, the edit goes with it. An edit that arrives after
+its author deleted the note is ignored.
+
+When a moderator deletes an edit, another `Update` with the same words changes
+nothing, under any rule. An edit with other words is taken as usual.
+
+An edit can arrive while the post is not in the index, for example because it
+was changed to a draft. Under `hold`, the note then takes the new words and
+waits. When the post is back, the note is off its page and in the queue with
+the new words until a moderator approves it.
 
 A reply that shows under the rule has no stored comment, so its words are in the
 inbox log. When such a reply takes an edit, the server writes the new words into
 its line in the log.
 
 `refusedNotes.json` is a list of `{ "id", "actor" }` objects and holds none of
-the reply's words. To let a note in again, remove its entry. The site shows or
+the reply's words. An entry for a deleted edit also has `edit`, the edit's key
+(see [Keys](#keys)), and `id` is then the note it is an edit of. To let a note
+or an edit in again, remove its entry. The site shows or
 holds the note the next time it is delivered or fetched. Deleting a migrated
 fediverse comment adds an entry too, so remove that entry before you import the
 comment again.
@@ -522,6 +535,28 @@ whose source carries replies from other pages sends one message: the first
 new entry, then each carried reply with its own three links.
 
 Each link opens a small page with a button. Only the button acts.
+
+An approval is for the words the moderator saw. A webmention, a fediverse reply
+or an edit can change while it waits. The approve link in a message is for the
+words in that message, and the Approve button is for the words beside it. When
+the comment says something else by then, or its author has another name, link or
+picture, it is not approved:
+
+- The page behind the link says that the comment has changed, and shows the new
+  words with an Approve button for them. The link is not used up.
+- The Comments screen says the same above the list, which has the new words.
+
+Spam and delete act whatever the comment says now.
+
+An approve link sent by a version before this check does not say which words it
+is for. It still approves a comment from the form, because those words do not
+change. For a webmention or a fediverse reply, the page asks the moderator to
+read the words again and approve them there.
+
+When the words of a waiting comment change, the moderators get a new message
+with new links. One comment, its edits included, sends at most five Waiting for
+review messages in 24 hours. Later changes are in the queue and in the digests,
+but send no message. The count starts again when the server restarts.
 
 Why: mail readers, spam filters and corporate link scanners fetch the URLs in a
 message automatically. If opening a link moderated a comment, a mail gateway

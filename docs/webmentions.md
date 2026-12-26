@@ -253,8 +253,9 @@ its kind, author name, author link, author photo or words change, the site
 decides the entry again as if it were new: it goes back to the moderation queue
 and the moderators get a new notice. Until a moderator approves it again, the
 post does not show it, and its replies sit under a placeholder that says the
-comment is no longer shown. A pending entry stays pending and sends no new
-notice. A spam entry stays spam. When the page gives no `dt-published`, the
+comment is no longer shown. A pending entry stays pending. When what it says
+changes, the moderators get a new notice, up to the
+[daily limit for one comment](comments.md#being-told-about-one). A spam entry stays spam. When the page gives no `dt-published`, the
 entry keeps the date it was first stored with.
 
 The site reads `dt-published` as an ISO 8601 date and time, with `T` or a

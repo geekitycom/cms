@@ -35,6 +35,7 @@ import type { Peer, Site } from './__testing__/signed-inbox.ts';
 import { quotesFile, readQuoteAuthorizations } from './quotes.ts';
 import { inboxFile, readInboxLog } from './records.ts';
 import { createReplyReview } from './reply-review.ts';
+import { reviewStates } from './review-states.ts';
 
 useSignedInbox();
 
@@ -195,14 +196,29 @@ describe('a quote that waits', () => {
     assert.equal(comments(again).length, 1);
   });
 
-  it('says on the Federation screen’s data that it waits', async () => {
+  it('says on the Federation screen’s data where it stands', async () => {
     const box = await site('hold');
-    await quoted(box, EVE);
-    const [row] = logged(box, noteId(EVE, 1));
-    assert.ok(row !== undefined);
-    assert.equal(box.cms.admin.replyDecisions([row.id]).get(row.id), 'waiting');
+    const state = (): unknown => {
+      const rows = logged(box, noteId(EVE, 1));
+      return reviewStates(box.cms.admin, box.contentDir, rows).get(rows[0]?.id ?? 0);
+    };
+    await quote(box, EVE, 1, WORDS);
+    assert.equal(state(), 'unapproved');
+    await requestQuote(box, EVE, 1);
+    assert.equal(state(), 'waiting');
     await moderate(box, 'approve', WORDS);
-    assert.equal(box.cms.admin.replyDecisions([row.id]).get(row.id), 'shown');
+    assert.equal(state(), 'shown');
+  });
+
+  it('is unapproved, not shown, once its request is taken back', async () => {
+    const box = await site('show');
+    await quoted(box, EVE);
+    const rows = logged(box, noteId(EVE, 1));
+    const states = (): unknown[] => [...reviewStates(box.cms.admin, box.contentDir, rows).values()];
+    assert.deepEqual(states(), ['shown']);
+    await deliver(box, EVE, activity(EVE, 'Undo', `${EVE.id}/quote_requests/1`));
+    await assertHidden(box);
+    assert.deepEqual(states(), ['unapproved']);
   });
 });
 
@@ -239,7 +255,26 @@ describe('a quote and the queue', () => {
     await serve(box);
     await assertShown(box);
     assert.deepEqual(comments(box), []);
+    const rows = logged(box, noteId(EVE, 1));
+    assert.deepEqual([...reviewStates(box.cms.admin, box.contentDir, rows).values()], ['shown']);
     assert.ok((await get(box, '/comments/feed/')).includes(noteId(EVE, 1)));
+  });
+
+  it('looks the quotes up once for the page and for the site’s feed, however many there are', async () => {
+    const cost = async (count: number, url: string): Promise<number> => {
+      const box = await site('show');
+      for (let n = 1; n <= count; n += 1) await quoted(box, EVE, n, `${WORDS} ${String(n)}`);
+      return await reads(
+        box,
+        async () => {
+          assert.equal(times(await get(box, url), noteId(EVE, count)) > 0, true);
+        },
+        /^(listActivitiesAbout|listStandingNotes)$/,
+      );
+    };
+    for (const url of [`${PERMALINK}feed/`, '/comments/feed/']) {
+      assert.equal(await cost(6, url), await cost(2, url), url);
+    }
   });
 
   it('reads the log as often on a start however many quotes wait', async () => {
@@ -274,7 +309,7 @@ describe('a quote and the queue', () => {
       await startReview(held);
       assert.equal(comments(held).length, count);
       const box = await restart(held);
-      return await reads(box, () => startReview(box), /^listActivitiesAbout$/);
+      return await reads(box, () => startReview(box), /^(listActivitiesAbout|listStandingNotes)$/);
     };
     assert.equal(await cost(60), await cost(2));
   });

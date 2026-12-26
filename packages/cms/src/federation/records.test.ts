@@ -363,7 +363,7 @@ describe('the inbox log', () => {
     });
 
     assert.equal(logged?.inReplyTo, 'https://blog.example/ap/posts/hello');
-    assert.equal(site.admin.countRepliesTo('https://blog.example/ap/posts/hello'), 1);
+    assert.equal(site.admin.listRepliesTo('https://blog.example/ap/posts/hello').length, 1);
   });
 
   it('keeps the first line of an activity delivered again, in the same month or a later one', async () => {

@@ -251,6 +251,30 @@ describe('the inspect tools', () => {
   });
 });
 
+describe('a quote the site has not approved', () => {
+  it('is reported as such by inbox_search, not as shown or waiting', async () => {
+    const cms = await fixtureSite(box);
+    const id = 'https://me.example/notes/10';
+    cms.admin.logInboxActivity({
+      activityId: `${id}/activity`,
+      activityType: 'Create',
+      actorId: BOB,
+      objectId: id,
+      review: 'waiting',
+      json: JSON.stringify({
+        type: 'Create',
+        actor: BOB,
+        object: { id, type: 'Note', attributedTo: BOB, quote: POST_ID, content: 'Look.' },
+      }),
+    });
+    const [row] = rows(
+      await call(cms, await inspectToken(cms), 'inbox_search', { object: id }),
+      'activities',
+    );
+    assert.equal(row?.['review'], 'unapproved');
+  });
+});
+
 describe('without the inspect scope', () => {
   it('every inspect tool is refused and returns nothing', async () => {
     const cms = await fixtureSite(box);

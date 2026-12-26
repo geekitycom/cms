@@ -453,7 +453,8 @@ describe('recent inbox activity', () => {
     const row = rowAbout(await federationScreen(agent), ANSWER_URL);
     assert.match(row, /quoted/);
     assert.match(row, />Hello, world</);
-    assert.match(row, />waiting for review</);
+    assert.match(row, />not shown: quote not approved</);
+    assert.doesNotMatch(row, />waiting for review</);
   });
 
   it('shows a delivered reply that replaced a fetched one as delivered (TASK-334)', async () => {

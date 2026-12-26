@@ -377,4 +377,107 @@ describe('what a decision costs', () => {
     };
     assert.equal(await cost(200), await cost(2));
   });
+
+  /** Shown replies to the post, and as many that wait: to the post, or one to each of those. */
+  async function withBacklog(
+    rule: 'show' | 'hold',
+    answering: 'the post' | 'other replies',
+    count: number,
+  ): Promise<Site> {
+    const first = await site(rule);
+    const each = Array.from({ length: count }, (_, n) => n + 1);
+    const lines = [
+      ...each.map((n) => ({
+        review: 'shown',
+        actor: ADA.id,
+        ...activity(ADA, 'Create', note(ADA, n, `Point ${String(n)}.`)),
+      })),
+      ...each.map((n) => ({
+        review: 'waiting',
+        actor: EVE.id,
+        ...activity(
+          EVE,
+          'Create',
+          note(EVE, n, `Answer ${String(n)}.`, {
+            inReplyTo: answering === 'the post' ? POST : noteId(ADA, n),
+          }),
+        ),
+      })),
+    ].map((line) => ({ receivedAt: '2026-09-20T11:00:00.000Z', ...line }));
+    return await restart(first, async () => {
+      const file = inboxFile(first.contentDir, '2026-09-20T11:00:00.000Z');
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+    });
+  }
+
+  /** Decide the backlog as a start does. Returns how often a thread was read for it. */
+  async function decideBacklog(box: Site): Promise<number> {
+    const { admin, config, settings, notifications, store, webmentions } = box.cms;
+    const review = createReplyReview({
+      admin,
+      config,
+      settings,
+      conversation: { documentOf: () => store.getByPermalink(PERMALINK) },
+      notices: notifications,
+    });
+    return await reads(
+      box,
+      async () => {
+        await review.start();
+        await review.settled();
+        await webmentions.settled();
+      },
+      /^listCommentsFor$/,
+    );
+  }
+
+  for (const answering of ['the post', 'other replies'] as const) {
+    it(`is one write for all the replies to ${answering} that are held together`, async () => {
+      const threads: number[] = [];
+      for (const count of [3, 40]) {
+        const box = await withBacklog('hold', answering, count);
+        const inFile = new Set<number>();
+        box.cms.admin.onConversationWrite(() => inFile.add(comments(box).length));
+        threads.push(await decideBacklog(box));
+        assert.deepEqual([...inFile], [count]);
+        assert.equal(pending(box).length, count);
+      }
+      assert.equal(threads[1], threads[0]);
+    });
+
+    it(`is one write for all the replies to ${answering} that are shown together`, async () => {
+      const threads: number[] = [];
+      for (const count of [3, 40]) {
+        const box = await withBacklog('show', answering, count);
+        const stillWaiting = new Set<number>();
+        box.cms.admin.onConversationWrite(() => {
+          const lines = readInboxLog(box.contentDir);
+          stillWaiting.add(lines.filter(({ review }) => review === 'waiting').length);
+        });
+        threads.push(await decideBacklog(box));
+        assert.deepEqual([...stillWaiting], [0]);
+      }
+      assert.equal(threads[1], threads[0]);
+    });
+  }
+
+  it('leaves a reply to one that could not be stored undecided, and decides the rest', async () => {
+    const first = await site('known');
+    await follow(first, ADA);
+    await reply(first, ADA, 1, 'On another post.', { inReplyTo: `${BASE}${NOT_YET}` });
+    await reply(first, EVE, 1, 'Cannot be stored.');
+    const file = commentsFile(first.contentDir, PERMALINK);
+    const good = await readFile(file, 'utf8');
+    await writeFile(file, '{ not json');
+    await reply(first, ADA, 3, 'Answers Eve.', { inReplyTo: noteId(EVE, 2) });
+    await send(first, EVE, activity(EVE, 'Create', note(EVE, 2, 'The second.')));
+    assert.ok(!(await page(first)).includes('Answers Eve.'));
+    assert.equal(logged(first, noteId(ADA, 3))[0]?.review, 'waiting');
+    await writeFile(file, good);
+
+    await send(first, EVE, activity(EVE, 'Create', note(EVE, 2, 'The second.')));
+    assert.deepEqual(pending(first), ['Cannot be stored.', 'The second.']);
+    assert.equal(logged(first, noteId(ADA, 3))[0]?.review, 'shown');
+  });
 });

@@ -1,10 +1,11 @@
-import type { CommentStatus, PostComment } from '../store/admin-store.ts';
+import type { CommentRecord, CommentStatus, PostComment } from '../store/admin-store.ts';
 import { hashClientAddress } from '../forms/protection.ts';
 import { messageOf } from '../util/errors.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { webmentionKey } from '../content/guids.ts';
 import { slugForPermalink } from '../content/parser.ts';
 import { addComment, deleteComment, isCarried, updateComment, withWebLinks } from './records.ts';
+import { saidDigest } from './moderate.ts';
 import type { CommentRecords } from './records.ts';
 import type { CommentChecker, CommentSubmission, CommentVerdict } from '../forms/checker.ts';
 import type { ChallengeVerdict } from '../forms/challenge.ts';
@@ -150,12 +151,12 @@ export type CommentIntakeOutcome =
  * moderator approved the old words and not these.
  *
  * **Who hears about it.** A new entry that is waiting sends the moderation
- * notice, once, and so does an approved one sent back to wait. A webmention
- * that was merely rewritten sends nothing — the moderators heard the first
- * time — and neither does one that was approved or filed as spam, because
- * neither is waiting for anybody. A new comment that is approved instead
- * tells the moderators it is published, and whoever it answers, when they
- * asked to be told.
+ * notice, once, and so does an approved one sent back to wait and a waiting one
+ * that now says something else, because the links in the first notice do not
+ * approve the new words. One that says the same sends nothing, and neither
+ * does one that was approved or filed as spam, because neither is waiting for
+ * anybody. A new comment that is approved instead tells the moderators it is
+ * published, and whoever it answers, when they asked to be told.
  */
 export async function intakeComment(options: IntakeCommentOptions): Promise<CommentIntakeOutcome> {
   const { records, origin } = options;
@@ -192,18 +193,24 @@ export async function intakeComment(options: IntakeCommentOptions): Promise<Comm
   if (held !== undefined) {
     // A moderator who moved it while the checker was answering decided after
     // the read above, so that decision stands unless the new words are spam.
+    // An approval made meanwhile is of the words before these.
     let overruled = false;
-    const decided = (current: CommentStatus): CommentStatus => {
-      if (status === 'spam' || current === held.status) return status;
+    let reworded = false;
+    const decided = (current: CommentRecord): CommentStatus => {
+      reworded = saidDigest(current) !== saidDigest(comment);
+      if (status === 'spam' || current.status === held.status) return status;
+      if (current.status === 'approved' && reworded) {
+        return statusFor(verdict, proposed.status, undefined);
+      }
       overruled = true;
-      return current;
+      return current.status;
     };
     // Its id, its post and its source never move: that is what makes it the
     // same comment. What the page now says about itself replaces what it said,
     // what it answers included.
     const moved = await updateComment(records, held.id, {
       kind: comment.kind,
-      status: (current) => decided(current.status),
+      status: decided,
       author: comment.author,
       content: comment.content,
       submitted: comment.submitted,
@@ -212,7 +219,8 @@ export async function intakeComment(options: IntakeCommentOptions): Promise<Comm
       via: comment.via ?? null,
     });
     if (moved === undefined) return { kind: 'gone' };
-    if (fresh && !overruled && moved.status === 'pending') announce(options.notices, moved);
+    if ((fresh || reworded) && !overruled && moved.status === 'pending')
+      announce(options.notices, moved);
     return { kind: 'stored', comment: moved, created: false };
   }
 
@@ -247,17 +255,7 @@ export function heldWebmention(
 
 function decisionLapses(held: PostComment, comment: ProposedComment): boolean {
   const handedOver = isCarried(held) && !isCarried(comment);
-  return handedOver || (held.status === 'approved' && saysSomethingElse(held, comment));
-}
-
-function saysSomethingElse(held: PostComment, comment: ProposedComment): boolean {
-  return (
-    held.kind !== comment.kind ||
-    held.author.name !== comment.author.name ||
-    held.author.url !== comment.author.url ||
-    held.author.avatar !== comment.author.avatar ||
-    held.content.html !== comment.content.html
-  );
+  return handedOver || (held.status === 'approved' && saidDigest(held) !== saidDigest(comment));
 }
 
 /** Where this site's own rules put a comment, before a checker has spoken. */

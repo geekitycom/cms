@@ -8,23 +8,28 @@ import { isRecord } from '../util/guards.ts';
 const REFUSED_NOTES_FILE = '_data/federation/refusedNotes.json';
 
 /**
- * A note a moderator deleted, which the site must not show or queue again. The
- * content directory is published, so this holds ids and none of the words.
+ * A note a moderator deleted, or one edit of a note, which the site must not
+ * show or queue again. The content directory is published, so this holds ids
+ * and none of the words.
  */
 export interface RefusedNote {
   readonly id: string;
   /** Whose note it was. Absent for a migrated comment, which names no account. */
   readonly actor?: string | undefined;
+  /** The key of the edit that is refused, when it is not the note itself. */
+  readonly edit?: string | undefined;
 }
 
 /** The refused notes, read from the file on each call, so an edit by hand counts at once. */
 export class RefusedNotes {
   readonly #refused: ReadonlySet<string>;
   readonly notes: readonly RefusedNote[];
+  readonly edits: readonly RefusedNote[];
 
-  constructor(notes: readonly RefusedNote[]) {
-    this.notes = notes;
-    this.#refused = new Set(notes.map(keyOf));
+  constructor(refused: readonly RefusedNote[]) {
+    this.notes = refused.filter(({ edit }) => edit === undefined);
+    this.edits = refused.filter(({ edit }) => edit !== undefined);
+    this.#refused = new Set(refused.map(keyOf));
   }
 
   /** Whether a note is refused when this actor sends it. */
@@ -32,6 +37,11 @@ export class RefusedNotes {
     return (
       id !== null && (this.#refused.has(keyOf({ id, actor })) || this.#refused.has(keyOf({ id })))
     );
+  }
+
+  /** Whether this edit of an account's note is refused. */
+  hasEdit(id: string, actor: string, edit: string): boolean {
+    return this.#refused.has(keyOf({ id, actor, edit }));
   }
 }
 
@@ -41,7 +51,7 @@ export function readRefusedNotes(contentDir: string): RefusedNotes {
   return new RefusedNotes(parseRefusedNotes(readFileIfPresentSync(file), file));
 }
 
-/** Add a note to the list, on disk before this resolves. */
+/** Add a note or an edit to the list, on disk before this resolves. */
 export async function refuseNote(contentDir: string, note: RefusedNote): Promise<void> {
   const file = refusedNotesFile(contentDir);
   await updateFileAtomically(
@@ -59,8 +69,8 @@ function refusedNotesFile(contentDir: string): string {
   return path.join(contentDir, ...REFUSED_NOTES_FILE.split('/'));
 }
 
-function keyOf({ id, actor }: RefusedNote): string {
-  return actor === undefined ? id : `${id} ${actor}`;
+function keyOf({ id, actor, edit }: RefusedNote): string {
+  return JSON.stringify([id, actor, edit]);
 }
 
 function parseRefusedNotes(source: string | undefined, file: string): RefusedNote[] {
@@ -75,10 +85,19 @@ function parseRefusedNotes(source: string | undefined, file: string): RefusedNot
     throw new Error(`${file} should be a list of refused notes, one object per note.`);
   }
   return parsed.map((entry: unknown, index) => {
-    const { id, actor } = isRecord(entry) ? entry : {};
-    if (typeof id !== 'string' || id === '' || (actor !== undefined && typeof actor !== 'string')) {
+    const { id, actor, edit } = isRecord(entry) ? entry : {};
+    if (
+      typeof id !== 'string' ||
+      id === '' ||
+      (actor !== undefined && typeof actor !== 'string') ||
+      (edit !== undefined && typeof edit !== 'string')
+    ) {
       throw new Error(`${file}: entry ${String(index + 1)} should have an "id" and an "actor".`);
     }
-    return actor === undefined ? { id } : { id, actor };
+    return {
+      id,
+      ...(actor === undefined ? {} : { actor }),
+      ...(edit === undefined ? {} : { edit }),
+    };
   });
 }

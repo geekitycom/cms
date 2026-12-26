@@ -22,7 +22,10 @@ export interface NoteWords {
   readonly about?: string;
 }
 
-/** What an account's note says here now, or `undefined` when it is not here. */
+/**
+ * What an account's note says here now. `undefined` when it is not here, when
+ * its author took it back, or when a migrated comment stands for it.
+ */
 export function wordsOf(admin: AdminStore, noteId: string, actorId: string): NoteWords | undefined {
   const comment = admin.getComment(repliesKey(noteId));
   if (comment?.origin === noteId && comment.migrated === true) return undefined;
@@ -35,7 +38,7 @@ export function wordsOf(admin: AdminStore, noteId: string, actorId: string): Not
     };
   }
   if (ownerOf(admin, noteId) !== actorId) return undefined;
-  for (const row of admin.listActivitiesAbout([noteId])) {
+  for (const row of admin.listStandingNotes([noteId])) {
     const said = row.actorId === actorId ? saidIn(row) : undefined;
     if (said?.id === noteId) return { ...said, shown: row.review !== 'waiting' };
   }

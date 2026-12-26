@@ -1035,6 +1035,7 @@ describe('moderating one comment twice at once', () => {
         records: site,
         id,
         action: 'approve',
+        seen: undefined,
         remove: async (from, comment) => {
           await deleteComment(from, comment.id);
         },
@@ -1611,7 +1612,7 @@ describe('the comment intake', () => {
     );
   });
 
-  it('rewrites the one a source already sent rather than adding a second', async () => {
+  it('rewrites the one a source already sent rather than adding a second, and says so', async () => {
     const site = await intakeSite();
     const first = onlyStored(await site.take({ origin: 'webmention', comment: mention() }));
     site.provider.clear();
@@ -1627,9 +1628,9 @@ describe('the comment intake', () => {
     assert.equal(outcome.comment.id, first.id);
     assert.equal(outcome.comment.content.markdown, 'Edited');
     assert.equal(readComments(site, '/2026/09/hello-world/').length, 1);
-    // A page that is edited and re-sent is not news: the moderators heard the
-    // first time and the entry has been in the queue ever since.
-    assert.equal(site.provider.sent.length, 0);
+    // The links in the first notice do not approve these words.
+    assert.equal(site.provider.sent.length, 1);
+    assert.match(site.provider.sent[0]?.text ?? '', /Edited/);
   });
 
   it('keys a webmention by its source and the post it was sent to', async () => {
@@ -1697,6 +1698,22 @@ describe('the comment intake', () => {
 
     assert.equal(onlyStored(outcome).status, 'approved');
     assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.status, 'approved');
+  });
+
+  it('decides an approval again when it was made during the check of other words', async () => {
+    const site = await intakeSite();
+    const first = onlyStored(await site.take({ origin: 'webmention', comment: mention() }));
+
+    const outcome = await site.take({
+      origin: 'webmention',
+      comment: mention({ content: { markdown: 'Other words', html: '<p>Other words</p>' } }),
+      checker: checkerMeanwhile(async () => {
+        await updateComment(site, first.id, { status: 'approved' });
+      }, 'unknown'),
+    });
+
+    assert.equal(onlyStored(outcome).status, 'pending');
+    assert.match(site.provider.sent.at(-1)?.text ?? '', /Other words/);
   });
 
   it('keeps a moderator’s spam made during the check of an approved one that now says something else', async () => {

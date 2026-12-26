@@ -181,7 +181,7 @@ export async function restart(box: Site, edit?: () => Promise<void>): Promise<Si
   return await boot(box);
 }
 
-/** Run the work a serving site does on start, without listening on a port. */
+/** Serve the site, on a port the system picks, so the work it does on start has run. */
 export async function serve(box: Site): Promise<void> {
   const { port } = await box.cms.serve();
   assert.ok(port > 0);

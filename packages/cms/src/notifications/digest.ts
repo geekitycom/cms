@@ -251,7 +251,7 @@ export function createCommentDigest(options: CreateCommentDigestOptions): Commen
       actions: MODERATION_ACTIONS.map((action) => ({
         action,
         label: action === 'approve' ? 'Approve' : action === 'spam' ? 'Spam' : 'Delete',
-        url: moderationLink(context, comment.id, action),
+        url: moderationLink(context, comment, action),
       })),
     };
   }

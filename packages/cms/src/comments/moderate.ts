@@ -1,4 +1,6 @@
-import type { CommentStatus, PostComment } from '../store/admin-store.ts';
+import { createHash } from 'node:crypto';
+
+import type { CommentRecord, CommentStatus, PostComment } from '../store/admin-store.ts';
 import { messageOf } from '../util/errors.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { updateComment } from './records.ts';
@@ -31,12 +33,39 @@ export function isModerationAction(value: string): value is ModerationAction {
   return (MODERATION_ACTIONS as readonly string[]).includes(value);
 }
 
+/** What a comment says, and who says it: what a moderator reads before approving it. */
+export type SaidComment = Pick<CommentRecord, 'kind' | 'author' | 'content'>;
+
+/**
+ * A digest of what a comment says. An offer to approve a comment carries it, so
+ * the approval counts for those words alone. It is not shortened, because the
+ * author chooses both the words before an edit and the words after it.
+ */
+export function saidDigest({ kind, author, content }: SaidComment): string {
+  const said = [kind, author.name, author.url, author.avatar, content.html];
+  return createHash('sha256').update(JSON.stringify(said)).digest('base64url');
+}
+
+/**
+ * Whether an approval offered for the words `seen` names may approve this
+ * comment. An offer that names no words, such as a link sent by an older
+ * version, may only approve a comment from the form, whose words never change.
+ */
+export function offeredFor(
+  comment: SaidComment & Pick<CommentRecord, 'source'>,
+  seen: string | undefined,
+): boolean {
+  return seen === undefined ? comment.source === 'comment' : seen === saidDigest(comment);
+}
+
 /** What became of one moderation. */
 export type ModerationOutcome =
   /** There is no such comment; somebody else has already dealt with it. */
   | { readonly kind: 'gone' }
   /** It was already exactly that. */
   | { readonly kind: 'unchanged'; readonly comment: PostComment }
+  /** It says something else than what was offered for approval, so nothing was done. */
+  | { readonly kind: 'changed'; readonly comment: PostComment }
   /** It moved, and this is where it was before. */
   | { readonly kind: 'moved'; readonly comment: PostComment; readonly before: CommentStatus }
   /** It is gone now. The comment is what it was when it went. */
@@ -50,6 +79,8 @@ export interface ModerateCommentOptions {
   id: string;
   /** What to do to it. */
   action: ModerationAction;
+  /** The {@link saidDigest} of what an approval was offered for, when the offer carries one. */
+  seen: string | undefined;
   /** Deletes the comment for good, wherever else the site holds it. */
   remove: (records: CommentRecords, comment: PostComment) => Promise<void>;
   /** Puts an approved edit's words in place of the ones on the page, and drops the edit. */
@@ -84,6 +115,7 @@ export async function moderateComment(options: ModerateCommentOptions): Promise<
   }
 
   if (action === 'approve' && held.edits !== undefined) {
+    if (!offeredFor(held, options.seen)) return { kind: 'changed', comment: held };
     await options.applyEdit(records, held);
     const approved: PostComment = { ...held, status: 'approved' };
     await tellChecker(options, approved, held.status);
@@ -94,15 +126,19 @@ export async function moderateComment(options: ModerateCommentOptions): Promise<
   if (held.status === status) return { kind: 'unchanged', comment: held };
 
   // Read again inside the file's lock, so when two moderators choose the
-  // same status at once only the first moves the comment.
+  // same status at once only the first moves the comment, and an edit that
+  // came first is seen.
   let before: CommentStatus = held.status;
+  let changed = false;
   const moved = await updateComment(records, id, {
     status: (current) => {
       before = current.status;
-      return status;
+      changed = action === 'approve' && before !== 'approved' && !offeredFor(current, options.seen);
+      return changed ? before : status;
     },
   });
   if (moved === undefined) return { kind: 'gone' };
+  if (changed) return { kind: 'changed', comment: moved };
   if (before === status) return { kind: 'unchanged', comment: moved };
 
   await tellChecker(options, moved, before);

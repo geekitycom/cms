@@ -494,6 +494,7 @@ describe('a held reply its author changes', () => {
   it('says the new words in the queue and on the page when its author edits it', async () => {
     const box = await site();
     await reply(box, BOB, 1, 'First draft.');
+    box.provider.clear();
 
     await deliver(
       box,

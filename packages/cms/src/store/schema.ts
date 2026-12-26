@@ -653,7 +653,7 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
   },
   {
-    // An index of the log's own word, which the rebuild on the next boot fills.
+    // The review rule's word on a logged reply or quote. The boot rebuild fills it.
     version: 37,
     sql: `
       ALTER TABLE ap_inbox ADD COLUMN review TEXT;

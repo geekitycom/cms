@@ -628,7 +628,7 @@ describe('the inbound activity log', () => {
     // And it is indexed as a reply to that post, which is what makes the
     // comments feeds possible without reading every activity ever received.
     assert.equal(logged.inReplyTo, `${BASE_URL}/2026/03/hello/`);
-    assert.equal(instance.admin.countRepliesTo(`${BASE_URL}/2026/03/hello/`), 1);
+    assert.equal(instance.admin.listRepliesTo(`${BASE_URL}/2026/03/hello/`).length, 1);
     // A stranger's reply waits, so it is not on the list of shown ones.
     assert.equal(logged.review, 'waiting');
     assert.deepEqual(instance.admin.listReplies(), []);
@@ -646,7 +646,8 @@ describe('the inbound activity log', () => {
       }),
     );
 
-    assert.equal(instance.admin.countReplies(), 0);
+    assert.equal(instance.admin.countInboxActivities(), 1);
+    assert.deepEqual(instance.admin.listReplies(), []);
   });
 
   it('acts on none of them: a Like is not a follow and gets no reply', async () => {

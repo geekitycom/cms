@@ -10,6 +10,8 @@ import type { GeekityEnv } from '../web/env.ts';
 import { listUsers } from '../site/users.ts';
 import type { User } from '../site/users.ts';
 import { absoluteUrl } from '../util/url.ts';
+import { reviewStates } from '../federation/review-states.ts';
+import type { ReviewState } from '../federation/review-states.ts';
 import { avatarUrl } from '../federation/actor.ts';
 import { avatarHref } from '../avatars/avatars.ts';
 import { RESEND_JOB } from '../federation/resend-job.ts';
@@ -44,7 +46,6 @@ import type {
   DeliveryStatus,
   Follower,
   InboxActivity,
-  ReplyDecision,
   Relay,
   RelayState,
   WebmentionSendStatus,
@@ -182,7 +183,7 @@ export function mountFederationScreen(
       ),
       inbox: inboxRows(recent, {
         followers: admin.listFollowers(),
-        decisions: admin.replyDecisions(recent.map(({ id }) => id)),
+        decisions: reviewStates(admin, c.var.config.contentDir, recent),
         post,
       }),
       relayRetryUrl: RELAY_RETRY_PATH,
@@ -585,7 +586,7 @@ export interface InboxRow {
    */
   readonly via: ReplyVia | null;
   /** Whether the site shows a reply or a quote. `null` for a like or a boost. */
-  readonly decision: ReplyDecision | null;
+  readonly decision: ReviewState | null;
 }
 
 /**
@@ -614,8 +615,8 @@ export interface LocalPost {
 export interface InboxRowsContext {
   /** The site's followers, so a familiar actor is shown by name. */
   readonly followers: readonly Follower[];
-  /** Where each reply stands, by row id. */
-  readonly decisions: ReadonlyMap<number, ReplyDecision>;
+  /** Where each reply or quote stands, by row id. */
+  readonly decisions: ReadonlyMap<number, ReviewState>;
   /** Resolve one of the site's ActivityStreams object ids to a post. */
   readonly post: (objectId: string | null) => LocalPost | null;
 }

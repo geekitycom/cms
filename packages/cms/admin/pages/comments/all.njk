@@ -80,6 +80,7 @@
               {% if row.status != 'approved' %}
                 <form method="post" action="{{ moderateUrl }}">
                   {{ rowFields(row, fields, status, csrfToken) }}
+                  <input type="hidden" name="{{ fields.seen }}" value="{{ row.seen }}" />
                   {{ button('Approve', type='submit', style='ghost', size='xs', name=fields.action, value='approve') }}
                 </form>
               {% endif %}

@@ -261,8 +261,8 @@ describe('a log from before the site read who an activity is addressed to', () =
     assert.ok(html.includes('For everybody.'), 'control');
     assert.ok(!html.includes('Between us.'));
     const { admin } = box.cms;
-    assert.equal(admin.countReplies(), 1);
-    assert.equal(admin.countRepliesTo(POST), 1);
+    assert.equal(admin.listReplies().length, 1);
+    assert.equal(admin.listRepliesTo(POST).length, 1);
     assert.equal(admin.countInteractionsSince('2026-09-01T00:00:00Z')[0]?.count, 1);
     const held = admin.searchInboxActivities({}).items;
     assert.deepEqual(held.map((row) => row.activityType).sort(), ['Create', 'QuoteRequest']);

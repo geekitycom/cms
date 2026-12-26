@@ -400,7 +400,7 @@ describe('a Create of the sender’s own note', () => {
     const box = await site('show');
     await deliver(box, ADA, activity(ADA, 'Create', noteId(ADA, 1)));
     assert.equal(logged(box, noteId(ADA, 1)).length, 1);
-    assert.equal(box.cms.admin.countReplies(), 0);
+    assert.deepEqual(box.cms.admin.listReplies(), []);
   });
 
   it('is not logged when the note is another account’s', async () => {
@@ -455,6 +455,7 @@ describe('a comment held for one account under another account’s note id', () 
       records: { admin: box.cms.admin, contentDir: box.contentDir, dataDir: box.dataDir },
       id: held.id,
       action: 'delete',
+      seen: undefined,
       remove: deleteModerated,
       applyEdit,
       baseUrl: BASE,

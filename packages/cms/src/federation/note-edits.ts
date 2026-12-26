@@ -31,6 +31,26 @@ export async function setWords(
 }
 
 /**
+ * Replace the words of a stored comment unless a moderator has approved it by
+ * now, which is read inside the file's lock. Returns the comment with its new
+ * words, or `undefined` when nothing was replaced.
+ */
+export async function rewordUnapproved(
+  records: FederationRecords,
+  id: string,
+  content: CommentContent,
+): Promise<PostComment | undefined> {
+  let approved = false;
+  const stored = await updateComment(records, id, {
+    content: (current) => {
+      approved = current.status === 'approved';
+      return approved ? current.content : content;
+    },
+  });
+  return approved ? undefined : stored;
+}
+
+/**
  * Put an approved edit's words in place of the note's, then drop the edit. A
  * site that stops between the two still has the edit waiting.
  */
@@ -41,7 +61,7 @@ export async function applyEdit(records: FederationRecords, edit: PostComment): 
   await deleteComment(records, edit.id);
 }
 
-/** Drop every edit of a note, waiting or filed as spam. */
+/** Drop one account's edits of a note, waiting or filed as spam. */
 export async function dropEdits(
   records: FederationRecords,
   noteId: string,

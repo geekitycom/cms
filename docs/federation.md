@@ -33,7 +33,7 @@ the site publishes (decision-9):
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `content/_data/federation/{username}/followers.json` | One object per follower of that user: actor id, inbox, shared inbox, handle, name, icon, profile URL and follow time. Oldest follow first.          |
 | `content/_data/federation/inbox/{yyyy}-{mm}.jsonl`   | One compact JSON-LD activity per line. In front of each activity are the `receivedAt` time the log stamped and the `recipient` it was addressed to. |
-| `content/_data/federation/refusedNotes.json`         | The id and the author of each fediverse reply a moderator deleted, so it does not come back.                                                        |
+| `content/_data/federation/refusedNotes.json`         | The id and the author of each fediverse reply a moderator deleted, so it does not come back. For a deleted edit, also the edit's key.               |
 
 The inbox log is one chronological record of what this server received, so it
 is not split per user. Each line names its recipient. The line of a reply or a
@@ -103,9 +103,7 @@ note with a `Delete` or an `Undo`. Only the account that sent a like or a boost
 can undo it.
 
 The inbox log identifies an activity by its `id` and its `actor` together. When
-two accounts use the same activity id, the log keeps both activities. When one
-account sends an activity again, the new line replaces the earlier one if both
-arrived in the same month.
+two accounts use the same activity id, the log keeps both activities.
 
 A reply or quote from an account the site does not know may also wait for review
 before it shows, and so may an edit. See
@@ -612,6 +610,10 @@ own handlers.
 The approval does not put the quote on this site's pages. The rule for
 fediverse replies decides whether the quote shows or waits; see
 [Fediverse replies that wait for review](comments.md#fediverse-replies-that-wait-for-review).
+A quote with no approval is on no page and in no queue. The Federation screen
+marks it "not shown: quote not approved", and `inbox_search` calls it
+`unapproved`. Its server did not ask to quote the post, or took the request
+back.
 
 A quote that is not public is approved too. The approval names the two posts and
 holds no words, and the quoting server decides who sees the quote. The quote

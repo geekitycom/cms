@@ -11,6 +11,7 @@ import type { MailService } from './mail-service.ts';
 import { recordNotice } from './notice-log.ts';
 import { htmlToText } from '../content/search.ts';
 import { wordsUnderEdit } from '../comments/note-words.ts';
+import { repliesKey } from '../content/guids.ts';
 import { createSerialQueue } from '../util/queue.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { moderationLink, unsubscribeLink } from './links.ts';
@@ -62,6 +63,15 @@ export const COMMENTS_NOTIFICATION = 'comments';
 
 export const PUBLISHED_NOTIFICATION = 'published';
 
+/**
+ * How many notices one comment sends in {@link NOTICE_WINDOW_MS}, its edits
+ * counted with it. Its author chooses how often it changes, and each change
+ * needs links of its own. A later change waits in the queue all the same.
+ */
+export const NOTICES_PER_COMMENT = 5;
+
+const NOTICE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 /** What {@link createCommentNotifier} needs. */
 export interface CreateCommentNotifierOptions {
   /** The comment index, which is what a parent comment is looked up in. */
@@ -83,7 +93,8 @@ export interface CommentNotifier {
   /**
    * A comment has been stored. Tells the moderators when, and only when, it is
    * waiting for one of them, in one message with the waiting replies the same
-   * page carried.
+   * page carried. Called again when the words of a waiting one change, and
+   * limited to {@link NOTICES_PER_COMMENT} a day for each comment.
    */
   pending(comment: PostComment, carried?: readonly PostComment[]): void;
   /**
@@ -104,6 +115,26 @@ export interface CommentNotifier {
 export function createCommentNotifier(options: CreateCommentNotifierOptions): CommentNotifier {
   const { admin, store, mail, config } = options;
   const notices = createSerialQueue();
+
+  /** When each comment, or the note an edit is of, was last told of. The one told of longest ago is first. */
+  const told = new Map<string, readonly number[]>();
+
+  /** Count one more notice about a comment, unless it has had its {@link NOTICES_PER_COMMENT}. */
+  function isWithinLimit(comment: PostComment): boolean {
+    const now = config.now().getTime();
+    const isRecent = (at: number | undefined): boolean =>
+      at !== undefined && now - at < NOTICE_WINDOW_MS;
+    for (const [key, times] of told) {
+      if (isRecent(times.at(-1))) break;
+      told.delete(key);
+    }
+    const key = comment.edits === undefined ? comment.id : repliesKey(comment.edits);
+    const times = (told.get(key) ?? []).filter(isRecent);
+    if (times.length >= NOTICES_PER_COMMENT) return false;
+    told.delete(key);
+    told.set(key, [...times, now]);
+    return true;
+  }
 
   /** The post a comment is on, as a message names it. */
   function postOf(
@@ -141,7 +172,9 @@ export function createCommentNotifier(options: CreateCommentNotifierOptions): Co
 
   return {
     pending(comment, carried = []) {
-      const waiting = [comment, ...carried].filter((one) => one.status === 'pending');
+      const waiting = [comment, ...carried].filter(
+        (one) => one.status === 'pending' && isWithinLimit(one),
+      );
       const [first, ...rest] = waiting;
       if (first === undefined) return;
       void notices.run(() => tellModerators(first, rest));
@@ -211,18 +244,18 @@ export function createCommentNotifier(options: CreateCommentNotifierOptions): Co
     if (recipients.length === 0) return;
 
     const context = { dataDir: config.dataDir, baseUrl: config.baseUrl, now: config.now() };
-    const actionsFor = (id: string) =>
+    const actionsFor = (about: PostComment) =>
       MODERATION_ACTIONS.map((action) => ({
         action,
         label: action === 'approve' ? 'Approve' : action === 'spam' ? 'Spam' : 'Delete',
-        url: moderationLink(context, id, action),
+        url: moderationLink(context, about, action),
       }));
 
     const data = {
       comment: commentIn(comment),
       post: postOf(comment, await options.cited?.()),
-      actions: actionsFor(comment.id),
-      carried: carried.map((one) => ({ ...commentIn(one), actions: actionsFor(one.id) })),
+      actions: actionsFor(comment),
+      carried: carried.map((one) => ({ ...commentIn(one), actions: actionsFor(one) })),
       queueUrl: absoluteUrl('/admin/comments', config.baseUrl),
     };
 
