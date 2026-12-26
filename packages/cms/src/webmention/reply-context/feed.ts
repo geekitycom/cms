@@ -109,7 +109,7 @@ export function feedHolding(
   parser.ontext = append;
   parser.oncdata = append;
   parser.onerror = () => {
-    parser.error = null as unknown as Error;
+    parser.error = null;
     parser.resume();
   };
 

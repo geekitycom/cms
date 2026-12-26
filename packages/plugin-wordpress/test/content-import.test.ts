@@ -117,6 +117,12 @@ function row(rows: readonly ReportRow[], id: number): ReportRow {
 }
 
 describe('parseWordPressExport', () => {
+  it('reads an export with a blank line before its XML declaration', () => {
+    const file = wxr([]);
+
+    assert.deepEqual(parseWordPressExport(`\n${file}`), parseWordPressExport(file));
+  });
+
   it('reads an item with its dates, terms, meta and comments', () => {
     const exported = parseWordPressExport(
       wxr([

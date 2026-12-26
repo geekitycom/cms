@@ -326,9 +326,6 @@ importers:
       '@types/nunjucks':
         specifier: ^3.2.7
         version: 3.2.7
-      '@types/sax':
-        specifier: ^1.2.7
-        version: 1.2.7
       '@types/semver':
         specifier: ^7.8.0
         version: 7.8.0
@@ -518,9 +515,6 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
-      '@types/sax':
-        specifier: ^1.2.7
-        version: 1.2.7
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -1867,9 +1861,6 @@ packages:
 
   '@types/nunjucks@3.2.7':
     resolution: {integrity: sha512-bc52b1jgw38HJUzeaGhS84oPBjfW6m9IZoVT2EGzML7F+/Eh/FxVsAGgPEZZCIBUFx43ED4zS7qPVeNlG+8aBA==}
-
-  '@types/sax@1.2.7':
-    resolution: {integrity: sha512-rO73L89PJxeYM3s3pPPjiPgVVcymqU490g0YO5n5By0k2Erzj6tay/4lr1CHAAU4JyOWd1rpQ8bCf6cZfHU96A==}
 
   '@types/semver@7.8.0':
     resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
@@ -5345,10 +5336,6 @@ snapshots:
       '@types/node': 26.6.12
 
   '@types/nunjucks@3.2.7': {}
-
-  '@types/sax@1.2.7':
-    dependencies:
-      '@types/node': 26.6.12
 
   '@types/semver@7.8.0': {}
 

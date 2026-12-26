@@ -77,7 +77,7 @@ export function parseOpml(xml: string): ParsedOpml {
   };
 
   try {
-    parser.write(xml).close();
+    parser.write(xml.trimStart()).close();
   } catch (thrown) {
     problem ??= messageOf(thrown);
   }
