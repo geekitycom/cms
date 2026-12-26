@@ -3,6 +3,7 @@ import { COMMENT_PAGE_PREFIX, commentPageHref, isKey, repliesKey } from '../cont
 import type { RsvpValue } from '../content/rsvp.ts';
 import type { SiteSettings } from '../site/settings.ts';
 import type { AdminStore, PostComment } from '../store/admin-store.ts';
+import { ownerOf } from '../store/id-owners.ts';
 import { absoluteUrl } from '../util/url.ts';
 
 /**
@@ -353,10 +354,16 @@ export function commentNames(id: string, permalink: string, baseUrl: string): st
  * review, keyed by that id. A delivery or a fetch of the same
  * id is that comment again, and the stored one wins, since it is the one the
  * moderator decided on and the thread anchors.
+ *
+ * A comment held from one account does not stand for a note another account
+ * owns.
  */
 export function heldComment(admin: AdminStore, id: string): PostComment | undefined {
   const comment = admin.getComment(repliesKey(id));
-  return comment?.origin === id ? comment : undefined;
+  if (comment?.origin !== id) return undefined;
+  if (comment.migrated === true || comment.actor === undefined) return comment;
+  const owner = ownerOf(admin, id);
+  return owner === undefined || owner === comment.actor ? comment : undefined;
 }
 
 /**

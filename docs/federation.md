@@ -43,6 +43,18 @@ beside the posts. An Eleventy build of the same content directory sees them as
 - An `Undo(Follow)`, or an actor's own `Delete`, removes the entry.
 - A like, a boost, or a reply appends a line to the inbox log.
 
+A `Create` counts as a reply or a quote only when the note belongs to the
+account that sent it. The note must be in the activity, its id must be on the
+sender's own origin, and its `attributedTo` must name the sender. The inbox
+does not log a `Create` that carries any other note. It logs a `Create` that
+names its note by id alone, but does not show it and gives its sender no rights
+over the id. The same rule applies to lines already in the log when the site
+reads them.
+
+The first account to use a note or activity id owns it. Only the owner can
+withdraw it with a `Delete` or an `Undo`, and the inbox does not log another
+account's activity under the same activity id.
+
 A reply from an account the site does not know may also wait for review before
 it shows. See
 [Fediverse replies that wait for review](comments.md#fediverse-replies-that-wait-for-review).

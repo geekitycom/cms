@@ -3,6 +3,7 @@ import type { Document } from '../content/document.ts';
 import { isListed, isServed } from '../content/served.ts';
 import { isKey, commentPageHref, feedGuid, repliesKey } from '../content/guids.ts';
 import { readAllQuoteAuthorizations } from '../federation/quotes.ts';
+import { ownedReplyFrom } from '../store/id-owners.ts';
 import { replyFrom } from '../store/inbox-replies.ts';
 import { siteLinkKey } from '../content/site-links.ts';
 import { absoluteUrl } from '../util/url.ts';
@@ -364,7 +365,7 @@ function siteConversation(context: Reading, limit: number): SiteInteraction[] {
     offset += page.length;
 
     for (const activity of page) {
-      const reply = replyFrom(activity);
+      const reply = ownedReplyFrom(context.admin, activity);
       if (reply === undefined || heldComment(context.admin, reply.id) !== undefined) continue;
       // A note answering another note is as much this post's as one answering
       // the post, so the post is found the way a reply post finds its thread.

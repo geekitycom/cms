@@ -933,6 +933,7 @@ function logReply(cms: Cms): void {
         id: 'https://remote.example/users/ada/statuses/9',
         type: 'Note',
         url: 'https://remote.example/@ada/9',
+        attributedTo: REMOTE_ACTOR,
         content: '<p>Lovely post.</p>',
         inReplyTo: HELLO_WORLD,
       },

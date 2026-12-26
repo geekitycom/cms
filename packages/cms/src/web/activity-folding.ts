@@ -10,13 +10,8 @@ import type { ObjectIds } from '../federation/object-ids.ts';
 import { readAllQuoteAuthorizations } from '../federation/quotes.ts';
 import type { QuoteAuthorizationRecord } from '../federation/quotes.ts';
 import type { ActorProfile, AdminStore, InboxActivity, PostComment } from '../store/admin-store.ts';
-import {
-  actorHandle,
-  guessedName,
-  quoteFrom,
-  replyFrom,
-  REPLY_ACTIVITY_TYPE,
-} from '../store/inbox-replies.ts';
+import { ownersOf } from '../store/id-owners.ts';
+import { actorHandle, guessedName, quoteFrom, replyFrom } from '../store/inbox-replies.ts';
 import type { Reading } from './conversation-context.ts';
 
 export type Group = 'written' | 'likes' | 'boosts' | 'mentions' | 'answers';
@@ -50,6 +45,7 @@ export interface Heard {
   readonly root: string;
   readonly named: ReadonlySet<string>;
   readonly activities: readonly InboxActivity[];
+  readonly owners: ReadonlyMap<string, string>;
   readonly withdrawn: ReadonlySet<string>;
 }
 
@@ -63,7 +59,9 @@ export function heardAbout(
     comment.source === 'activitypub' && comment.origin !== undefined ? [comment.origin] : [],
   );
   const activities = activitiesAround(context.admin, [...objectIds, ...origins]);
-  return { root, named: new Set(objectIds), activities, withdrawn: withdrawnByOwner(activities) };
+  const owners = ownersOf(activities);
+  const withdrawn = withdrawnByOwner(activities, owners);
+  return { root, named: new Set(objectIds), activities, owners, withdrawn };
 }
 
 function aboutPost(heard: Heard, activity: InboxActivity): boolean {
@@ -116,7 +114,8 @@ function replyIn(
   naming: (actorId: string) => InteractionAuthor,
 ): Interaction | undefined {
   const found = replyFrom(activity);
-  if (found === undefined || heldComment(context.admin, found.id) !== undefined) return undefined;
+  if (found === undefined || heard.owners.get(found.id) !== activity.actorId) return undefined;
+  if (heldComment(context.admin, found.id) !== undefined) return undefined;
   const reply = heard.named.has(found.inReplyTo) ? { ...found, inReplyTo: heard.root } : found;
   const parent = heldComment(context.admin, reply.inReplyTo);
   return federatedInteraction(
@@ -271,35 +270,18 @@ function activitiesAround(admin: AdminStore, objectIds: readonly string[]): Inbo
   return [...collected.values()].sort((left, right) => left.id - right.id);
 }
 
-function withdrawnByOwner(activities: readonly InboxActivity[]): Set<string> {
-  const owners = ownersOf(activities);
+function withdrawnByOwner(
+  activities: readonly InboxActivity[],
+  owners: ReadonlyMap<string, string>,
+): Set<string> {
   const withdrawn = new Set<string>();
   for (const activity of activities) {
     if (activity.activityType !== 'Undo' && activity.activityType !== 'Delete') continue;
     if (activity.objectId === null) continue;
-    if (!sentByOwner(activity.actorId, activity.objectId, owners)) continue;
+    if (owners.get(activity.objectId) !== activity.actorId) continue;
     withdrawn.add(activity.objectId);
   }
   return withdrawn;
-}
-
-function ownersOf(activities: readonly InboxActivity[]): Map<string, string> {
-  const owners = new Map<string, string>();
-  for (const activity of activities) {
-    if (activity.activityId !== null) owners.set(activity.activityId, activity.actorId);
-    if (activity.objectId !== null && activity.activityType === REPLY_ACTIVITY_TYPE) {
-      owners.set(activity.objectId, activity.actorId);
-    }
-  }
-  return owners;
-}
-
-function sentByOwner(
-  actorId: string,
-  objectId: string,
-  owners: ReadonlyMap<string, string>,
-): boolean {
-  return owners.get(objectId) === actorId;
 }
 
 export function authorNaming(admin: AdminStore): (actorId: string) => InteractionAuthor {

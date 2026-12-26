@@ -52,7 +52,7 @@ function reply(receivedAt: string): NewInboxActivity {
       id: activityId,
       type: 'Create',
       actor: ADA,
-      object: { id: note, type: 'Note', inReplyTo: POST },
+      object: { id: note, type: 'Note', attributedTo: ADA, inReplyTo: POST },
     }),
   });
 }

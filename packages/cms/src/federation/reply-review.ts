@@ -16,6 +16,7 @@ import type {
   InboxActivity,
   PostComment,
 } from '../store/admin-store.ts';
+import { ownedReplyFrom } from '../store/id-owners.ts';
 import {
   editedNoteOf,
   guessedName,
@@ -55,7 +56,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
         { limit: SHOWN_PAGE, offset },
       );
       for (const activity of items) {
-        const earlier = replyFrom(activity);
+        const earlier = ownedReplyFrom(admin, activity);
         if (earlier === undefined || earlier.id === except) continue;
         if (heldComment(admin, earlier.id) !== undefined) continue;
         if (withdrawn(admin, actorId, earlier.id)) continue;
@@ -90,7 +91,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
 
   return {
     async received(activity) {
-      const reply = replyFrom(activity);
+      const reply = ownedReplyFrom(admin, activity);
       if (reply === undefined || heldComment(admin, reply.id) !== undefined) return;
       const post = conversation.documentOf(reply.inReplyTo);
       if (post === undefined) return;
@@ -111,6 +112,9 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
         return;
       }
 
+      // What is left under this key was held from an account that does not own the note.
+      const replaced = admin.getComment(comment.id);
+      if (replaced !== undefined) await deleteComment(records, replaced.id);
       const held = await addComment(records, {
         ...comment,
         status: 'pending',
@@ -148,7 +152,12 @@ export async function forgetDeletedReply(
     records,
     records.admin
       .listActivitiesAbout([note])
-      .filter((activity) => activity.activityType === 'Create' && activity.objectId === note),
+      .filter(
+        (activity) =>
+          activity.activityType === REPLY_ACTIVITY_TYPE &&
+          activity.objectId === note &&
+          (comment.actor === undefined || activity.actorId === comment.actor),
+      ),
   );
 }
 

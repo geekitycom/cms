@@ -104,6 +104,7 @@ export async function fixtureSite(box: Sandbox, config: GeekityConfig = {}): Pro
       object: {
         id: 'https://me.example/notes/9',
         type: 'Note',
+        attributedTo: BOB,
         inReplyTo: POST_ID_WITHOUT_SLASH,
         content: 'Nice post!',
       },

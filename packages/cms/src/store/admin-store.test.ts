@@ -568,6 +568,7 @@ describe('the reply index', () => {
         object: {
           id: 'https://remote.example/notes/1',
           type: 'Note',
+          attributedTo: 'https://remote.example/users/ada',
           content: '<p>Good post.</p>',
           inReplyTo: POST,
           ...note,
@@ -754,7 +755,7 @@ describe('the likes, boosts and replies a site received (TASK-445)', () => {
         id: activityId,
         type: 'Create',
         actor: ADA_ACTOR,
-        object: { id: note, type: 'Note', inReplyTo: POST },
+        object: { id: note, type: 'Note', attributedTo: ADA_ACTOR, inReplyTo: POST },
       }),
     };
   }
@@ -989,7 +990,12 @@ describe('replacing an index from the files it is derived from', () => {
         receivedAt: '2026-09-04T10:00:00.000Z',
         json: JSON.stringify({
           type: 'Create',
-          object: { id: 'https://remote.example/notes/1', inReplyTo: REPLY_TARGET },
+          actor: 'https://remote.example/users/ada',
+          object: {
+            id: 'https://remote.example/notes/1',
+            attributedTo: 'https://remote.example/users/ada',
+            inReplyTo: REPLY_TARGET,
+          },
         }),
       },
     ]);
@@ -1664,12 +1670,17 @@ describe('the /replies/ keys (TASK-327)', () => {
   }
 
   function note(id: string, inReplyTo: string | undefined): NewInboxActivity {
+    const actor = 'https://remote.example/users/carol';
     return {
       activityId: `${id}/activity`,
       activityType: 'Create',
-      actorId: 'https://remote.example/users/carol',
+      actorId: actor,
       objectId: id,
-      json: JSON.stringify({ type: 'Create', object: { id, type: 'Note', inReplyTo } }),
+      json: JSON.stringify({
+        type: 'Create',
+        actor,
+        object: { id, type: 'Note', attributedTo: actor, inReplyTo },
+      }),
     };
   }
 

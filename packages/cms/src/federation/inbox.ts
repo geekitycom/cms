@@ -368,7 +368,8 @@ function answersPost(context: SiteInboxContext, activity: Accept | Reject): bool
  * back out of the log, which is why the row keeps the whole JSON-LD rather
  * than a few columns of it. The profile is what a conversation names the
  * sender by when they are not a follower, and it is fetched in the
- * background, so the inbox answers without waiting for it.
+ * background, so the inbox answers without waiting for it. An activity the log
+ * does not take, such as a `Create` of somebody else's note, asks for nothing.
  */
 export async function handleLoggedActivity(
   context: SiteInboxContext,
@@ -379,13 +380,10 @@ export async function handleLoggedActivity(
     context.data.admin.searchInboxActivities({ activityId: activity.id.href }, { limit: 1 }).items
       .length > 0;
   const logged = await logActivity(context, activity);
-  if (logged !== undefined && !seen && !(activity instanceof Create)) {
-    await noticeReaction(context, activity);
-  }
-  if (activity.actorId !== null) context.data.actorProfiles.capture(activity.actorId.href);
-  if (logged !== undefined && activity instanceof Create) {
-    await context.data.replies?.received(logged);
-  }
+  if (logged === undefined) return;
+  if (!seen && !(activity instanceof Create)) await noticeReaction(context, activity);
+  context.data.actorProfiles.capture(logged.actorId);
+  if (activity instanceof Create) await context.data.replies?.received(logged);
 }
 
 export async function handleUpdate(context: SiteInboxContext, update: Update): Promise<void> {
@@ -401,9 +399,9 @@ export async function handleUpdate(context: SiteInboxContext, update: Update): P
  *
  * Every handled activity goes through here, the follow traffic included, so
  * the log is a complete record of what the inbox was told rather than of what
- * the inbox ignored. An activity with no actor is dropped: Fedify has already
- * refused anything whose signature does not match its actor, so an activity
- * without one is malformed rather than anonymous.
+ * the inbox ignored. What {@link appendInboxActivity} drops is not logged: an
+ * activity with no actor, a `Create` that embeds a note its sender did not
+ * write, and an activity under an id another actor already used.
  *
  * The recipient defaults to the inbox the delivery arrived at —
  * `context.recipient` is the username for a personal inbox and `null` for the

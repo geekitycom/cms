@@ -88,8 +88,9 @@ function activity(
 
 function reply(receivedAt: string, actorId: string): NewInboxActivity {
   sequence += 1;
-  const activityId = `https://remote.example/creates/${String(sequence)}`;
-  const note = `https://remote.example/notes/${String(sequence)}`;
+  const { origin } = new URL(actorId);
+  const activityId = `${origin}/creates/${String(sequence)}`;
+  const note = `${origin}/notes/${String(sequence)}`;
   return activity('Create', receivedAt, {
     activityId,
     actorId,
@@ -97,7 +98,8 @@ function reply(receivedAt: string, actorId: string): NewInboxActivity {
     json: JSON.stringify({
       id: activityId,
       type: 'Create',
-      object: { id: note, type: 'Note', inReplyTo: POST_ID },
+      actor: actorId,
+      object: { id: note, type: 'Note', attributedTo: actorId, inReplyTo: POST_ID },
     }),
   });
 }

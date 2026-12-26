@@ -96,14 +96,17 @@ function reply(title: string, receivedAt = '2026-10-19T12:00:00.000Z'): NewInbox
   sequence += 1;
   const activityId = `https://remote.example/creates/${String(sequence)}`;
   const note = `https://remote.example/notes/${String(sequence)}`;
+  const actorId = `https://remote.example/users/u${String(sequence)}`;
   return activity('Create', title, {
     activityId,
+    actorId,
     objectId: note,
     receivedAt,
     json: JSON.stringify({
       id: activityId,
       type: 'Create',
-      object: { id: note, type: 'Note', inReplyTo: postId(title) },
+      actor: actorId,
+      object: { id: note, type: 'Note', attributedTo: actorId, inReplyTo: postId(title) },
     }),
   });
 }
