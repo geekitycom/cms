@@ -138,12 +138,12 @@ The sweep also deletes a site export in `data/exports/` that is 24 hours old.
 A second sweep finds nothing to remove and writes nothing.
 
 A comment that loses its email keeps its id, its place in the thread, its
-status, its words and its name. It gains `"redacted": ["email"]`. The index
-uses this marker to tell a removed email from one that was never given. A name
-whose email was removed does not count toward auto-approval, so a visitor
-cannot enter that name to skip the queue. The comment's author no longer
-receives reply notices, and their next comment waits for a moderator. A
-moderation link in an inbox names the comment by id, so the link still works.
+status, its words and its name. It gains `"redacted": ["email"]`. This marker
+tells a removed email from one that was never given. A comment with no email
+does not count toward auto-approval. The comment's author no longer receives
+reply notices, and their next comment waits for a moderator unless another
+approved comment still has their name and email. A moderation link in an inbox
+names the comment by id, so the link still works.
 
 The sweep changes only the current files. The emails are in `data/`, which is
 not in git, so removing an email deletes it. Emails from before they moved out

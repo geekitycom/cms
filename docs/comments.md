@@ -159,7 +159,9 @@ reply, a like or a boost from the fediverse arrives because a remote server
 sent it, whatever these settings say.
 
 The server holds a comment for a moderator unless the same **name and email**
-had a comment approved before. WordPress uses the same rule.
+had a comment from the form approved before. WordPress uses the same rule. A
+comment with no email never matches. Approved webmentions, fediverse comments
+and imported comments by a site user do not count as earlier approvals.
 
 The form posts to `/_geekity/comments` as an
 `application/x-www-form-urlencoded` form, which is what the default theme's

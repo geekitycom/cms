@@ -298,6 +298,24 @@ describe('the comment index', () => {
     );
     assert.equal(site.admin.hasApprovedAuthor('Grace', 'g@example.com'), false);
   });
+
+  it('knows no author without an email', async () => {
+    const site = await records();
+    await addComment(
+      site,
+      ada({ status: 'approved', author: { name: 'Jane', url: null, email: null, avatar: null } }),
+    );
+
+    assert.equal(site.admin.hasApprovedAuthor('Jane', null), false);
+  });
+
+  it('knows an author by form comments only', async () => {
+    const site = await records();
+    await addComment(site, ada({ status: 'approved', source: 'activitypub', migrated: true }));
+    await addComment(site, ada({ status: 'approved', source: 'webmention' }));
+
+    assert.equal(site.admin.hasApprovedAuthor('Ada Lovelace', 'ada@example.com'), false);
+  });
 });
 
 describe('moderating a stored comment', () => {
@@ -1102,6 +1120,40 @@ describe('the comment intake', () => {
     assert.equal(stored.status, 'approved');
     assert.equal(site.provider.sent.length, 1);
     assert.doesNotMatch(site.provider.sent[0]?.text ?? '', /\/_geekity\//, 'nothing to moderate');
+  });
+
+  it('holds a comment with no email, named like an approved webmention author', async () => {
+    const site = await intakeSite();
+    await addComment(site, { ...mention(), status: 'approved', addressHash: null });
+
+    const stored = onlyStored(
+      await site.take({
+        comment: proposal({
+          author: { name: 'Grace Hopper', url: null, email: null, avatar: null },
+        }),
+      }),
+    );
+
+    assert.equal(stored.status, 'pending');
+  });
+
+  it('holds a comment with no email, named like an approved commenter who gave none', async () => {
+    const site = await intakeSite();
+    const author = { name: 'Jane', url: null, email: null, avatar: null };
+    await addComment(site, ada({ status: 'approved', author }));
+
+    const stored = onlyStored(await site.take({ comment: proposal({ author }) }));
+
+    assert.equal(stored.status, 'pending');
+  });
+
+  it('holds a comment that matches an imported comment by a site user', async () => {
+    const site = await intakeSite();
+    await addComment(site, ada({ status: 'approved', migrated: true, user: 'ada' }));
+
+    const stored = onlyStored(await site.take());
+
+    assert.equal(stored.status, 'pending');
   });
 
   it('hashes the address rather than storing it', async () => {
