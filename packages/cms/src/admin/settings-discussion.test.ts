@@ -95,9 +95,9 @@ describe('the Discussion settings page', () => {
     const agent = await signedIn(cms);
 
     const form = await (await agent.get(settingsPageUrl('discussion'))).text();
-    assert.match(form, /<option value="show">Show every reply at once</);
-    assert.match(form, /<option value="known" selected>Show replies from followers/);
-    assert.match(form, /<option value="hold">Hold every reply for review</);
+    assert.match(form, /<option value="show">Show every reply and quote at once</);
+    assert.match(form, /<option value="known" selected>Show replies and quotes from followers/);
+    assert.match(form, /<option value="hold">Hold every reply, quote and edit for review</);
 
     const saved = await saveSettings(agent, 'discussion', { fediverse_replies: 'hold' });
     assert.equal(saved.status, 303);

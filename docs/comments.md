@@ -137,7 +137,8 @@ Every URL the site prints uses this key, and no other id format.
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Left through the form                           | 16 random hex digits, created when it is submitted.                                         |
 | A webmention                                    | The first 16 hex digits of the SHA-256 of its source URL, a space and the post's permalink. |
-| A fediverse reply, like or boost                | The first 16 hex digits of the SHA-256 of its note or activity id.                          |
+| A fediverse reply, quote, like or boost         | The first 16 hex digits of the SHA-256 of its note or activity id.                          |
+| An edit that waits                              | The first 16 hex digits of the SHA-256 of the note's id, a space and the new words as HTML. |
 | Imported, with an identity elsewhere (`origin`) | The key the same comment would get if it arrived here, from its `origin`.                   |
 | Imported, with none (a WordPress form comment)  | The first 16 hex digits of the SHA-256 of its old comment URL.                              |
 
@@ -301,16 +302,17 @@ comments are waiting.
 A fediverse reply does not pass through the form, so the name and email rule
 does not apply to it. **Show fediverse replies** on Settings > Discussion
 (`fediverseReplies` in `site.json`) decides which replies show on the page as
-they arrive and which wait in the moderation queue:
+they arrive and which wait in the moderation queue. It decides the same for
+posts that quote one of the site's posts:
 
-| Value             | What it does                                                                                                               |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `show`            | Every reply shows at once.                                                                                                 |
-| `known` (default) | A reply shows at once when its author follows the site, or has a reply approved or already shown on a page. The rest wait. |
-| `hold`            | Every reply waits.                                                                                                         |
+| Value             | What it does                                                                                                                        |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `show`            | Every reply and quote shows at once.                                                                                                |
+| `known` (default) | A reply or quote shows at once when its author follows the site, or has a reply approved or already shown on a page. The rest wait. |
+| `hold`            | Every reply and quote waits. An edit of one that is on a page waits too.                                                            |
 
-The rule is for replies addressed to the public, unlisted ones included. A
-direct or followers-only reply never shows and never waits; see
+The rule is for replies and quotes addressed to the public, unlisted ones
+included. A direct or followers-only one never shows and never waits; see
 [what the inbox log holds](federation.md).
 
 The server applies the rule when a reply arrives, whether it was delivered to
@@ -318,11 +320,12 @@ the inbox or fetched by the [reply backfill](federation.md#replies-to-fediverse-
 It does not apply it when a page is drawn, so a reply already on a page stays
 there when the rule changes.
 
-The answer is in the inbox log. A new reply's line has `"review": "shown"` or
-`"review": "waiting"` in it from the moment it is written. A line with no
-`review` is from a version that did not keep one, and its reply stays on the
-page. The post's page, the comments feeds, the Federation screen, the dashboard
-cards and `inbox_search` all go by this word and by the stored comment.
+The answer is in the inbox log. The line of a new reply or quote has `"review":
+"shown"` or `"review": "waiting"` in it from the moment it is written. A line
+with no `review` is from a version that did not keep one, and its reply or quote
+stays on the page. The post's page, the comments feeds, the Federation screen,
+the dashboard cards and `inbox_search` all go by this word and by the stored
+comment.
 
 A reply can arrive before the post or the reply it answers. It waits, whatever
 the rule says. When what it answers arrives, the server applies the rule to it.
@@ -342,8 +345,44 @@ moderated like any other comment:
   `content/_data/federation/refusedNotes.json`. The site then ignores the note
   when it is delivered or fetched again. If the server stops during a delete, it
   finishes the delete at its next start.
-- When its author sends an `Update`, the stored copy takes the new words. When
-  its author sends a `Delete`, the stored copy goes.
+- When its author sends an `Update` while it waits, the stored copy takes the
+  new words. When its author sends a `Delete`, the stored copy goes.
+
+**Quotes.** The site approves a request to quote a post at once, whatever the
+rule says, so other servers can show the quote (see
+[Quote posts](federation.md#quote-posts)). The rule decides whether the quote
+shows on this site. A quote that waits is a pending comment of kind `mention`,
+and is moderated as a reply is. Once approved, it shows with the post's other
+mentions. An approved quote does not make its author known; only an approved
+reply does. A post that both replies and quotes is a reply and is in the queue
+once. When the author deletes the quote or undoes the request, the quote leaves
+the queue and the page.
+
+**Edits.** When the author of a reply or quote on a page edits it:
+
+- Under `show` and `known`, the page takes the new words at once.
+- Under `hold`, the edit waits in the queue. The page and the feeds keep the
+  words they have.
+
+An edit that waits is a pending comment of its own. Its `edits` is the id of the
+note it is an edit of. The queue, the notice and the page behind the notice's
+links show the words on the page and the new words. The actions are for the edit
+alone:
+
+| Action  | What it does                                                                                    |
+| ------- | ----------------------------------------------------------------------------------------------- |
+| Approve | The new words replace the ones on the page, and the edit leaves the queue.                      |
+| Spam    | The page keeps its words. The edit moves to the Spam list and can still be approved from there. |
+| Delete  | The page keeps its words, and the edit is gone. The reply itself is not refused.                |
+
+A note has one edit in the queue. A later edit replaces it, sends a new notice,
+and the links in the earlier notice no longer work. An edit back to the words on
+the page takes the waiting edit away. When the author deletes the note, or a
+moderator deletes the reply, the edit goes with it.
+
+A reply that shows under the rule has no stored comment, so its words are in the
+inbox log. When such a reply takes an edit, the server writes the new words into
+its line in the log.
 
 `refusedNotes.json` is a list of `{ "id", "actor" }` objects and holds none of
 the reply's words. To let a note in again, remove its entry. The site shows or
@@ -351,13 +390,14 @@ holds the note the next time it is delivered or fetched. Deleting a migrated
 fediverse comment adds an entry too, so remove that entry before you import the
 comment again.
 
-A fediverse reply is not held like a form comment because a reply this section
-is about is already public on its author's server and in their followers' timelines. Holding it hides
-nothing. It only keeps it out of the thread on the page. The sender is also a
-signed actor, not an anonymous visitor. Spam and pile-ons come from accounts the
+A fediverse reply is not held like a form comment because a public reply can
+already be read on its author's server and in their followers' timelines.
+Holding it hides nothing there. It only keeps it out of the thread on the page.
+The sender is also a signed actor, not an anonymous visitor. Spam and pile-ons come from accounts the
 site does not know, so under the default only their first reply waits. The
 site's actor follows nobody, so the rule has no "accounts I follow" choice.
-Backlog decision-68 has the reasoning.
+Backlog decision-68 has the reasoning, and decision-72 has it for quotes and
+edits.
 
 ### A comment's own page
 
@@ -457,10 +497,10 @@ an event gets its default:
 
 | Event                              | Default                   | What it tells you                                                                                                                                                                                                                                                                                 |
 | ---------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Waiting for review                 | On, as they arrive        | A form comment, a webmention or a [held fediverse reply](#fediverse-replies-that-wait-for-review) is in the moderation queue. The message has approve, spam and delete links.                                                                                                                     |
+| Waiting for review                 | On, as they arrive        | A form comment, a webmention or a [held fediverse reply, quote or edit](#fediverse-replies-that-wait-for-review) is in the moderation queue. The message has approve, spam and delete links.                                                                                                      |
 | New published comments and replies | On, as they arrive        | Something went on a page with no moderator: a form comment or webmention approved on arrival because its author was approved before or a checker said `ham`, or a fediverse reply the review rule shows. A moderator's own approval sends nothing, and neither does a reply the backfill fetched. |
 | Likes and boosts                   | Off, daily when turned on | Someone liked or boosted one of the site's own posts. A relay's boost sends nothing.                                                                                                                                                                                                              |
-| Quotes                             | On, daily                 | The site approved a quote of one of its posts for the first time. The message has what the quoter wrote.                                                                                                                                                                                          |
+| Quotes                             | On, daily                 | The site approved a quote of one of its posts for the first time, also when the quote waits for review here. The message has what the quoter wrote, unless the quote is not public.                                                                                                               |
 | New followers                      | On, daily                 | Someone new followed one of the site's accounts. A relay is not a follower and sends nothing.                                                                                                                                                                                                     |
 
 Across all of them:

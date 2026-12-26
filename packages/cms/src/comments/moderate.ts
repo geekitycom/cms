@@ -52,6 +52,8 @@ export interface ModerateCommentOptions {
   action: ModerationAction;
   /** Deletes the comment for good, wherever else the site holds it. */
   remove: (records: CommentRecords, comment: PostComment) => Promise<void>;
+  /** Puts an approved edit's words in place of the ones on the page, and drops the edit. */
+  applyEdit: (records: CommentRecords, edit: PostComment) => Promise<void>;
   /** The checker, when the site named one, so a change of mind can be reported. */
   checker?: CommentChecker | undefined;
   /** The site's public origin, which a report names the post by. */
@@ -66,6 +68,10 @@ export interface ModerateCommentOptions {
  * The file is rewritten first and the index inside the same step, exactly as
  * the form on the public site does it: the file is the comment,
  * and moderation only ever moves it.
+ *
+ * An edit is approved by replacing the words it is an edit of, so it leaves the
+ * queue rather than standing as approved. Spam and delete act on the edit
+ * alone, and the page keeps the words it has.
  */
 export async function moderateComment(options: ModerateCommentOptions): Promise<ModerationOutcome> {
   const { records, id, action } = options;
@@ -75,6 +81,13 @@ export async function moderateComment(options: ModerateCommentOptions): Promise<
   if (action === 'delete') {
     await options.remove(records, held);
     return { kind: 'deleted', comment: held };
+  }
+
+  if (action === 'approve' && held.edits !== undefined) {
+    await options.applyEdit(records, held);
+    const approved: PostComment = { ...held, status: 'approved' };
+    await tellChecker(options, approved, held.status);
+    return { kind: 'moved', comment: approved, before: held.status };
   }
 
   const status: CommentStatus = action === 'approve' ? 'approved' : 'spam';

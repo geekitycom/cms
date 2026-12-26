@@ -9,6 +9,8 @@ import type { CitedPageReader, CitedPagesNow } from '../content/citation.ts';
 import type { PublishedComment } from '../comments/intake.ts';
 import type { MailService } from './mail-service.ts';
 import { recordNotice } from './notice-log.ts';
+import { htmlToText } from '../content/search.ts';
+import { wordsUnderEdit } from '../comments/note-words.ts';
 import { createSerialQueue } from '../util/queue.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { moderationLink, unsubscribeLink } from './links.ts';
@@ -116,7 +118,9 @@ export function createCommentNotifier(options: CreateCommentNotifierOptions): Co
   }
 
   /** What a message says about the comment itself. */
-  function commentIn(comment: PublishedComment): Record<string, unknown> {
+  function commentIn(
+    comment: PublishedComment & Pick<PostComment, 'edits' | 'actor'>,
+  ): Record<string, unknown> {
     return {
       author: comment.author.name,
       // The website they gave, which is a thing a moderator judges a comment
@@ -131,6 +135,7 @@ export function createCommentNotifier(options: CreateCommentNotifierOptions): Co
       submitted: comment.submitted,
       // Where it came from, for a webmention: the page that linked here.
       url: comment.url,
+      ...onPageOf(wordsUnderEdit(admin, comment)),
     };
   }
 
@@ -263,6 +268,13 @@ export function createCommentNotifier(options: CreateCommentNotifierOptions): Co
       },
     });
   }
+}
+
+/** The words on the page that a waiting edit would replace, as a template gets them. */
+export function onPageOf(html: string | undefined): {
+  onPage?: { readonly text: string; readonly html: string };
+} {
+  return html === undefined ? {} : { onPage: { text: htmlToText(html), html } };
 }
 
 function publishedAction(comment: Pick<PostComment, 'source' | 'kind'>): string {

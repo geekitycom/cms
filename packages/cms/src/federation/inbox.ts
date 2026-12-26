@@ -144,6 +144,7 @@ export async function handleUndo(context: SiteInboxContext, undo: Undo): Promise
       (record) => record.request === undone && record.actor === undoer,
     );
     await withdrawQuotes(context, revoked);
+    for (const { actor, quote } of revoked) await context.data.replies?.deleted(actor, quote);
     await withdrawUndone(context, undoer, undone);
   }
 
@@ -327,6 +328,7 @@ export async function handleQuoteRequest(
       result: stamp,
     }),
   );
+  await context.data.replies?.quoteApproved(record.quote);
 }
 
 /**

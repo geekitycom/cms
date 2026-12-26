@@ -30,7 +30,7 @@ export const inboxSearch = defineTool({
   name: 'inbox_search',
   title: 'Search the inbox log',
   description:
-    'Searches the activities the site received: likes, boosts, replies, quotes, follows, undos and deletes, newest first. Narrow by type, actor, object, reply target, recipient and time. Each row names the site post it was about, or null when its id matches none, which is why a reply does not show. Each reply says whether it is shown, waiting for review or spam. Set includeJson to get each activity as it arrived.',
+    'Searches the activities the site received: likes, boosts, replies, quotes, follows, undos and deletes, newest first. Narrow by type, actor, object, reply target, recipient and time. Each row names the site post it was about, or null when its id matches none, which is why a reply does not show. Each reply and quote says whether it is shown, waiting for review or spam. Set includeJson to get each activity as it arrived.',
   scope: 'inspect',
   annotations: READ_ONLY,
   inputSchema: {

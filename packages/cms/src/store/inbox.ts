@@ -16,12 +16,12 @@ import type { ListPageOptions, Page, Row } from './rows.ts';
 const IS_REPLY = `activity_type = '${REPLY_ACTIVITY_TYPE}' AND in_reply_to IS NOT NULL`;
 
 /**
- * What the review rule said about a logged reply. A moderator may since have
+ * What the review rule said about a logged reply or quote. A moderator may since have
  * decided about one that waits, which its stored comment says.
  */
 export type ReviewMark = 'shown' | 'waiting';
 
-/** Where a logged reply stands now: its stored comment's status, else its own mark. */
+/** Where a logged reply or quote stands now: its stored comment's status, else its own mark. */
 export type ReplyDecision = ReviewMark | 'spam';
 
 /** That nobody took the row `said` back: its actor undid or deleted neither it nor its note. */
@@ -104,9 +104,9 @@ export interface InboxActivity {
    */
   readonly fetched: boolean;
   /**
-   * What the review rule said when a reply was logged. `null` for everything
-   * that is not a reply, and for a reply logged before the log kept this, which
-   * stays on the page it was on.
+   * What the review rule said when a reply or a quote was logged. `null` for
+   * everything else, and for one logged before the log kept this, which stays
+   * on the page it was on.
    */
   readonly review: ReviewMark | null;
   /** The activity as compacted JSON-LD, exactly as it was received. */
@@ -232,7 +232,9 @@ export interface InboxStore {
   replaceInboxActivities(activities: readonly NewInboxActivity[]): void;
   /** Record that a reply which waited is shown, by its note and its actor. */
   markReplyShown(noteId: string, actorId: string): void;
-  /** Where each of these rows that is a reply stands, by row id. */
+  /** Put these words in a row's stored activity, which stays the same activity otherwise. */
+  replaceActivityJson(id: number, json: string): void;
+  /** Where each of these rows that is a reply or a reviewed quote stands, by row id. */
   replyDecisions(ids: readonly number[]): Map<number, ReplyDecision>;
   /**
    * One actor's replies that are shown from the log and not taken back, the
@@ -307,9 +309,12 @@ export function openInboxStore(
       WHERE object_id = ? AND actor_id = ? AND review = 'waiting'
       RETURNING *
     `),
+    replaceActivityJson: db.prepare('UPDATE ap_inbox SET json = ? WHERE id = ? RETURNING *'),
     replyDecisions: db.prepare(`
       SELECT id, ${DECISION} AS decision FROM ap_inbox AS said
-      WHERE ${IS_REPLY} AND id IN (SELECT value FROM json_each(?))
+      WHERE activity_type = '${REPLY_ACTIVITY_TYPE}'
+        AND (in_reply_to IS NOT NULL OR review IS NOT NULL)
+        AND id IN (SELECT value FROM json_each(?))
     `),
     shownRepliesBy: db.prepare(`
       SELECT * FROM ap_inbox AS said
@@ -427,6 +432,11 @@ export function openInboxStore(
       for (const changed of allRows(statements.markReplyShown, toInboxActivity, noteId, actorId)) {
         written(activityWrite(changed));
       }
+    },
+
+    replaceActivityJson(id, json) {
+      const changed = getRow(statements.replaceActivityJson, toInboxActivity, json, id);
+      if (changed !== undefined) written(activityWrite(changed));
     },
 
     replyDecisions(ids) {
@@ -630,7 +640,7 @@ function activityWrite(activity: InboxActivity): ConversationWrite {
   };
 }
 
-/** The `/replies/` key of a logged reply's note, or `null` for anything else. */
+/** The `/replies/` key of a logged reply's or quote's note, or `null` for anything else. */
 export function replyKeyOf(activity: Parameters<typeof replyIdOf>[0]): string | null {
   const id = replyIdOf(activity);
   return id === null ? null : repliesKey(id);

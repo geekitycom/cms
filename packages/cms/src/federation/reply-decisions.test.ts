@@ -24,6 +24,7 @@ import {
   note,
   noteId,
   page,
+  reads,
   postFile,
   reply,
   restart,
@@ -322,25 +323,6 @@ describe('a reply from a log that keeps no decision', () => {
 });
 
 describe('what a decision costs', () => {
-  /** The store's reads while `task` runs, by method. */
-  async function reads(box: Site, task: () => Promise<unknown>): Promise<number> {
-    const { admin } = box.cms;
-    let count = 0;
-    const undo: (() => void)[] = [];
-    for (const [name, method] of Object.entries(admin) as [keyof typeof admin, unknown][]) {
-      if (typeof method !== 'function' || !/^(get|list|find|search|has|reply)/.test(name)) continue;
-      const counted = (...args: unknown[]): unknown => {
-        count += 1;
-        return (method as (...args: unknown[]) => unknown).apply(admin, args);
-      };
-      Object.assign(admin, { [name]: counted });
-      undo.push(() => Object.assign(admin, { [name]: method }));
-    }
-    await task();
-    for (const put of undo) put();
-    return count;
-  }
-
   /** A site whose log holds this many of Eve's replies to the post, each line with `words`. */
   async function withLines(answers: number, words: Record<string, unknown>): Promise<Site> {
     const box = await site();

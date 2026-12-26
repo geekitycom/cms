@@ -433,6 +433,29 @@ describe('recent inbox activity', () => {
     assert.doesNotMatch(rowAbout(html, 'https://remote.example/@ada/9'), />waiting for review</);
   });
 
+  it('says that a post which quotes one of the site’s quoted it', async () => {
+    const cms = await federatedSite();
+    const agent = await signedIn(cms);
+    await writePost(cms, 'hello-world', 'Hello, world');
+    const { inReplyTo: about, ...note } = answerCreate(ANSWER_DELIVERED)['object'] as Record<
+      string,
+      unknown
+    >;
+    assert.ok(about !== undefined);
+    await appendInboxActivity(
+      recordsOf(cms),
+      JSON.stringify({
+        ...answerCreate(ANSWER_DELIVERED),
+        object: { ...note, quote: HELLO_WORLD },
+      }),
+    );
+
+    const row = rowAbout(await federationScreen(agent), ANSWER_URL);
+    assert.match(row, /quoted/);
+    assert.match(row, />Hello, world</);
+    assert.match(row, />waiting for review</);
+  });
+
   it('shows a delivered reply that replaced a fetched one as delivered (TASK-334)', async () => {
     const cms = await federatedSite();
     const agent = await signedIn(cms);

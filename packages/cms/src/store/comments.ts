@@ -206,25 +206,34 @@ export interface CommentRecord {
    * Absent for every other comment.
    */
   actor?: string;
+  /**
+   * The id of the fediverse reply or quote this is an edit of. The comment
+   * holds the new words until a moderator approves them, and is itself on no
+   * page. Absent for every other comment.
+   */
+  edits?: string;
 }
 
 /**
  * What a comment brought from the system it was imported from, as a record
- * carries it: each of {@link CommentRecord.migrated}, `origin`, `user` and
- * `actor` present only when set.
+ * carries it, or what it holds of a fediverse note: each of
+ * {@link CommentRecord.migrated}, `origin`, `user`, `actor` and `edits` present
+ * only when set.
  */
 export function importedFields(fields: {
   readonly migrated?: boolean | null | undefined;
   readonly origin?: string | null | undefined;
   readonly user?: string | null | undefined;
   readonly actor?: string | null | undefined;
-}): Pick<CommentRecord, 'migrated' | 'origin' | 'user' | 'actor'> {
-  const { migrated, origin, user, actor } = fields;
+  readonly edits?: string | null | undefined;
+}): Pick<CommentRecord, 'migrated' | 'origin' | 'user' | 'actor' | 'edits'> {
+  const { migrated, origin, user, actor, edits } = fields;
   return {
     ...(migrated === true ? { migrated: true } : {}),
     ...(origin ? { origin } : {}),
     ...(user ? { user } : {}),
     ...(actor ? { actor } : {}),
+    ...(edits ? { edits } : {}),
   };
 }
 
@@ -315,6 +324,8 @@ export interface CommentStore {
   getComment(id: string): PostComment | undefined;
   /** The comments whose `url` is this one, whatever their status. */
   listCommentsAt(url: string): PostComment[];
+  /** The edits of one fediverse note that wait or are filed as spam. */
+  listEditsOf(noteId: string): PostComment[];
 
   /** How many comments stand at each status. What the dashboard shows. */
   countCommentsByStatus(): Record<CommentStatus, number>;
@@ -361,6 +372,7 @@ export function openCommentStore(
       GROUP BY permalink, source
     `),
     commentById: db.prepare('SELECT * FROM comments WHERE id = ?'),
+    editsOf: db.prepare('SELECT * FROM comments WHERE edits = ?'),
     commentsAt: db.prepare('SELECT * FROM comments WHERE url = ? ORDER BY submitted_at'),
 
     countCommentsByStatus: db.prepare(
@@ -382,8 +394,8 @@ export function openCommentStore(
         id, permalink, source, kind, status,
         author_name, author_url, author_email,
         markdown, html, submitted_at, address_hash, in_reply_to, url, author_avatar, notify,
-        redacted, rsvp, via, carriers, migrated, origin, user, actor
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        redacted, rsvp, via, carriers, migrated, origin, user, actor, edits
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET
         permalink = excluded.permalink,
         source = excluded.source,
@@ -407,7 +419,8 @@ export function openCommentStore(
         migrated = excluded.migrated,
         origin = excluded.origin,
         user = excluded.user,
-        actor = excluded.actor
+        actor = excluded.actor,
+        edits = excluded.edits
     `),
     deleteComment: db.prepare('DELETE FROM comments WHERE id = ?'),
     clearComments: db.prepare('DELETE FROM comments'),
@@ -458,6 +471,10 @@ export function openCommentStore(
 
     listCommentsAt(url) {
       return allRows(statements.commentsAt, toComment, url);
+    },
+
+    listEditsOf(noteId) {
+      return allRows(statements.editsOf, toComment, noteId);
     },
 
     countCommentsByStatus() {
@@ -535,6 +552,7 @@ function toComment(row: Row): PostComment {
       origin: nullableText(row['origin']),
       user: nullableText(row['user']),
       actor: nullableText(row['actor']),
+      edits: nullableText(row['edits']),
     }),
   };
 }
@@ -597,5 +615,6 @@ function commentColumns(comment: PostComment): (string | number | null)[] {
     comment.origin ?? null,
     comment.user ?? null,
     comment.actor ?? null,
+    comment.edits ?? null,
   ];
 }

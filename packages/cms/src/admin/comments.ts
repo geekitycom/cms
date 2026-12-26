@@ -2,6 +2,8 @@ import type { Context, Hono } from 'hono';
 
 import { postLabel } from '../content/post-type.ts';
 import { isModerationAction, moderateComment } from '../comments/moderate.ts';
+import { wordsUnderEdit } from '../comments/note-words.ts';
+import { applyEdit } from '../federation/note-edits.ts';
 import { deleteModerated } from '../federation/reply-review.ts';
 import { guidOf } from '../comments/conversation.ts';
 import { writeReplyPost } from '../comments/reply-post.ts';
@@ -93,6 +95,8 @@ export interface CommentRow {
   email: string | null;
   /** What it says, already rendered and safe to print. */
   html: string;
+  /** For an edit that waits, what the page says until it is approved. Else `null`. */
+  onPage: string | null;
   /** When it arrived, in the site's own time zone. */
   submitted: string;
   /** A short form of the address hash, for spotting one machine's run of them. */
@@ -184,6 +188,7 @@ export function mountCommentsScreen(
       id: comment.id,
       action,
       remove: deleteModerated,
+      applyEdit,
       checker: c.var.config.commentChecker,
       baseUrl: c.var.config.baseUrl,
     });
@@ -298,6 +303,7 @@ function commentRow(c: Context<GeekityEnv>, comment: PostComment): CommentRow {
     url: comment.author.url,
     email: comment.author.email,
     html: comment.content.html,
+    onPage: wordsUnderEdit(c.var.admin, comment) ?? null,
     submitted: formatInTimezone(comment.submitted, timezone),
     // The first eight characters are enough to see that two comments came from
     // one place, which is the only question the hash is there to answer.

@@ -36,6 +36,7 @@ import {
 } from './__testing__/signed-inbox.ts';
 import type { Peer, Site } from './__testing__/signed-inbox.ts';
 import { inboxFile } from './records.ts';
+import { applyEdit } from './note-edits.ts';
 import { deleteModerated } from './reply-review.ts';
 
 useSignedInbox();
@@ -455,6 +456,7 @@ describe('a comment held for one account under another account’s note id', () 
       id: held.id,
       action: 'delete',
       remove: deleteModerated,
+      applyEdit,
       baseUrl: BASE,
     });
     assert.deepEqual(

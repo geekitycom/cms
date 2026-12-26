@@ -63,6 +63,9 @@
  *   server to take a comment, so it writes no such page, and a comment's
  *   `url` is its `#comment-{id}` anchor on the post, which the default theme
  *   prints on every comment.
+ * - A fediverse quote the CMS shows without a moderator. This filter reads
+ *   replies, likes and boosts from the inbox log. A quote a moderator approved
+ *   is in the comment file, so it is built.
  * - Reply posts in a thread. The CMS threads the site's own posts that answer
  *   a post or a comment on it (TASK-300), out of its index of every post's
  *   `in-reply-to`. This filter reads the inbox log and the comment file only,

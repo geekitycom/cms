@@ -1,6 +1,8 @@
 import type { Context, Hono } from 'hono';
 
 import { isModerationAction, moderateComment } from '../comments/moderate.ts';
+import { wordsUnderEdit } from '../comments/note-words.ts';
+import { applyEdit } from '../federation/note-edits.ts';
 import { deleteModerated } from '../federation/reply-review.ts';
 import type { ModerationAction } from '../comments/moderate.ts';
 import type { GeekityEnv } from './env.ts';
@@ -77,6 +79,7 @@ async function moderationLanding(c: Context<GeekityEnv>, act: boolean): Promise<
       heading: `${verb(action)} this comment?`,
       author: comment.author.name,
       html: comment.content.html,
+      onPage: wordsUnderEdit(admin, comment),
       button: verb(action),
     });
   }
@@ -96,6 +99,7 @@ async function moderationLanding(c: Context<GeekityEnv>, act: boolean): Promise<
     id: claim.subject,
     action,
     remove: deleteModerated,
+    applyEdit,
     checker: config.commentChecker,
     baseUrl: config.baseUrl,
   });
@@ -163,6 +167,8 @@ function confirm(
     heading: string;
     author: string;
     html: string;
+    /** For an edit that waits, what the page says until it is approved. */
+    onPage?: string | undefined;
     button: string;
   },
 ): Response {
@@ -171,6 +177,7 @@ function confirm(
       options.heading,
       `<h1>${escapeText(options.heading)}</h1>
       <p class="who">${escapeText(options.author)}</p>
+      ${options.onPage === undefined ? '' : `<p>On the page now:</p><blockquote>${options.onPage}</blockquote><p>Edited to:</p>`}
       <blockquote>${options.html}</blockquote>
       <form method="post">
         <input type="hidden" name="${NOTIFICATION_FIELDS.action}" value="${escapeAttribute(options.action)}" />

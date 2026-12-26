@@ -60,7 +60,9 @@ A recipient with nothing in any section gets no digest.
 
 `comment` and `reply` have the same shape: `author`, `website`, `source`
 (`comment`, `webmention` or `activitypub`), `kind`, `text`, `html`,
-`submitted`, and `url`.
+`submitted`, and `url`. An edit that waits for review also has `onPage`, with
+the words on the page now as `text` and `html`. `comment.text` and
+`comment.html` are then the new words.
 The commenter's email address is **not** in it. Why: the message goes to a
 moderator, but it also passes through a mail provider's servers, and the
 moderator does not need the address.

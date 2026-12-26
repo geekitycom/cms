@@ -3,19 +3,19 @@ import { setImmediate } from 'node:timers/promises';
 import { commentKeyAt, heldComment } from '../comments/conversation.ts';
 import type { ConversationReader } from '../comments/conversation.ts';
 import type { CommentNotices, PublishedComment } from '../comments/intake.ts';
-import { addComment, deleteComment, updateComment } from '../comments/records.ts';
+import { contentOf, wordsOf } from '../comments/note-words.ts';
+import { addComment, deleteComment } from '../comments/records.ts';
 import type { ResolvedConfig } from '../config.ts';
 import { isWebUrl } from '../content/enclosure.ts';
 import type { Document } from '../content/document.ts';
 import { postObjectId, repliesKey } from '../content/guids.ts';
-import { sanitizeCommentHtml } from '../content/sanitize.ts';
-import { htmlToText } from '../content/search.ts';
 import type { FediverseReplyRule } from '../site/fediverse-replies.ts';
 import { SITE } from '../site/namespace.ts';
 import type { SettingsRegistry } from '../settings/types.ts';
 import type {
   AdminStore,
   CommentAuthor,
+  CommentContent,
   InboxActivity,
   NewInboxActivity,
   PostComment,
@@ -27,14 +27,18 @@ import {
   guessedName,
   isPublicActivity,
   ownNoteOf,
+  quoteFrom,
   replyFrom,
+  reviewTargetOf,
   uriOf,
 } from '../store/inbox-replies.ts';
-import type { Reply } from '../store/inbox-replies.ts';
+import type { Quote, Reply } from '../store/inbox-replies.ts';
 import { messageOf } from '../util/errors.ts';
 import { createSerialQueue } from '../util/queue.ts';
 import { absoluteUrl } from '../util/url.ts';
+import { dropEdits, editKey, setWords } from './note-edits.ts';
 import { objectIdsOf, readObjectIds } from './object-ids.ts';
+import { readAllQuoteAuthorizations } from './quotes.ts';
 import {
   readInboxLog,
   refuseReply,
@@ -47,7 +51,7 @@ import { readRefusedNotes } from './refused-notes.ts';
 import type { RefusedNote } from './refused-notes.ts';
 
 /**
- * Whether a fediverse reply shows at once or waits for a moderator.
+ * Whether a fediverse reply or quote shows at once or waits for a moderator.
  *
  * The inbox log keeps the answer beside each reply. A reply the rule holds, and
  * one that answers something the site does not know yet, is logged as waiting,
@@ -58,16 +62,24 @@ import type { RefusedNote } from './refused-notes.ts';
  * A waiting reply with no comment is undecided. It is decided when what it
  * answers arrives, and on every start, so a site that stopped between the two
  * writes finishes the second.
+ *
+ * A quote goes the same way, with one more condition: it is stored or shown
+ * only while the site's approval of it stands, so it is decided when the
+ * approval and the note are both here.
  */
 export interface ReplyReview {
-  /** What to log a new reply as. */
+  /** What to log a new reply or quote as. */
   readonly decide: (reply: NewInboxActivity) => Promise<ReviewMark>;
-  /** Hold or announce a reply that was logged, and decide what waited for it. */
-  received(reply: LoggedActivity): Promise<void>;
+  /** Hold or announce a reply or quote that was logged, and decide what waited for it. */
+  received(activity: LoggedActivity): Promise<void>;
+  /** Decide a quote the site has just approved, when its note is here. */
+  quoteApproved(noteId: string): Promise<void>;
   deleted(actorId: string, objectId: string): Promise<void>;
   /**
-   * Take the new words of a stored reply. An edit that is not addressed to the
-   * public takes the reply off the site, its log line included.
+   * Take the new words of a reply or a quote. When the rule is that every reply
+   * waits and the note is shown, the edit waits too and the page keeps its
+   * words. An edit that is not addressed to the public takes the note off the
+   * site, its log line included.
    */
   edited(actorId: string, json: string): Promise<void>;
   /** Decide the replies that arrived before this document did. */
@@ -118,9 +130,12 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     return ownedReplies(admin, unmarked).length > 0;
   }
 
+  async function replyRule(): Promise<FediverseReplyRule> {
+    return (await settings.values(SITE)).fediverse_replies;
+  }
+
   async function showsAtOnce(actorId: string, noteId: string): Promise<boolean> {
-    const rule: FediverseReplyRule = (await settings.values(SITE)).fediverse_replies;
-    switch (rule) {
+    switch (await replyRule()) {
       case 'show':
         return true;
       case 'hold':
@@ -180,7 +195,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
         continue;
       }
       try {
-        await hold(reply, commentOf(reply, post), parent);
+        await hold(reply, commentOf(reply, post, 'reply'), parent);
         decided.push(reply);
       } catch (thrown) {
         failures.push(thrown);
@@ -192,18 +207,55 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       shown.map(({ reply }) => reply),
     );
     for (const { activity, reply } of shown) {
-      if (isNews(activity)) notices.published(commentOf(reply, post));
+      if (isNews(activity)) notices.published(commentOf(reply, post, 'reply'));
       decided.push(reply);
     }
     return decided;
   }
 
-  function commentOf(reply: Reply, post: Document): PublishedComment {
+  /**
+   * Decide the quotes among these notes that are approved, wait and have no
+   * comment. The Quotes notice went out with the approval, so one that shows is
+   * not announced again.
+   */
+  async function settleQuotes(wanted: (noteId: string) => boolean): Promise<void> {
+    const approved = new Map(
+      readAllQuoteAuthorizations(config.contentDir)
+        .filter(({ quote }) => wanted(quote))
+        .map((approval) => [approval.quote, approval]),
+    );
+    const failures: unknown[] = [];
+    for (const activity of activitiesAbout(admin, [...approved.keys()])) {
+      if (stopped) return;
+      const quote = activity.review === 'waiting' ? quoteFrom(activity) : undefined;
+      if (quote === undefined || approved.get(quote.id)?.actor !== quote.actorId) continue;
+      const held = admin.getComment(repliesKey(quote.id));
+      if (held?.origin === quote.id && held.actor === quote.actorId) continue;
+      const post = conversation.documentOf(quote.quoted);
+      if (post === undefined) continue;
+      if (await showsAtOnce(quote.actorId, quote.id)) {
+        await showReplies(records, [quote]);
+        continue;
+      }
+      try {
+        await hold(quote, commentOf(quote, post, 'mention'), null);
+      } catch (thrown) {
+        failures.push(thrown);
+      }
+    }
+    if (failures.length > 0) throw failures[0];
+  }
+
+  function commentOf(
+    reply: Reply | Quote,
+    post: Document,
+    kind: 'reply' | 'mention',
+  ): PublishedComment {
     return {
       id: repliesKey(reply.id),
       permalink: post.permalink,
       source: 'activitypub',
-      kind: 'reply',
+      kind,
       author: authorOf(admin, reply.actorId),
       content: contentOf(reply.html),
       submitted: reply.published.toISOString(),
@@ -212,7 +264,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
   }
 
   async function hold(
-    reply: Reply,
+    reply: Pick<Reply, 'id' | 'actorId'>,
     comment: PublishedComment,
     inReplyTo: string | null,
   ): Promise<void> {
@@ -232,6 +284,50 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     notices.pending(held);
   }
 
+  async function forget(actorId: string, noteId: string): Promise<void> {
+    await dropEdits(records, noteId, actorId);
+    const held = heldFrom(actorId, noteId);
+    if (held !== undefined) await deleteComment(records, held.id);
+  }
+
+  async function takeEdit(
+    note: { readonly id: string; readonly actor: string },
+    content: CommentContent,
+  ): Promise<void> {
+    const words = wordsOf(admin, note.id, note.actor);
+    if (words === undefined) return;
+    const id = editKey(note.id, content.html);
+    const permalink =
+      words.comment?.permalink ?? conversation.documentOf(words.about ?? '')?.permalink;
+    const changes = words.html !== content.html;
+    const waits = changes && words.shown && (await replyRule()) === 'hold';
+    if (waits && admin.getComment(id) !== undefined) return;
+
+    await dropEdits(records, note.id, note.actor);
+    if (!changes) return;
+    if (!waits || permalink === undefined) {
+      await setWords(records, note, content);
+      return;
+    }
+    const edit = await addComment(records, {
+      id,
+      permalink,
+      source: 'activitypub',
+      kind: words.kind,
+      status: 'pending',
+      author: authorOf(admin, note.actor),
+      content,
+      submitted: admin.now().toISOString(),
+      addressHash: null,
+      inReplyTo: null,
+      url: null,
+      notify: false,
+      actor: note.actor,
+      edits: note.id,
+    });
+    notices.pending(edit);
+  }
+
   async function finishDeletes(): Promise<void> {
     const { notes } = readRefusedNotes(config.contentDir);
     if (notes.length === 0) return;
@@ -240,6 +336,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       if (comment?.origin === id && comment.actor === actor) {
         await deleteComment(records, comment.id);
       }
+      await dropEdits(records, id, actor);
     }
     await removeRefusedLines(records);
   }
@@ -257,12 +354,9 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
           comment.origin === undefined ? [] : [[comment.origin, comment] as const],
         ),
     );
-    const notes = [...held.keys()];
-    for (let at = 0; at < notes.length; at += OWNERS_PAGE) {
-      for (const row of admin.listActivitiesAbout(notes.slice(at, at + OWNERS_PAGE))) {
-        const note = ownNoteOf(row.json);
-        if (note !== undefined) held.delete(note.id);
-      }
+    for (const row of activitiesAbout(admin, [...held.keys()])) {
+      const note = ownNoteOf(row.json);
+      if (note !== undefined) held.delete(note.id);
     }
     if (held.size === 0) return;
     for (const { json } of readInboxLog(config.contentDir)) {
@@ -275,9 +369,9 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     }
   }
 
-  async function settleInBackground(targets: () => Iterable<string>): Promise<void> {
+  async function settleInBackground(work: () => Promise<void>): Promise<void> {
     try {
-      await queue.run(() => settle(targets()));
+      await queue.run(work);
     } catch (thrown) {
       console.warn(`A fediverse reply could not be held for review: ${messageOf(thrown)}`);
     }
@@ -286,7 +380,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
   return {
     async decide(row) {
       const note = ownNoteOf(row.json);
-      const target = uriOf(note?.object['inReplyTo']);
+      const target = reviewTargetOf(row.json);
       if (note === undefined || target === null) return 'waiting';
       if (conversation.documentOf(target) === undefined) return 'waiting';
       if (heldComment(admin, note.id) !== undefined) return 'waiting';
@@ -297,27 +391,38 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
 
     async received(activity) {
       const reply = replyFrom(activity);
-      if (reply === undefined) return;
+      if (reply === undefined) {
+        const quote = quoteFrom(activity);
+        if (quote !== undefined) await queue.run(() => settleQuotes((id) => id === quote.id));
+        return;
+      }
       if (activity.review === 'shown' && !activity.repeat && isNews(activity)) {
         const post = conversation.documentOf(reply.inReplyTo);
-        if (post !== undefined) notices.published(commentOf(reply, post));
+        if (post !== undefined) notices.published(commentOf(reply, post, 'reply'));
       }
       await queue.run(() => settle([reply.inReplyTo, reply.id]));
     },
 
+    async quoteApproved(noteId) {
+      await queue.run(() => settleQuotes((id) => id === noteId));
+    },
+
     async documentChanged(document) {
       const { baseUrl, contentDir } = config;
-      await settleInBackground(() => [
-        absoluteUrl(document.permalink, baseUrl),
-        ...objectIdsOf(readObjectIds(contentDir), postObjectId(document, baseUrl)),
-      ]);
+      await settleInBackground(() =>
+        settle([
+          absoluteUrl(document.permalink, baseUrl),
+          ...objectIdsOf(readObjectIds(contentDir), postObjectId(document, baseUrl)),
+        ]),
+      );
     },
 
     async start() {
       stopped = false;
       await queue.run(finishDeletes);
       await queue.run(dropPrivateComments);
-      void settleInBackground(() => admin.listUndecidedTargets());
+      void settleInBackground(() => settle(admin.listUndecidedTargets()));
+      void settleInBackground(() => settleQuotes(() => true));
     },
 
     stop() {
@@ -328,8 +433,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
 
     async deleted(actorId, objectId) {
       await queue.run(async () => {
-        const held = heldFrom(actorId, objectId);
-        if (held !== undefined) await deleteComment(records, held.id);
+        await forget(actorId, objectId);
       });
     },
 
@@ -337,14 +441,12 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       const note = editedNoteOf(json);
       if (note === undefined) return;
       await queue.run(async () => {
-        const held = heldFrom(actorId, note.id);
         if (!isPublicActivity(json)) {
           await removeNote(records, { id: note.id, actor: actorId });
-          if (held !== undefined) await deleteComment(records, held.id);
-          return;
+          await forget(actorId, note.id);
+        } else if (note.html !== undefined) {
+          await takeEdit({ id: note.id, actor: actorId }, contentOf(note.html));
         }
-        if (held !== undefined)
-          await updateComment(records, held.id, { content: contentOf(note.html) });
       });
     },
   };
@@ -355,6 +457,8 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
  * site records that the note is refused, so no delivery and no sweep brings it
  * back. That record is the decision and comes first: a site that stops before
  * the rest finishes it on its next start.
+ *
+ * Deleting an edit that waits refuses the edit alone. The note keeps its words.
  */
 export async function deleteModerated(
   records: FederationRecords,
@@ -363,7 +467,9 @@ export async function deleteModerated(
   const refused = refusedNoteOf(comment);
   if (refused !== undefined) await refuseReply(records, refused);
   await deleteComment(records, comment.id);
-  if (refused !== undefined) await removeRefusedLines(records);
+  if (refused === undefined) return;
+  await dropEdits(records, refused.id, refused.actor);
+  await removeRefusedLines(records);
 }
 
 function refusedNoteOf({ source, kind, origin, actor }: PostComment): RefusedNote | undefined {
@@ -374,8 +480,19 @@ function refusedNoteOf({ source, kind, origin, actor }: PostComment): RefusedNot
 /** How many objects are looked up before other work gets a turn. */
 const TARGETS_BETWEEN_PAUSES = 100;
 
-/** How many notes one read of their owners names, below SQLite's limit on parameters. */
-const OWNERS_PAGE = 5000;
+/** How many notes one read of the index names, below SQLite's limit on parameters. */
+const NOTES_PAGE = 5000;
+
+/** Every row about these notes, once each and in the order they arrived. */
+function activitiesAbout(admin: AdminStore, noteIds: readonly string[]): InboxActivity[] {
+  const found = new Map<number, InboxActivity>();
+  for (let at = 0; at < noteIds.length; at += NOTES_PAGE) {
+    for (const row of admin.listActivitiesAbout(noteIds.slice(at, at + NOTES_PAGE))) {
+      found.set(row.id, row);
+    }
+  }
+  return [...found.values()].sort((left, right) => left.id - right.id);
+}
 
 /** The rows whose sender owns the note, each with the reply it is. */
 function ownedReplies(
@@ -386,18 +503,13 @@ function ownedReplies(
     const reply = replyFrom(activity);
     return reply === undefined ? [] : [{ activity, reply }];
   });
-  const owned: typeof replies = [];
-  for (let at = 0; at < replies.length; at += OWNERS_PAGE) {
-    const page = replies.slice(at, at + OWNERS_PAGE);
-    const owners = ownersOf(admin.listActivitiesAbout(page.map(({ reply }) => reply.id)));
-    owned.push(...page.filter(({ reply }) => owners.get(reply.id) === reply.actorId));
-  }
-  return owned;
-}
-
-function contentOf(html: string): { markdown: string; html: string } {
-  const clean = sanitizeCommentHtml(html);
-  return { markdown: htmlToText(clean), html: clean };
+  const owners = ownersOf(
+    activitiesAbout(
+      admin,
+      replies.map(({ reply }) => reply.id),
+    ),
+  );
+  return replies.filter(({ reply }) => owners.get(reply.id) === reply.actorId);
 }
 
 function authorOf(admin: AdminStore, actorId: string): CommentAuthor {

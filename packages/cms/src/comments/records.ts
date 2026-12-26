@@ -456,6 +456,7 @@ function commentFrom(value: unknown): CommentRecord | undefined {
       origin: nonEmptyStringOrNull(value['origin']),
       user: nonEmptyStringOrNull(value['user']),
       actor: nonEmptyStringOrNull(value['actor']),
+      edits: nonEmptyStringOrNull(value['edits']),
     }),
   };
 }

@@ -208,6 +208,8 @@ export function quotesOf(
 
     for (const activity of admin.listActivitiesAbout([approval.quote])) {
       if (activity.actorId !== approval.actor) continue;
+      // One that waits is shown from its comment, once a moderator approves it.
+      if (activity.review === 'waiting') continue;
       const quote = quoteFrom(activity);
       if (quote?.id !== approval.quote || !objectIds.includes(quote.quoted)) continue;
 

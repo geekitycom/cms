@@ -261,8 +261,10 @@ post, so they carry what a visitor sees there:
 - native comments left through the form, once a moderator approves them
 - webmention replies and mentions
 - fediverse replies: a `Create` of a `Note` whose `inReplyTo` names the post
-  or a reply under it (see [Federation](federation.md)), and the quotes of a
-  post that its author approved
+  or a reply under it (see [Federation](federation.md)), and the
+  [approved quotes](federation.md#quote-posts) of a post, when the
+  [review rule](comments.md#fediverse-replies-that-wait-for-review) shows them
+  or a moderator approved them
 - reply posts written on this site that answer the post or a reply under it
 
 The feeds carry replies and mentions only. Likes, boosts, and reposts have no

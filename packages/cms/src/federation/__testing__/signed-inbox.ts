@@ -280,6 +280,18 @@ export async function quote(
   });
 }
 
+/** Deliver an edit of note `n`. An edit of a quote names the post in `extra`. */
+export async function edit(
+  box: Site,
+  from: Peer,
+  n: number,
+  text: string,
+  extra: Json = {},
+): Promise<void> {
+  const said = note(from, n, text, { updated: '2026-09-20T11:30:00Z', ...extra });
+  await deliver(box, from, { ...activity(from, 'Update', said), '@context': QUOTE_CONTEXT });
+}
+
 export async function follow(box: Site, from: Peer): Promise<void> {
   await deliver(box, from, activity(from, 'Follow', ACTOR));
 }
@@ -302,6 +314,14 @@ export function logged(box: Site, id: string) {
   return box.cms.admin
     .listActivitiesAbout([id])
     .filter((row) => row.activityType === 'Create' && row.objectId === id);
+}
+
+/** What each address that prints the conversation says about the post, one string each. */
+export async function outputs(box: Site): Promise<string[]> {
+  const urls = [PERMALINK, `${PERMALINK}index.md`, `${PERMALINK}index.gmi`];
+  return await Promise.all(
+    [...urls, `${PERMALINK}feed/`, '/comments/feed/'].map((url) => get(box, url)),
+  );
 }
 
 /** Follow one of the links of the newest waiting-for-review notice, as a moderator does. */
@@ -331,4 +351,27 @@ export function serveNote(body: Json, items: readonly unknown[]): void {
     type: 'Collection',
     items,
   };
+}
+
+/** How many reads of the index `task` makes, through the methods `counted` matches. */
+export async function reads(
+  box: Site,
+  task: () => Promise<unknown>,
+  counted = /^(get|list|find|search|has|reply)/,
+): Promise<number> {
+  const { admin } = box.cms;
+  let count = 0;
+  const undo: (() => void)[] = [];
+  for (const [name, method] of Object.entries(admin) as [keyof typeof admin, unknown][]) {
+    if (typeof method !== 'function' || !counted.test(name)) continue;
+    const counting = (...args: unknown[]): unknown => {
+      count += 1;
+      return (method as (...args: unknown[]) => unknown).apply(admin, args);
+    };
+    Object.assign(admin, { [name]: counting });
+    undo.push(() => Object.assign(admin, { [name]: method }));
+  }
+  await task();
+  for (const put of undo) put();
+  return count;
 }

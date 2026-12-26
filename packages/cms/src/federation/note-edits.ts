@@ -1,0 +1,53 @@
+import { wordsOf } from '../comments/note-words.ts';
+import { deleteComment, updateComment } from '../comments/records.ts';
+import { repliesKey } from '../content/guids.ts';
+import type { CommentContent, PostComment } from '../store/admin-store.ts';
+import { rewordNote } from './records.ts';
+import type { FederationRecords } from './records.ts';
+
+/**
+ * The edits of fediverse replies and quotes that are on a page.
+ *
+ * An edit that waits for a moderator is a comment of its own, whose `edits` is
+ * the note's id, so the queue, its notices and its links carry it as they carry
+ * any other comment. The words on the page stay where they are, in the note's
+ * stored comment or in its log line, until {@link applyEdit} replaces them.
+ */
+
+/** The key of an edit. It names the words, so a link to approve one edit never approves the next. */
+export function editKey(noteId: string, html: string): string {
+  return repliesKey(`${noteId} ${html}`);
+}
+
+/** Replace what a note says, wherever the site keeps it. */
+export async function setWords(
+  records: FederationRecords,
+  note: { readonly id: string; readonly actor: string },
+  content: CommentContent,
+): Promise<void> {
+  const words = wordsOf(records.admin, note.id, note.actor);
+  if (words?.comment !== undefined) await updateComment(records, words.comment.id, { content });
+  else if (words !== undefined) await rewordNote(records, note, content.html);
+}
+
+/**
+ * Put an approved edit's words in place of the note's, then drop the edit. A
+ * site that stops between the two still has the edit waiting.
+ */
+export async function applyEdit(records: FederationRecords, edit: PostComment): Promise<void> {
+  if (edit.edits !== undefined && edit.actor !== undefined) {
+    await setWords(records, { id: edit.edits, actor: edit.actor }, edit.content);
+  }
+  await deleteComment(records, edit.id);
+}
+
+/** Drop every edit of a note, waiting or filed as spam. */
+export async function dropEdits(
+  records: FederationRecords,
+  noteId: string,
+  actorId: string | undefined,
+): Promise<void> {
+  for (const edit of records.admin.listEditsOf(noteId)) {
+    if (edit.actor === actorId) await deleteComment(records, edit.id);
+  }
+}

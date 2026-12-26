@@ -660,6 +660,14 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX ap_inbox_waiting ON ap_inbox (id) WHERE review = 'waiting';
     `,
   },
+  {
+    // The fediverse note a waiting edit is of. The boot rebuild fills it.
+    version: 38,
+    sql: `
+      ALTER TABLE comments ADD COLUMN edits TEXT;
+      CREATE INDEX comments_edits ON comments (edits) WHERE edits IS NOT NULL;
+    `,
+  },
 ];
 
 export function openAdminDatabase(dataDir: string, now: Clock): DatabaseSync {

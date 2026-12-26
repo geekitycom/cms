@@ -1038,6 +1038,7 @@ describe('moderating one comment twice at once', () => {
         remove: async (from, comment) => {
           await deleteComment(from, comment.id);
         },
+        applyEdit: () => Promise.resolve(),
         baseUrl: 'https://blog.example',
         checker: {
           check: () => 'unknown',

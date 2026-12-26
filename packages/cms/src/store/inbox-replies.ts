@@ -96,21 +96,42 @@ const QUOTE_PROPERTIES = ['quote', 'quoteUri', 'quoteUrl', '_misskey_quote'] as 
  */
 export function quoteFrom(activity: InboxActivity): Quote | undefined {
   const note = noteFrom(activity);
-  if (note === undefined || uriOf(note.object['inReplyTo']) !== null) return undefined;
-
-  for (const property of QUOTE_PROPERTIES) {
-    const quoted = uriOf(note.object[property]);
-    if (quoted !== null) return { ...note.said, quoted };
-  }
-  return undefined;
+  const quoted = note === undefined ? null : quotedBy(note.object);
+  return note === undefined || quoted === null ? undefined : { ...note.said, quoted };
 }
 
-export function editedNoteOf(json: string): { id: string; html: string } | undefined {
+function quotedBy(note: Record<string, unknown>): string | null {
+  if (uriOf(note['inReplyTo']) !== null) return null;
+  for (const property of QUOTE_PROPERTIES) {
+    const quoted = uriOf(note[property]);
+    if (quoted !== null) return quoted;
+  }
+  return null;
+}
+
+/** What a logged `Create` answers or quotes, for a note that is its sender's own. */
+export function reviewTargetOf(json: string): string | null {
+  const note = ownNoteOf(json)?.object;
+  return note === undefined ? null : (uriOf(note['inReplyTo']) ?? quotedBy(note));
+}
+
+/** The note an activity embeds and its words. `html` is absent when it carries none. */
+export function editedNoteOf(json: string): { id: string; html?: string } | undefined {
   const object = activityObject(json);
   if (object === undefined) return undefined;
   const id = uriOf(object['id']);
   if (id === null) return undefined;
-  return { id, html: textOf(object['content']) ?? languageText(object['contentMap']) ?? '' };
+  const html = textOf(object['content']) ?? languageText(object['contentMap']);
+  return { id, ...(html === undefined ? {} : { html }) };
+}
+
+/** A logged activity with other words in the note it embeds. */
+export function withWords(json: string, html: string): string {
+  const activity = parsedRecord(json);
+  const object = activityObject(json);
+  if (activity === undefined || object === undefined) return json;
+  const { contentMap: _contentMap, ...note } = object;
+  return JSON.stringify({ ...activity, object: { ...note, content: html } });
 }
 
 /**
@@ -289,8 +310,7 @@ export function replyTargetOf(json: string): string | null {
  */
 export function replyIdOf(activity: Pick<InboxActivity, 'activityType' | 'json'>): string | null {
   if (activity.activityType !== REPLY_ACTIVITY_TYPE) return null;
-  const note = ownNoteOf(activity.json);
-  return note === undefined || uriOf(note.object['inReplyTo']) === null ? null : note.id;
+  return reviewTargetOf(activity.json) === null ? null : (ownNoteOf(activity.json)?.id ?? null);
 }
 
 /** The inlined object of a stored activity, or `undefined` when there is none. */

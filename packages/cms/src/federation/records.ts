@@ -21,8 +21,10 @@ import {
   ownNoteOf,
   REPLY_ACTIVITY_TYPE,
   replyTargetOf,
+  reviewTargetOf,
   uriOf,
   withoutPrivateObjects,
+  withWords,
 } from '../store/inbox-replies.ts';
 import { recordFollowerChange } from './follower-history.ts';
 import { readRefusedNotes, refuseNote } from './refused-notes.ts';
@@ -332,7 +334,7 @@ export function readInboxLog(contentDir: string): InboxLine[] {
  * was, and that row comes back with `repeat` set. {@link earlierRow} says what
  * counts as the same activity.
  *
- * A new reply is written with what `options.review` says about it, asked while
+ * A new reply or quote is written with what `options.review` says about it, asked while
  * the log is locked, so replies that arrive together are decided one by one.
  * Without it the reply waits.
  */
@@ -405,7 +407,7 @@ async function reviewOf(
   fetchedCopy: InboxActivity | undefined,
   decide: ((reply: NewInboxActivity) => ReviewMark | Promise<ReviewMark>) | undefined,
 ): Promise<ReviewMark | null> {
-  if (!isReply(row)) return null;
+  if (!isReviewed(row)) return null;
   const sameWords = editedNoteOf(fetchedCopy?.json ?? '')?.html === editedNoteOf(row.json)?.html;
   if (fetchedCopy !== undefined && fetchedCopy.review !== 'waiting' && sameWords) return 'shown';
   return (await decide?.(row)) ?? 'waiting';
@@ -419,8 +421,12 @@ function isCreateOf(row: NewInboxActivity, noteId: string, actorId: string | und
   );
 }
 
-function isReply(row: NewInboxActivity): boolean {
-  return row.activityType === REPLY_ACTIVITY_TYPE && replyTargetOf(row.json) !== null;
+/** Whether a row gets a mark: it is a reply or a quote. */
+function isReviewed(row: NewInboxActivity): boolean {
+  return (
+    row.activityType === REPLY_ACTIVITY_TYPE &&
+    (replyTargetOf(row.json) ?? reviewTargetOf(row.json)) !== null
+  );
 }
 
 function isRefused(row: NewInboxActivity, refused: RefusedNotes): boolean {
@@ -484,7 +490,26 @@ export async function removeNote(
   );
 }
 
-/** Record that replies which waited are shown: the lines first, then the index. */
+/** Put other words in an account's note, in its log line and in the index. */
+export async function rewordNote(
+  records: FederationRecords,
+  note: { readonly id: string; readonly actor: string },
+  html: string,
+): Promise<void> {
+  const { admin, contentDir } = records;
+  const reworded = (row: NewInboxActivity): boolean =>
+    isCreateOf(row, note.id, note.actor) && ownNoteOf(row.json) !== undefined;
+  await withLogLock(contentDir, () => {
+    rewriteLog(contentDir, (line, row) =>
+      reworded(row) ? { ...line, json: withWords(line.json, html) } : line,
+    );
+    for (const row of admin.listActivitiesAbout([note.id])) {
+      if (reworded(row)) admin.replaceActivityJson(row.id, withWords(row.json, html));
+    }
+  });
+}
+
+/** Record that replies and quotes which waited are shown: the lines first, then the index. */
 export async function showReplies(
   records: FederationRecords,
   replies: readonly { readonly id: string; readonly actorId: string }[],
@@ -493,7 +518,7 @@ export async function showReplies(
   const shown = new Set(replies.map(({ id, actorId }) => `${id} ${actorId}`));
   await withLogLock(records.contentDir, () => {
     rewriteLog(records.contentDir, (line, row) =>
-      line.review === 'waiting' && isReply(row) && shown.has(`${row.objectId} ${row.actorId}`)
+      line.review === 'waiting' && isReviewed(row) && shown.has(`${row.objectId} ${row.actorId}`)
         ? { ...line, review: 'shown' }
         : line,
     );

@@ -20,6 +20,12 @@ Page: {{ item.comment.url }}
 {% endif %}
 When: {{ item.comment.submitted }}
 
+{% if item.comment.onPage %}
+On the page now:
+{{ item.comment.onPage.text | trim }}
+
+Edited to:
+{% endif %}
 {{ item.comment.text | trim if item.comment.text | trim else '(nothing was said — it is a ' + item.comment.kind + ')' }}
 
 {% for choice in item.actions %}

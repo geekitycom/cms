@@ -36,8 +36,8 @@ the site publishes (decision-9):
 | `content/_data/federation/refusedNotes.json`         | The id and the author of each fediverse reply a moderator deleted, so it does not come back.                                                        |
 
 The inbox log is one chronological record of what this server received, so it
-is not split per user. Each line names its recipient. A reply's line also has
-`review`, which says whether the reply shows or waits; see
+is not split per user. Each line names its recipient. The line of a reply or a
+quote also has `review`, which says whether it shows or waits; see
 [Fediverse replies that wait for review](comments.md#fediverse-replies-that-wait-for-review).
 
 An activity is one line. When it is delivered again, in the same month or a
@@ -107,8 +107,8 @@ two accounts use the same activity id, the log keeps both activities. When one
 account sends an activity again, the new line replaces the earlier one if both
 arrived in the same month.
 
-A reply from an account the site does not know may also wait for review before
-it shows. See
+A reply or quote from an account the site does not know may also wait for review
+before it shows, and so may an edit. See
 [Fediverse replies that wait for review](comments.md#fediverse-replies-that-wait-for-review).
 Likes, boosts, quotes and new followers can each send users an email; see
 [Being told about one](comments.md#being-told-about-one).
@@ -608,6 +608,10 @@ own handlers.
   (`interactingObject`), the post (`interactionTarget`), and the author
   (`attributedTo`).
 - For anything else it replies `Reject` and stores nothing.
+
+The approval does not put the quote on this site's pages. The rule for
+fediverse replies decides whether the quote shows or waits; see
+[Fediverse replies that wait for review](comments.md#fediverse-replies-that-wait-for-review).
 
 A quote that is not public is approved too. The approval names the two posts and
 holds no words, and the quoting server decides who sees the quote. The quote
