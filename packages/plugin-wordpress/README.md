@@ -287,9 +287,13 @@ its id. The site replaces every such id with the key of that URL when it next
 boots, or when it next runs a plugin command. A rerun of the import then moves
 each fediverse comment and webmention, in place, to the key of its origin. Any
 reply here that names the comment moves with it. Each comment stays one
-record. The
-import's record of what it wrote, `import.json`, moves to the new keys, so the
-rerun reports no clash.
+record. The import's record of what it wrote, `import.json`, moves to the new
+keys, so the rerun reports no clash.
+
+**Upgrading from a version that named comment files by slug.** Two posts with
+the same slug shared a comment file, and the site gave most of it to one of
+them. A rerun moves each imported comment to the post the export has it on. It
+finds them on any post of the site, including one that is not in the export.
 
 ### Redirects
 

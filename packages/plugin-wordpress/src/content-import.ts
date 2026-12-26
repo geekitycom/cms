@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { isKey, isRecord, repliesKey, writeFileAtomically } from '@geekity/cms/plugin';
@@ -341,10 +341,9 @@ async function writeEntries(
 }
 
 /**
- * Bring a record kept under comment files named by slug to the names they
- * have now. Two posts with one slug shared a file and its entry here, so each
- * comment goes to the post the export has it on, on the site and in the
- * record; one the export has nowhere stays with the post the file was for.
+ * Move a record kept under slug-named comment files to the names they have
+ * now. Two posts with one slug shared a file, so each comment goes back to the
+ * post the export has it on, on the site and in the record.
  */
 async function followCommentFileNames(
   site: PluginSite,
@@ -360,7 +359,9 @@ async function followCommentFileNames(
   ]);
   const held = new Map([...permalinks].map((permalink) => [permalink, site.comments(permalink)]));
   const byFile = new Map([...held].map(([permalink, { file }]) => [file, permalink]));
-  const bySlugFile = new Map(posts.map(({ permalink }) => [slugFileOf(permalink), permalink]));
+  const bySlugFile = new Map(
+    posts.map(({ permalink }) => [formerCommentFileOf(permalink), permalink]),
+  );
 
   const outdated: ContentPath[] = [];
   for (const file of record.comments.keys()) {
@@ -369,6 +370,18 @@ async function followCommentFileNames(
     else if (!record.commentPosts.has(file)) record.commentPosts.set(file, permalink);
   }
   if (outdated.length === 0) return;
+
+  // A shared file may have gone to a post that is not in the export.
+  for (const permalink of await commentedPermalinks(site.contentDir)) {
+    if (held.has(permalink)) continue;
+    try {
+      held.set(permalink, site.comments(permalink));
+    } catch (error) {
+      console.warn(
+        `Not searched for imported comments: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
 
   const postOf = new Map<CommentId, Permalink>();
   for (const [permalink, comments] of imported) {
@@ -424,8 +437,23 @@ async function followCommentFileNames(
   await saveRecord(data, record);
 }
 
-/** The comment file a post had while files were named by slug. */
-function slugFileOf(permalink: Permalink): ContentPath {
+async function commentedPermalinks(contentDir: string): Promise<Permalink[]> {
+  const directory = path.join(contentDir, '_data', 'comments');
+  const names = (await readdir(directory).catch(() => [])).filter((name) => name.endsWith('.json'));
+  const posts = await Promise.all(
+    names.sort().map(async (name) => {
+      try {
+        const parsed: unknown = JSON.parse(await readFile(path.join(directory, name), 'utf8'));
+        return isRecord(parsed) ? parsed['post'] : undefined;
+      } catch {
+        return undefined;
+      }
+    }),
+  );
+  return posts.filter((post): post is Permalink => typeof post === 'string' && post !== '');
+}
+
+function formerCommentFileOf(permalink: Permalink): ContentPath {
   const slug = permalink.split('/').findLast((segment) => segment !== '') ?? '';
   return `_data/comments/${encodeURIComponent(slug)}.json`;
 }
