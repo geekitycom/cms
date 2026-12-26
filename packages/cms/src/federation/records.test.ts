@@ -11,11 +11,12 @@ import type { Browser } from '../admin/__testing__/harness.ts';
 import { openAdminStore } from '../store/admin-store.ts';
 import type { AdminStore, NewFollower } from '../store/admin-store.ts';
 import { createCms } from '../index.ts';
-import type { Cms } from '../index.ts';
+import type { Cms, Document } from '../index.ts';
 import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
 import { writeSiteSettings } from '../__testing__/site-settings.ts';
 import { deliveryTargets } from './delivery.ts';
 import { readFileIfPresentSync } from '../files/atomic.ts';
+import { dropOldestUnplaced, MAX_UNPLACED_REPLIES } from './unplaced-replies.ts';
 import { readFollowerChanges } from './follower-history.ts';
 import { signedInAs } from './__testing__/session.ts';
 import {
@@ -560,7 +561,10 @@ function likeLine(n: number, receivedAt = SEPTEMBER): string {
   return `${JSON.stringify({ receivedAt, ...(JSON.parse(likeJson({ id })) as object) })}\n`;
 }
 
-/** How often each file is opened while `task` runs, by its name. */
+/**
+ * How often each file is opened while `task` runs, by its name, or by `whole`
+ * and its name when it is read in one piece.
+ */
 async function opensDuring(task: () => unknown): Promise<Map<string, number>> {
   const opens = new Map<string, number>();
   const count = (file: unknown): void => {
@@ -659,6 +663,55 @@ describe('a log whose last line was cut short', () => {
 
     assert.throws(() => rebuildFederationIndexes(site), /2026-09\.jsonl: line 2 is not JSON/);
     assert.equal(site.admin.countInboxActivities(), 1, 'the index is as it was');
+  });
+
+  it('is not one whose last line holds a whole activity and a slip, which stops the boot', async () => {
+    for (const last of [`${likeLine(2).trim()},`, likeLine(2).trim() + likeLine(3).trim()]) {
+      const site = await records();
+      const file = await writeLog(site.contentDir, [likeLine(1), last]);
+      assert.throws(() => rebuildFederationIndexes(site), /2026-09\.jsonl: line 2 is not JSON/);
+
+      await appendInboxActivity(site, likeJson(), { receivedAt: SEPTEMBER });
+      assert.ok(readFileSync(file, 'utf8').startsWith(`${likeLine(1)}${last}\n`));
+      assert.throws(() => rebuildFederationIndexes(site), /2026-09\.jsonl: line 2 is not JSON/);
+    }
+
+    const site = await records();
+    await writeLog(site.contentDir, [`\ufeff${likeLine(1).trim()}`]);
+    assert.throws(() => rebuildFederationIndexes(site), /2026-09\.jsonl: line 1 is not JSON/);
+  });
+});
+
+describe('replies with no stored comment', () => {
+  const create = (n: number, inReplyTo: string): string => {
+    const id = `https://remote.example/notes/${String(n)}`;
+    const object = { id, type: 'Note', attributedTo: ADA, inReplyTo, content: 'Hi.' };
+    const to = 'https://www.w3.org/ns/activitystreams#Public';
+    const line = { id: `${id}/create`, type: 'Create', actor: ADA, to, object };
+    return `${JSON.stringify({ receivedAt: SEPTEMBER, review: 'waiting', ...line })}\n`;
+  };
+  const undo = (n: number): string => {
+    const id = `https://remote.example/notes/${String(n)}`;
+    const line = { id: `${id}/delete`, type: 'Delete', actor: ADA, object: id };
+    return `${JSON.stringify({ receivedAt: SEPTEMBER, ...line })}\n`;
+  };
+
+  it('are dropped past the limit, but not while the site knows what they answer', async () => {
+    const site = await records();
+    const elsewhere = 'https://third.example/notes/1';
+    const known = 'https://blog.example/2026/09/hello/';
+    const more = Array.from({ length: MAX_UNPLACED_REPLIES }, (_, n) => create(n + 10, elsewhere));
+    await writeLog(site.contentDir, [create(1, known), create(2, known), undo(2), ...more]);
+    rebuildFederationIndexes(site);
+    const has = (n: number) =>
+      site.admin
+        .listActivitiesAbout([`https://remote.example/notes/${String(n)}`])
+        .some(({ activityType }) => activityType === 'Create');
+
+    const document = {} as Document;
+    await dropOldestUnplaced(site, { documentOf: (id) => (id === known ? document : undefined) });
+
+    assert.deepEqual([1, 2, 10, 1000].map(has), [true, false, false, true]);
   });
 });
 

@@ -37,7 +37,7 @@ describe('an activity as the log keeps it', () => {
     assert.equal(fitToLog(json), json);
   });
 
-  it('keeps a post of 100,000 characters whole without the second copy of its words', () => {
+  it('keeps 200,000 bytes of words whole without the second copy of them', () => {
     const words = `<p>${'long '.repeat(40_000)}</p>`;
     const { bytes, object } = fitted(create({ content: words, contentMap: { en: words } }));
     assert.ok(bytes <= MAX_LOGGED_ACTIVITY_BYTES);

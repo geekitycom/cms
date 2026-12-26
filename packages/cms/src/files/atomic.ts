@@ -139,10 +139,10 @@ export function writeFileAtomically(
  * step nothing else writing that file can get between.
  *
  * The read-modify-write is the shape almost every file in this CMS is changed
- * by: `site.json` keeps the keys the settings form does not manage,
- * `followers.json` gains or loses one entry, a month's inbox log gains a line.
- * A queue around the write alone would not be enough for any of them, because
- * two writers could both read the old file first.
+ * by: `site.json` keeps the keys the settings form does not manage, and
+ * `quotes.json` gains or loses one approval. A queue around the write alone would
+ * not be enough for either, because two writers could both read the old file
+ * first.
  */
 export function updateFileAtomically(
   file: string,

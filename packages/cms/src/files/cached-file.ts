@@ -7,8 +7,7 @@ export interface CachedFile<T> {
   /**
    * `undefined` for a damaged file, with one warning per version of it, so that
    * a hand edit gone wrong costs what the file adds and not every page that
-   * reads it. A writer parses the file itself, and stops at the damage rather
-   * than write over it.
+   * reads it. A writer must stop at the damage rather than write over it.
    */
   read(file: string): T | undefined;
   /** What the file holds now that it has been written. */

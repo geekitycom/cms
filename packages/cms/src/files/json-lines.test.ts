@@ -97,6 +97,43 @@ describe('adding a line', () => {
     }
   });
 
+  it('says which text it removed, on one line and not all of a long one', async (t) => {
+    const warn = t.mock.method(console, 'warn', () => undefined);
+    const file = await logFile(`{"n":"words\r\u001b\u009b\u2028${'x'.repeat(5000)}`);
+    appendJsonLineSync(file, '{"n":2}');
+
+    const warning = String(warn.mock.calls[0]?.arguments[0]);
+    assert.match(warning, /"n":"words.*xxx/);
+    assert.ok(warning.length < 600);
+    // eslint-disable-next-line no-control-regex -- matching control characters is the point
+    assert.doesNotMatch(warning, /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/);
+  });
+
+  it('keeps a last line that is whole but for a slip after or before it', async (t) => {
+    const warn = t.mock.method(console, 'warn', () => undefined);
+    for (const last of ['{"n":1},', '{"n":1} , ', '{"n":1}{"n":3}', '\ufeff{"n":1}']) {
+      const file = await logFile(last);
+      appendJsonLineSync(file, '{"n":2}');
+      assert.equal(readFileSync(file, 'utf8'), `${last}\n{"n":2}\n`);
+    }
+    assert.equal(warn.mock.callCount(), 0);
+  });
+
+  it('adds to a file it may not write, in a directory it may', async (t) => {
+    t.mock.method(console, 'warn', () => undefined);
+    for (const [held, kept] of [
+      ['{"n":1}\n', '{"n":1}\n'],
+      ['{"n":1}\n{"n":3}', '{"n":1}\n{"n":3}\n'],
+      ['{"n":1}\n{"n":', '{"n":1}\n'],
+    ] as const) {
+      const file = await logFile(held);
+      fs.chmodSync(file, 0o444);
+      appendJsonLineSync(file, '{"n":2}');
+      assert.equal(readFileSync(file, 'utf8'), `${kept}{"n":2}\n`);
+      assert.deepEqual(fs.readdirSync(path.dirname(file)), ['log.jsonl']);
+    }
+  });
+
   it('keeps a whole last line that only lacks its newline', async () => {
     const file = await logFile('{"n":1}');
     appendJsonLineSync(file, '{"n":2}');

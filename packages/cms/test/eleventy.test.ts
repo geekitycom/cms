@@ -11,7 +11,7 @@
  * would mean there.
  */
 import assert from 'node:assert/strict';
-import { cp, readdir, readFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -784,5 +784,55 @@ describe('the default theme under Eleventy', () => {
           inspect(error, { depth: 10 }),
         ),
     );
+  });
+});
+
+describe('the inbox log under Eleventy', () => {
+  const like = (name: string): string => JSON.stringify({ type: 'Like', name });
+
+  /** The names in a month's log as a build reads them. */
+  async function namesIn(log: string): Promise<string> {
+    const dir = await mkdtemp(path.join(tmpdir(), 'geekity-11ty-log-'));
+    const cwd = process.cwd();
+    try {
+      const inbox = path.join(dir, 'content/_data/federation/inbox');
+      await mkdir(inbox, { recursive: true });
+      await writeFile(path.join(inbox, '2026-09.jsonl'), log);
+      await writeFile(
+        path.join(dir, 'content/names.njk'),
+        '---\npermalink: names.txt\n---\n' +
+          '{% for one in federation.inbox["2026-09"] %}{{ one.name | length }} {% endfor %}',
+      );
+      process.chdir(dir);
+      const eleventy = new Eleventy('content', '_site', {
+        configPath: CONFIG_PATH,
+        quietMode: true,
+      });
+      await eleventy.write();
+      return (await readFile(path.join(dir, '_site/names.txt'), 'utf8')).trim();
+    } finally {
+      process.chdir(cwd);
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('ends a line at a newline only, however long the line is', async () => {
+    const long = 'é\u2028'.repeat(100_000);
+    const log = `${like('a\u2028b\u2029c')}\n${like(long)}\r\n\n${like('last')}`;
+    assert.equal(await namesIn(log), '5 200000 4');
+  });
+
+  it('leaves out a last line that was cut short', async () => {
+    assert.equal(await namesIn(`${like('one')}\n{"type":"Li`), '3');
+  });
+
+  it('fails on any other line that does not parse', async () => {
+    for (const log of [
+      `{"type":"Li\n${like('one')}\n`,
+      `${like('one')}\n{"type":"Li\n`,
+      `${like('one')}\n${like('two')},`,
+    ]) {
+      await assert.rejects(namesIn(log), log);
+    }
   });
 });

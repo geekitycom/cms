@@ -58,7 +58,6 @@ const IS_UNDECIDED = `${IS_REPLY} AND review = 'waiting'
 /** The same, with the ones their author has taken back since. */
 const HAS_NO_COMMENT = `${IS_REPLY} AND review = 'waiting' AND NOT EXISTS (SELECT 1 ${HELD})`;
 
-/** Record an activity, or say again what one already recorded under its id is. */
 const PUT_ACTIVITY = `
   INSERT INTO ap_inbox (
     activity_id, activity_type, actor_id, object_id, in_reply_to, reply_key, recipient,
@@ -80,9 +79,8 @@ const PUT_ACTIVITY = `
  * on: a `Like`, an `Announce` or a `Create(Note)` reply, and the follow
  * traffic alongside them.
  *
- * The raw JSON-LD is kept whole because a later phase surfaces likes, boosts
- * and comments, and what that phase needs out of an activity is not knowable
- * from here.
+ * The raw JSON-LD is kept beside the columns, as the log has it, because likes,
+ * boosts and comments are read back out of it.
  */
 export interface InboxActivity {
   /** Row id, and the order activities arrived in. */
@@ -129,7 +127,7 @@ export interface InboxActivity {
    * it was on.
    */
   readonly review: ReviewMark | null;
-  /** The activity as compacted JSON-LD. */
+  /** The activity as compacted JSON-LD, as the log keeps it. */
   readonly json: string;
 }
 
@@ -158,6 +156,20 @@ export type NewInboxActivity = Omit<
    */
   recipient?: string | null | undefined;
 };
+
+/**
+ * A reply that waits and has no stored comment, without its JSON: there can be
+ * thousands, each as large as the log takes.
+ */
+export interface UnheldReply extends Pick<
+  InboxActivity,
+  'id' | 'activityId' | 'activityType' | 'actorId' | 'receivedAt' | 'fetched' | 'review'
+> {
+  readonly objectId: string;
+  readonly inReplyTo: string;
+  /** Whether its author has undone or deleted it since. */
+  readonly takenBack: boolean;
+}
 
 export interface InboxInteraction {
   readonly kind: 'like' | 'boost' | 'reply';
@@ -271,7 +283,9 @@ export interface InboxStore {
   /** How many replies wait with no stored comment, the ones taken back included. */
   countUnheldReplies(): number;
   /** Those replies, in the order they arrived. */
-  listUnheldReplies(): InboxActivity[];
+  listUnheldReplies(): UnheldReply[];
+  /** Whether an account follows a user here or has an activity in the log. */
+  isKnownActor(actorId: string): boolean;
   /** Every object that such a reply answers. */
   listUndecidedTargets(): string[];
   /** The logged activities that match, newest first, one page of them. */
@@ -361,7 +375,14 @@ export function openInboxStore(
       SELECT COUNT(*) AS count FROM ap_inbox AS said WHERE ${HAS_NO_COMMENT}
     `),
     unheldReplies: db.prepare(`
-      SELECT * FROM ap_inbox AS said WHERE ${HAS_NO_COMMENT} ORDER BY id
+      SELECT id, activity_id, activity_type, actor_id, object_id, in_reply_to, received_at,
+        fetched, review, NOT (${NOT_TAKEN_BACK}) AS taken_back
+      FROM ap_inbox AS said WHERE ${HAS_NO_COMMENT} ORDER BY id
+    `),
+    knownActor: db.prepare(`
+      SELECT 1 FROM followers WHERE actor_id = :actor
+      UNION ALL SELECT 1 FROM ap_inbox WHERE actor_id = :actor
+      LIMIT 1
     `),
     undecidedTargets: db.prepare(`
       SELECT DISTINCT in_reply_to FROM ap_inbox AS said WHERE ${IS_UNDECIDED}
@@ -372,7 +393,7 @@ export function openInboxStore(
       LIMIT ? OFFSET ?
     `),
     logInboxActivity: db.prepare(`${PUT_ACTIVITY} RETURNING *`),
-    // Without the rows it wrote, which cost most of the time a rebuild takes.
+    // No RETURNING: a rebuild reads none of the rows back, and they slow it down.
     indexInboxActivity: db.prepare(PUT_ACTIVITY),
     searchInboxActivities: db.prepare(`
       SELECT * FROM ap_inbox ${INBOX_SEARCH}
@@ -484,7 +505,11 @@ export function openInboxStore(
     },
 
     listUnheldReplies() {
-      return allRows(statements.unheldReplies, toInboxActivity);
+      return allRows(statements.unheldReplies, toUnheldReply);
+    },
+
+    isKnownActor(actorId) {
+      return statements.knownActor.get({ actor: actorId }) !== undefined;
     },
 
     listUndecidedTargets() {
@@ -645,6 +670,21 @@ function toInboxActivity(row: Row): InboxActivity {
     fetched: Number(row['fetched']) === 1,
     review: reviewMark(row['review']),
     json: String(row['json']),
+  };
+}
+
+function toUnheldReply(row: Row): UnheldReply {
+  return {
+    id: Number(row['id']),
+    activityId: nullableText(row['activity_id']),
+    activityType: String(row['activity_type']),
+    actorId: String(row['actor_id']),
+    objectId: String(row['object_id']),
+    inReplyTo: String(row['in_reply_to']),
+    receivedAt: String(row['received_at']),
+    fetched: Number(row['fetched']) === 1,
+    review: reviewMark(row['review']),
+    takenBack: Number(row['taken_back']) === 1,
   };
 }
 

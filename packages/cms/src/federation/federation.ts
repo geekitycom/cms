@@ -315,8 +315,8 @@ export function createSiteFederation(options: CreateSiteFederationOptions): Site
     });
   for (const { type, handle } of INBOX_LISTENERS) {
     inbox.on(type, async (context, activity) => {
-      // An activity with no id has no key, so it is counted here, after it was
-      // answered.
+      // Fedify asks for no key when an activity has no id, so it is counted
+      // here, too late to answer 429.
       const { id, actorId } = activity;
       if (id === null && actorId !== null && options.inboxLimit.take(actorId) !== undefined) return;
       await handle(context, activity);

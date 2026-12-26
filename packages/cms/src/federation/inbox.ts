@@ -167,9 +167,9 @@ export async function handleUndo(context: SiteInboxContext, undo: Undo): Promise
  * Handle a `Delete`: an actor deleting itself stops being a follower.
  *
  * A `Delete` whose object is its own actor is how an instance announces that
- * an account is gone. A `Delete` of a note is logged, which is what takes it
- * off a page, and a note of the sender's that was waiting for review leaves
- * the queue with it.
+ * an account is gone, and is logged when the site knows the account. A `Delete`
+ * of a note is always logged, which is what takes it off a page, and a note of
+ * the sender's that was waiting for review leaves the queue with it.
  */
 export async function handleDelete(context: SiteInboxContext, activity: Delete): Promise<void> {
   await logActivity(context, activity, context.recipient ?? undefined);
@@ -397,8 +397,8 @@ export async function handleUpdate(context: SiteInboxContext, update: Update): P
  * Write one inbound activity to the log, attributed to the user it was
  * addressed to.
  *
- * Every handled activity goes through here, the follow traffic included, so
- * the log is a complete record of what the inbox was told rather than of what
+ * Every handled activity but an `Update` goes through here, the follow traffic
+ * included, so the log is a record of what the inbox was told rather than of what
  * the inbox ignored, except for what {@link concernsSite} leaves out and what
  * {@link appendInboxActivity} drops.
  *

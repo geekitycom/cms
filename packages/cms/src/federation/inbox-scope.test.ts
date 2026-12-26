@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { describe, it } from 'node:test';
 
 import {
@@ -13,6 +13,7 @@ import {
   activity,
   addPost,
   deliver,
+  follow,
   note,
   noteId,
   page,
@@ -41,7 +42,7 @@ function types(box: Site): string[] {
   );
 }
 
-/** Every reaction here is delivered, answered 202, and then looked for in the log. */
+/** Deliver an activity, which must be answered 202, and say whether it was logged. */
 async function logs(box: Site, from: Peer, one: Record<string, unknown>): Promise<boolean> {
   const before = readInboxLog(box.contentDir).length;
   await deliver(box, from, one);
@@ -109,6 +110,39 @@ describe('an undone like', () => {
       await writeFile(`${inboxDirectory(box.contentDir)}/2026-08.jsonl`, `${line}\n`);
     });
     assert.equal(await logs(again, EVE, activity(EVE, 'Undo', like)), true);
+  });
+});
+
+describe('the Delete of an account', () => {
+  const spelled = { 'by its id': EVE.id, 'as a Tombstone': { id: EVE.id, type: 'Tombstone' } };
+  for (const [how, object] of Object.entries(spelled)) {
+    it(`is not logged when the site never had anything to do with the account, named ${how}`, async () => {
+      const box = await site();
+      assert.equal(await logs(box, EVE, activity(EVE, 'Delete', object)), false);
+    });
+
+    it(`is logged when the account sent something here before, named ${how}`, async () => {
+      const box = await site();
+      await deliver(box, EVE, activity(EVE, 'Like', POST));
+      assert.equal(await logs(box, EVE, activity(EVE, 'Delete', object)), true);
+    });
+  }
+
+  it('is logged for a follower the log does not name, and ends the follow', async () => {
+    const box = await site();
+    await follow(box, EVE);
+    const again = await restart(box, async () => {
+      await rm(inboxDirectory(box.contentDir), { recursive: true });
+    });
+    assert.equal(again.cms.admin.countFollowers(), 1);
+
+    assert.equal(await logs(again, EVE, activity(EVE, 'Delete', EVE.id)), true);
+    assert.equal(again.cms.admin.countFollowers(), 0);
+  });
+
+  it('is not what the Delete of a note is, which is logged from anybody', async () => {
+    const box = await site();
+    assert.equal(await logs(box, EVE, activity(EVE, 'Delete', noteId(EVE, 1))), true);
   });
 });
 

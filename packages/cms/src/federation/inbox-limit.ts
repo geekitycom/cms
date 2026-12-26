@@ -9,10 +9,9 @@
 /** How many activities one host may deliver in {@link INBOX_LIMIT_WINDOW_SECONDS}. */
 export const DEFAULT_INBOX_ACTIVITIES_PER_HOST = 1000;
 
-/** Ten minutes. */
 export const INBOX_LIMIT_WINDOW_SECONDS = 600;
 
-/** How many times that all the hosts under one domain may deliver between them. */
+/** How many times one host's allowance all the hosts under one domain share. */
 export const DOMAIN_FACTOR = 5;
 
 /** Counts one more under a key, and says how many seconds to wait once there were too many. */
@@ -25,7 +24,6 @@ export interface InboxLimit {
   take(actorId: URL): number | undefined;
 }
 
-/** An activity refused for now, because its host delivered too many. */
 export class InboxLimitError extends Error {
   readonly retryAfter: number;
 
@@ -50,7 +48,6 @@ export function createInboxLimit(perHost: Counter, perDomain: Counter): InboxLim
   };
 }
 
-/** The answer to a delivery that is over the limit, which the sender's server tries again later. */
 export function tooManyDeliveries({ retryAfter }: InboxLimitError): Response {
   return new Response('Too many deliveries from this server. Try again later.\n', {
     status: 429,

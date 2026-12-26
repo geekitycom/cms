@@ -5,7 +5,7 @@ import type { FederationRecords } from './records.ts';
 /** How many replies to something the site does not know are kept, in case it arrives. */
 export const MAX_UNPLACED_REPLIES = 2000;
 
-/** How many go at once when there are more, so that the log is not rewritten for each. */
+/** How many go beyond the excess, so that the log is not rewritten for each new reply. */
 const DROPPED_AT_ONCE = 500;
 
 /**
@@ -22,10 +22,11 @@ export async function dropOldestUnplaced(
   if (admin.countUnheldReplies() <= MAX_UNPLACED_REPLIES) return;
 
   const replies = admin.listUnheldReplies();
-  const targets = new Set(replies.flatMap(({ inReplyTo }) => inReplyTo ?? []));
-  const known = [...targets].filter((target) => conversation.documentOf(target) !== undefined);
-  const undecided = new Set(admin.listUndecidedRepliesTo(known).map(({ id }) => id));
-  const unplaced = replies.filter(({ id }) => !undecided.has(id));
+  const targets = new Set(replies.map(({ inReplyTo }) => inReplyTo));
+  const known = new Set(
+    [...targets].filter((target) => conversation.documentOf(target) !== undefined),
+  );
+  const unplaced = replies.filter((reply) => reply.takenBack || !known.has(reply.inReplyTo));
   if (unplaced.length <= MAX_UNPLACED_REPLIES) return;
   await removeInboxActivities(
     records,

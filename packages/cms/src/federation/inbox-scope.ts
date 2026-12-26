@@ -1,4 +1,4 @@
-import { Announce, Create, Like, Undo } from '@fedify/vocab';
+import { Announce, Create, Delete, Like, Undo } from '@fedify/vocab';
 import type { Activity } from '@fedify/vocab';
 
 import { listUsers } from '../site/users.ts';
@@ -13,8 +13,10 @@ import { readObjectIds } from './object-ids.ts';
  *
  * A relay, or a server that sends its shared inboxes more than they asked for,
  * delivers likes, boosts and posts that are about somebody else's posts. They
- * are answered like the rest and not logged. An activity of any other type is
- * always kept.
+ * are answered like the rest and not logged, and neither is an `Undo` of such a
+ * like or boost. Servers also announce every account that is deleted to every
+ * server they know, so an account's `Delete` of itself is kept only when the site
+ * knows the account. Any other activity handed to this is always kept.
  */
 export function concernsSite(
   data: FederationContextData,
@@ -26,14 +28,19 @@ export function concernsSite(
   }
   if (activity instanceof Undo) return undoesSomethingHere(data, json);
   if (activity instanceof Create) return createConcernsSite(data, json);
+  if (activity instanceof Delete && activity.actorId !== null) {
+    const { href } = activity.actorId;
+    return activity.objectId?.href !== href || data.admin.isKnownActor(href);
+  }
   return true;
 }
 
 /**
  * Whether an object is this site's: anything at its own address, so a post that
  * is unpublished or deleted for now counts too; a post that kept the id it had
- * on another site; or a reply or a comment in a conversation here, which the
- * dashboard and the federation screen count reactions to.
+ * on another site; any id the site has sent a `Delete` for; or a reply or a
+ * comment in a conversation here, which the dashboard and the federation screen
+ * count reactions to.
  */
 function isOfSite(data: FederationContextData, objectId: string | null): boolean {
   if (objectId === null) return false;

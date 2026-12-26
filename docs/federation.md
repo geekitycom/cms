@@ -52,11 +52,13 @@ before the site goes on. The rest of the file is not read or written, so the
 cost does not grow with the month. The site reads the log line by line, so a
 month can be of any size.
 
-A crash or a full disk can cut the last line short. A last line that is not JSON
-and has no newline after it is left out when the site starts, with a warning
-that names the file, and the next activity of that month takes its place. Any
-other line that is not JSON stops the boot with an error that names the file and
-the line.
+A crash or a full disk can cut the last line short. A last line that has no
+newline after it and does not end in `}` is left out when the site starts, and
+the next activity of that month takes its place. White space and commas at the
+end do not count. The warning names the file and shows the start of the line.
+Any other line that is not JSON, such as a last line with a comma after the
+activity, stops the boot with an error that names the file and the line. The
+site never removes such a line.
 
 The files are in git beside the posts. An Eleventy build of the same content
 directory sees the followers as `federation.{username}.followers` and the log as
@@ -82,6 +84,12 @@ They are answered 202 like the rest, and nothing is logged:
 - An `Undo` of a like or a boost is logged when the like or the boost was, or
   would be. An `Undo` that names it by id alone is always logged, and does
   nothing when there is no such like.
+- An account's `Delete` of itself is logged when the account follows a user here
+  or has an activity in the log. Servers send these for every account that is
+  deleted, and most are about accounts the site never dealt with. The follow
+  ends in either case. A `Delete` of a note is always logged.
+- An `Update` is not logged. It changes the words of the stored comment it is
+  about.
 - Every other activity the inbox handles is logged.
 
 A reply can arrive before the reply it answers, so a reply to something the site
@@ -90,20 +98,22 @@ there are more, it drops the oldest 500 or so from the log.
 
 An activity larger than 256 KiB as JSON is not logged whole. The site keeps the
 properties it reads: the ids, the types, the dates, what the note answers and
-quotes, the first ten addressees, and the note's URL, name and content. A post of
-100,000 characters fits. When it is still too large, the content is cut short
-and ends in an ellipsis. The page and the comments feeds show the shortened
-reply, with the link to the original. A long article that answers a post here is
-therefore still a reply here. An activity whose ids alone are over the limit is
-not logged.
+quotes, the first ten addressees, and the note's URL, name and content. The limit
+is 262,144 bytes and covers the whole activity. A character takes one byte in
+English and three in most Asian scripts. When it is still too large, the content
+is cut short and ends in an ellipsis. The page and the comments feeds show the
+shortened reply, with the link to the original. A long article that answers a
+post here is therefore still a reply here. An activity whose ids alone are over
+the limit is not logged.
 
 ### How much another server may deliver
 
 One host may deliver 1,000 activities in ten minutes. After that the site
 answers 429 with a `Retry-After` header until the ten minutes are over. Mastodon
-and other servers that keep a delivery queue send the activity again later, so a
-burst is delayed and not lost. Set `inboxActivitiesPerHost` in the `federation`
-config to change the number.
+sends the activity again later, so a burst from it is delayed and not lost. Some
+servers do not try again after a 429, and an activity they send past the limit is
+lost. Set `inboxActivitiesPerHost` in the `federation` config to change the
+number.
 
 - The host is the one in the id of the account that sent the activity. An
   activity counts after its signature is verified, so no server can use up what

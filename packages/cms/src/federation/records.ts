@@ -14,7 +14,13 @@ import {
   withCrossProcessLock,
   writeFileAtomicallySync,
 } from '../files/atomic.ts';
-import { appendJsonLineSync, readLinesSync, writeLinesSync } from '../files/json-lines.ts';
+import {
+  appendJsonLineSync,
+  excerptOf,
+  isCutShort,
+  readLinesSync,
+  writeLinesSync,
+} from '../files/json-lines.ts';
 import { messageOf } from '../util/errors.ts';
 import { nonEmptyStringOrNull } from '../util/forms.ts';
 import { isRecord } from '../util/guards.ts';
@@ -50,10 +56,11 @@ import type { RefusedNote, RefusedNotes } from './refused-notes.ts';
  * them:
  *
  * - **The file first, the index inside the same step.** Every writer takes
- *   {@link withCrossProcessLock} over the file it is about to change and writes the
- *   index before it lets go, so a follow and an unfollow arriving together
- *   cannot leave the index saying something the file does not. SQLite's
- *   transactions used to cover this and cover nothing here any more.
+ *   {@link withCrossProcessLock} over the followers file or the inbox directory
+ *   it is about to change and writes the index before it lets go, so a follow and
+ *   an unfollow arriving together cannot leave the index saying something the
+ *   file does not. SQLite's transactions used to cover this and cover nothing
+ *   here any more.
  * - **The index is derived, never told.** A row is built from a line of the
  *   log by {@link inboxRowFrom} whether it is being written for the first time
  *   or rebuilt at boot, so a rebuilt index cannot differ from the live one.
@@ -298,7 +305,7 @@ export interface InboxLine {
    * kept this.
    */
   readonly review: ReviewMark | null;
-  /** The activity as compacted JSON-LD. */
+  /** The activity as compacted JSON-LD, as {@link fitToLog} left it. */
   readonly json: string;
 }
 
@@ -321,8 +328,8 @@ export function readInboxLog(contentDir: string): InboxLine[] {
  * throwing dispatcher by swallowing the throw, so a log this cannot read has to
  * stop the boot rather than wait to be noticed through a request.
  *
- * A last line with no newline that will not parse is different. That is what a
- * crash or a full disk leaves of a line being added, so it is left out, with a
+ * A last line with no newline that {@link isCutShort} is different. That is what
+ * a crash or a full disk leaves of a line being added, so it is left out, with a
  * warning, and the next activity logged that month takes its place.
  */
 export function* inboxLines(contentDir: string): Generator<InboxLine, void, undefined> {
@@ -470,7 +477,7 @@ function embedsUnownedNote(row: NewInboxActivity): boolean {
  */
 export async function removeInboxActivities(
   records: FederationRecords,
-  activities: readonly InboxActivity[],
+  activities: readonly LoggedRow[],
 ): Promise<void> {
   if (activities.length === 0) return;
   await withLogLock(records.contentDir, () => {
@@ -478,7 +485,7 @@ export async function removeInboxActivities(
   });
 }
 
-function dropActivities(records: FederationRecords, activities: readonly InboxActivity[]): void {
+function dropActivities(records: FederationRecords, activities: readonly LoggedRow[]): void {
   const gone = new Set(activities.map(identityOf));
   rewriteLog(filesOf(records.contentDir, activities), (line, row) =>
     gone.has(identityOf(row)) ? undefined : line,
@@ -491,14 +498,17 @@ function dropActivities(records: FederationRecords, activities: readonly InboxAc
  * older version can have a line in two months, so those are looked for in all of
  * them. A fetched copy and a line with a review mark have only ever had one.
  */
-function filesOf(contentDir: string, activities: readonly InboxActivity[]): string[] {
+function filesOf(contentDir: string, activities: readonly LoggedRow[]): string[] {
   return activities.every(({ fetched, review }) => fetched || review !== null)
     ? monthsOf(contentDir, activities)
     : inboxFiles(contentDir);
 }
 
 /** The files of the months these activities arrived in. */
-function monthsOf(contentDir: string, activities: readonly InboxActivity[]): string[] {
+function monthsOf(
+  contentDir: string,
+  activities: readonly Pick<InboxActivity, 'receivedAt'>[],
+): string[] {
   return [...new Set(activities.map(({ receivedAt }) => inboxFile(contentDir, receivedAt)))];
 }
 
@@ -507,12 +517,19 @@ function monthsOf(contentDir: string, activities: readonly InboxActivity[]): str
  * actor did to what. {@link AdminStore.findInboxActivity} matches rows by the
  * same rule.
  */
-function identityOf(row: NewInboxActivity): string {
+function identityOf(row: Identified): string {
   const { activityId, activityType, actorId, objectId, json } = row;
   return JSON.stringify(
     activityId !== null ? [activityId, actorId] : [activityType, actorId, objectId ?? { json }],
   );
 }
+
+/** What {@link identityOf} reads. The JSON counts only for an activity about nothing. */
+type Identified = Pick<InboxActivity, 'activityId' | 'activityType' | 'actorId'> &
+  ({ readonly objectId: string; readonly json?: never } | Pick<InboxActivity, 'objectId' | 'json'>);
+
+/** What it takes to remove a logged activity. */
+type LoggedRow = Identified & Pick<InboxActivity, 'id' | 'receivedAt' | 'fetched' | 'review'>;
 
 /**
  * Take a note's `Create` lines out of the log and the index, whatever the ids
@@ -898,10 +915,10 @@ function* readInboxFile(
     try {
       parsed = JSON.parse(text);
     } catch (error) {
-      if (!ended) {
+      if (!ended && isCutShort(text)) {
         console.warn(
           `${file}: line ${String(number)}, the last, was cut short when it was written. ` +
-            'It is left out.',
+            `It is left out: ${excerptOf(text)}`,
         );
         continue;
       }

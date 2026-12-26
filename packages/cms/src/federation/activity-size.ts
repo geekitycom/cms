@@ -1,11 +1,7 @@
 import { isRecord } from '../util/guards.ts';
 import { ownNoteOf, QUOTE_PROPERTIES, textOf, uriOf, wordsOf } from '../store/inbox-replies.ts';
 
-/**
- * The largest activity the inbox log keeps whole, in bytes of JSON. A post of
- * 100,000 characters fits, once the copy of its text some servers send beside it
- * is gone.
- */
+/** The largest activity the inbox log keeps whole, in bytes of JSON. */
 export const MAX_LOGGED_ACTIVITY_BYTES = 256 * 1024;
 
 /** How many addressees a reduced activity keeps, the public collection first. */
@@ -59,7 +55,6 @@ export function fitToLog(json: string): string | undefined {
   return ifFits({ ...facts, object: reduced });
 }
 
-/** What any object says about itself, each as one short value. */
 function factsOf(node: Record<string, unknown>) {
   return {
     '@context': 'https://www.w3.org/ns/activitystreams',
