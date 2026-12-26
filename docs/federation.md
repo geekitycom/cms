@@ -201,6 +201,11 @@ must still have that `id`. When the `id` is different:
 - The site stores no profile. The page and the notices name the sender from
   the actor URL, or from the profile the site already holds.
 
+The same rule holds when a post likes, reposts or answers a fediverse post. The
+site reads the author's actor document only from the account the post is
+attributed to. When the document has another `id`, the activity is not
+addressed to that author, and the page names nobody.
+
 A `Create` counts as a reply or a quote only when the note belongs to the
 account that sent it. The note must be in the activity, its id must be on the
 sender's own origin, and its `attributedTo` must name the sender. The inbox
@@ -358,6 +363,25 @@ the server starts, it removes every unhandled message signed with a key that no
 file in `dataDir/keys` holds now. To retire a compromised key, replace or
 delete its file and restart the server: deliveries and retries signed with the
 old key are not sent. Their rows read `unknown`.
+
+### Remote profiles
+
+The site refreshes what it holds of a remote account in the background:
+
+- When the account's server sends an `Update` of the actor.
+- Every seven days, in a sweep that runs when the site starts serving and every
+  six hours after that. An account that could not be read is tried again on the
+  next sweep.
+
+A refresh fetches the actor document. It rewrites the name, handle, picture,
+profile URL and inboxes in `followers.json` for a follower, and the stored
+profile for anyone else. It keeps the time of the follow.
+
+A name is stored as one line of at most 200 characters, without control or
+direction characters. An account that publishes an empty name is shown by its
+handle. A handle is made only from a username of at most 200 letters, digits,
+combining marks, dots, dashes, underscores, tildes and plus signs. For any other
+username the site stores no handle.
 
 ## The message queue
 

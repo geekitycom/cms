@@ -35,7 +35,6 @@ export const USERNAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
  * that would need percent-encoding; what it cannot see is that `.` and `..`
  * are the current and the parent directory rather than names, so a user called
  * one of them would have an archive at a URL meaning somewhere else entirely.
- * {@link reservedUsernameProblem} has the one name the site keeps for itself.
  */
 export function usernameProblem(username: string): string | undefined {
   if (/^\.+$/.test(username)) {

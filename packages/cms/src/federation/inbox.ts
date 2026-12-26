@@ -469,7 +469,9 @@ export async function handleLoggedActivity(
 
 export async function handleUpdate(context: SiteInboxContext, update: Update): Promise<void> {
   const actor = update.actorId;
-  if (actor === null || context.data.replies === undefined) return;
+  if (actor === null) return;
+  if (update.objectId?.href === actor.href) context.data.actorProfiles.renew(actor.href);
+  if (context.data.replies === undefined) return;
   const json = await update.toJsonLd({ format: 'compact', contextLoader: context.contextLoader });
   await context.data.replies.edited(actor.href, JSON.stringify(json));
 }

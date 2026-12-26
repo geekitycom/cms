@@ -345,10 +345,15 @@ Each item also carries, from the [source namespace][source-ns]:
 On the site-wide feed, `source:inReplyTo` is what says which post, page, or
 reply an item answers.
 
-A fediverse reply's author is named by the profile the site stored when that
-actor followed the site. Otherwise the name is the `@user@host` that the
-actor's own URL implies. The site does not dereference the actor for a better
-name, because that would cost a network round trip per comment shown.
+A fediverse reply's author is named by the profile the site stores for that
+actor. The site fetches the actor document when it first hears from an account,
+and [again later](federation.md#remote-profiles). It does this in the
+background, never while it answers a request. Until the first fetch succeeds,
+the name is the `@user@host` that the actor's own URL implies.
+
+A fediverse reply is dated by its own `published` time, or by when it arrived
+if that is earlier. A comments feed never sends a `Last-Modified` later than
+the present.
 
 **The site sanitises a reply's HTML before it publishes it.** A stranger wrote
 the markup, so the site tokenises it and rebuilds it from an allowlist:

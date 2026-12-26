@@ -75,6 +75,8 @@ export interface FollowerStore {
   listFollowers(username?: string, options?: ListPageOptions): Follower[];
   /** One user's follower by actor id, or `undefined`. */
   getFollower(username: string, actorId: string): Follower | undefined;
+  /** One actor's follower record for each user it follows. */
+  listFollowsBy(actorId: string): Follower[];
 
   /**
    * Store a follower, replacing whatever was known about that actor. The
@@ -109,6 +111,7 @@ export function openFollowerStore(db: DatabaseSync, clock: Clock): FollowerStore
       LIMIT ?2 OFFSET ?3
     `),
     followerById: db.prepare('SELECT * FROM followers WHERE username = ? AND actor_id = ?'),
+    followsByActor: db.prepare('SELECT * FROM followers WHERE actor_id = ? ORDER BY username'),
 
     putFollower: db.prepare(`
       INSERT INTO followers (
@@ -142,6 +145,10 @@ export function openFollowerStore(db: DatabaseSync, clock: Clock): FollowerStore
 
     getFollower(username, actorId) {
       return getRow(statements.followerById, toFollower, username, actorId);
+    },
+
+    listFollowsBy(actorId) {
+      return allRows(statements.followsByActor, toFollower, actorId);
     },
 
     putFollower(follower) {

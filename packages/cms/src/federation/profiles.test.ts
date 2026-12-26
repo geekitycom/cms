@@ -10,7 +10,8 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { after, afterEach, before, describe, it } from 'node:test';
+import { StatementSync } from 'node:sqlite';
+import { after, afterEach, before, describe, it, mock } from 'node:test';
 
 import { exportJwk, importJwk, signRequest } from '@fedify/fedify';
 import type { KvStore } from '@fedify/fedify';
@@ -435,6 +436,53 @@ describe('keeping the profiles (AC #6)', () => {
     assert.ok(!requested.includes(NICO), 'a follower is not fetched');
   });
 
+  it('reads no more rows for each follower when there are more followers', async () => {
+    async function rowsRead(followers: number): Promise<number> {
+      const { cms } = await site();
+      const actor = (id: string) => ({
+        actorId: id,
+        handle: null,
+        name: 'A follower',
+        iconUrl: null,
+        url: null,
+      });
+      for (let n = 1; n <= followers; n += 1) {
+        cms.admin.putFollower({
+          ...actor(`https://peer.example/users/${String(n)}`),
+          username: LOCAL_USER,
+          inboxId: 'https://peer.example/inbox',
+          sharedInboxId: null,
+          followedAt: '2026-01-01T00:00:00.000Z',
+        });
+      }
+      let fetched = 0;
+      const service = createActorProfileService({
+        admin: cms.admin,
+        config: cms.config,
+        load: (id) => {
+          fetched += 1;
+          return Promise.resolve(actor(id));
+        },
+      });
+      const reading = mock.method(StatementSync.prototype, 'all');
+      try {
+        await service.sweep();
+        for (let n = 1; n <= followers; n += 1) {
+          service.capture(`https://other.example/users/${String(n)}`);
+        }
+        await service.settled();
+      } finally {
+        reading.mock.restore();
+      }
+      assert.equal(fetched, 2 * followers);
+      return reading.mock.calls.reduce((rows, call) => rows + (call.result?.length ?? 0), 0);
+    }
+
+    const few = await rowsRead(5);
+    assert.ok(few > 0);
+    assert.equal(await rowsRead(10), 2 * few);
+  });
+
   it('comes back after the database is deleted', async () => {
     serveNico();
     const { cms, contentDir, dataDir, clock } = await site(likeLine(NICO, 1));
@@ -514,6 +562,31 @@ function hangingLoad() {
     },
   };
 }
+
+describe('a profile the database does not take', () => {
+  it('is logged by a capture, which leaves the process running', async () => {
+    const { cms } = await site(likeLine(NICO, 1));
+    const warned: string[] = [];
+    const service = createActorProfileService({
+      admin: {
+        ...cms.admin,
+        putActorProfile: () => {
+          throw new Error('database is locked');
+        },
+      },
+      config: cms.config,
+      load: () =>
+        Promise.resolve({ actorId: NICO, handle: null, name: 'Nico', iconUrl: null, url: null }),
+      logger: { warn: (message) => warned.push(message) },
+    });
+
+    service.capture(NICO);
+    await service.settled();
+
+    assert.equal(warned.length, 1);
+    assert.match(warned[0] ?? '', /117132440785278319.*database is locked/);
+  });
+});
 
 describe('stopping the sweep', () => {
   it('ends the sweep in flight: the fetch under way is aborted and nobody else is asked', async () => {

@@ -201,7 +201,8 @@ export function readFollowers(contentDir: string, username: string): Follower[] 
  * follow time — a repeated or redelivered `Follow` refreshes the name and the
  * avatar and nothing else.
  *
- * `stands` is called while the file is locked. When it returns false, nothing is
+ * `stands` is called while the file is locked, with the entry the file has for this
+ * actor. When it returns false, nothing is
  * recorded. An `Undo` is logged before it removes the follower, so `stands` sees it
  * or the removal follows.
  */
@@ -214,13 +215,13 @@ export function addFollower(
   records: FederationRecords,
   username: string,
   follower: Omit<NewFollower, 'username'>,
-  stands: () => boolean,
+  stands: (existing: Follower | undefined) => boolean,
 ): Promise<Follower | undefined>;
 export async function addFollower(
   records: FederationRecords,
   username: string,
   follower: Omit<NewFollower, 'username'>,
-  stands: () => boolean = () => true,
+  stands: (existing: Follower | undefined) => boolean = () => true,
 ): Promise<Follower | undefined> {
   const { admin, contentDir, dataDir } = records;
   const file = followersFile(contentDir, username);
@@ -228,9 +229,9 @@ export async function addFollower(
   if (unreadable !== undefined) throw new Error(`Not followed: ${unreadable}`);
 
   return await withCrossProcessLock(file, async () => {
-    if (!stands()) return undefined;
     const held = readFollowers(contentDir, username);
     const existing = held.find((entry) => entry.actorId === follower.actorId);
+    if (!stands(existing)) return undefined;
     const stored: Follower = {
       username,
       actorId: follower.actorId,

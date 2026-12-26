@@ -19,6 +19,7 @@ import { messageOf } from '../util/errors.ts';
 import { actorId, senderKeyPairs } from './actor.ts';
 import { articleObjectId, documentAuthor, toInstant } from './article.ts';
 import type { FederationContextData } from './federation.ts';
+import { actorWithId } from './profiles.ts';
 import { recordResolvedTarget, resolvedTarget } from './reply-targets.ts';
 
 export type CitingActivity = Like | Announce;
@@ -130,6 +131,9 @@ type Lookup =
  * The object is named by the id its server gives it, not by the URL the post
  * cites, because a status's page and its id are often two URLs. The fetch is
  * signed as the post's author, as a server in authorized fetch mode needs.
+ *
+ * A server speaks only for its own accounts, so an author on another host is
+ * ignored, and so is an actor document with another id than the one named.
  */
 async function lookupCited(
   context: Context<FederationContextData>,
@@ -160,22 +164,18 @@ async function lookupCited(
   if (object === null || isActor(object) || object.id === null) {
     return { kind: 'answered', object: undefined };
   }
-  if (!attributedOnOwnOrigin(object.attributionId, object.id)) {
+  const { attributionId } = object;
+  if (attributionId?.origin !== object.id.origin) {
     return { kind: 'answered', object: { id: object.id, author: undefined } };
   }
 
   try {
-    const attributed = await object.getAttribution(loaders);
-    const author = isActor(attributed) && attributed.inboxId !== null ? attributed : undefined;
+    const attributed = actorWithId(await object.getAttribution(loaders), attributionId);
+    const author = attributed?.inboxId ? attributed : undefined;
     return { kind: 'answered', object: { id: object.id, author } };
   } catch {
     return { kind: 'answered', object: { id: object.id, author: undefined } };
   }
-}
-
-/** A server speaks only for its own accounts, so an author on another host is ignored. */
-function attributedOnOwnOrigin(attributionId: URL | null, objectId: URL): boolean {
-  return attributionId?.origin === objectId.origin;
 }
 
 /**

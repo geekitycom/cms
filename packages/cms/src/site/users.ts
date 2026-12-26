@@ -377,13 +377,14 @@ export class SetupClosedError extends Error {
  * from a taken one only by case or punctuation: such names share a key file
  * under `data/keys`, and fediverse servers treat handles that differ only by
  * case as one account; and {@link RetiredUsernameError} when a deleted user's
- * fediverse account held it. Throws {@link ReservedUsernameError} for the
- * name the site keeps for itself. Throws
- * {@link SetupClosedError} when `onlyIfNoUsers` is set and the file already
- * holds somebody. Both checks are inside the write, not before it, which is
- * what makes the first the rule the `UNIQUE` index used to be: two requests
- * adding at the same moment queue behind one another on the file, so the
- * second one reads the first one's work and is refused.
+ * fediverse account held it. Throws {@link SetupClosedError} when
+ * `onlyIfNoUsers` is set and the file already holds somebody. Both checks are
+ * inside the write, not before it, which is what makes the first the rule the
+ * `UNIQUE` index used to be: two requests adding at the same moment queue
+ * behind one another on the file, so the second one reads the first one's work
+ * and is refused.
+ *
+ * Throws {@link ReservedUsernameError} for the name the site keeps for itself.
  */
 export async function createUser(input: CreateUserInput): Promise<User> {
   const reserved = reservedUsernameProblem(input.username);

@@ -464,6 +464,24 @@ describe('followers', () => {
     assert.equal(admin.countFollowers('grace'), 1, 'the other follow stands');
   });
 
+  it('lists who one actor follows, and nobody else’s follows', async () => {
+    const admin = await store();
+    admin.putFollower(ada());
+    admin.putFollower(ada({ username: 'grace' }));
+    admin.putFollower(ada({ actorId: 'https://remote.example/users/bob' }));
+
+    const follows = admin.listFollowsBy('https://remote.example/users/ada');
+
+    assert.deepEqual(
+      follows.map((follower) => [follower.username, follower.actorId]),
+      [
+        [BLOG, 'https://remote.example/users/ada'],
+        ['grace', 'https://remote.example/users/ada'],
+      ],
+    );
+    assert.deepEqual(admin.listFollowsBy('https://remote.example/users/carol'), []);
+  });
+
   it('deletes a follower, and says so when there was none to delete', async () => {
     const admin = await store();
     admin.putFollower(ada());

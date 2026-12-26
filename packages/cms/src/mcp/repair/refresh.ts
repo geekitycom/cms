@@ -19,7 +19,7 @@ export const refreshActor = defineTool({
   name: 'refresh_actor',
   title: 'Refresh a remote actor',
   description:
-    'Fetch a remote actor’s document again, signed as the site, and rewrite every follower record of that actor with the inbox, shared inbox, name and avatar it publishes now, keeping when it followed. Updates the stored profile of an actor that is not a follower too. Use it when deliveries fail because an actor moved its inbox. Returns what the actor publishes and each follower record’s inboxes before the refresh.',
+    'Fetch a remote actor’s document again, signed as the site, and rewrite every follower record of that actor with the inbox, shared inbox, name and avatar it publishes now, keeping when it followed. Updates the stored profile of the actor too, if there is one. Use it when deliveries fail because an actor moved its inbox. Returns what the actor publishes and each follower record’s inboxes before the refresh.',
   scope: 'repair',
   annotations: REPAIR,
   inputSchema: {
@@ -50,8 +50,7 @@ export const refreshActor = defineTool({
       },
       profileUpdated: {
         type: 'boolean',
-        description:
-          'Whether a stored profile of the actor, kept for one who is not a follower, was rewritten.',
+        description: 'Whether the site had a stored profile of the actor, which was rewritten.',
       },
     },
     required: ['actorId', 'handle', 'name', 'inbox', 'sharedInbox', 'followers', 'profileUpdated'],

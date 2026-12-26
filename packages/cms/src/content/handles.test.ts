@@ -55,4 +55,34 @@ describe('the handle directory', () => {
     assert.equal(read('bad@x.example'), undefined);
     assert.deepEqual(read('alice@social.example'), alice);
   });
+
+  const two = JSON.stringify({ 'alice@social.example': alice, 'bob@other.example': alice });
+  for (const [what, text] of [
+    ['a stray comma', two.replace(/}$/, ',}')],
+    ['merge conflict markers', `<<<<<<< HEAD\n${two}\n=======\n${two}\n>>>>>>> other\n`],
+    ['a list in place of an object', `[${two}]`],
+  ] as const) {
+    it(`refuses to write over a file with ${what}, naming it`, async () => {
+      const file = path.join(contentDir, ...HANDLES_FILE.split('/'));
+      mkdirSync(path.dirname(file));
+      writeFileSync(file, text);
+      await assert.rejects(
+        rememberHandles(contentDir, { 'new@social.example': alice }),
+        /handles\.json/,
+      );
+      assert.equal(readFileSync(file, 'utf8'), text);
+    });
+  }
+
+  it('keeps an entry it cannot read when it learns another', async () => {
+    const file = path.join(contentDir, ...HANDLES_FILE.split('/'));
+    const unread = { ...alice, inbox: '' };
+    mkdirSync(path.dirname(file));
+    writeFileSync(file, JSON.stringify({ 'bob@other.example': unread }));
+    await rememberHandles(contentDir, { 'new@social.example': alice });
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {
+      'bob@other.example': unread,
+      'new@social.example': alice,
+    });
+  });
 });

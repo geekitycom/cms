@@ -31,7 +31,7 @@ export interface Reply {
    * that has to be right rather than one per caller.
    */
   html: string;
-  /** When the note says it was published, or when it arrived if it did not. */
+  /** When the note says it was published, or when it arrived if it names no date or a later one. */
   published: Date;
   /** The object it answers: a post's ActivityStreams id. */
   inReplyTo: string;
@@ -74,7 +74,7 @@ export interface Quote {
   actorId: string;
   /** What it says, as the remote server rendered it and *not* sanitised. */
   html: string;
-  /** When the note says it was published, or when it arrived if it did not. */
+  /** When the note says it was published, or when it arrived if it names no date or a later one. */
   published: Date;
   /** The object it quotes. */
   quoted: string;
@@ -289,6 +289,7 @@ function noteFrom(activity: InboxActivity):
   const { id, object } = note;
 
   const published = new Date(textOf(object['published']) ?? '');
+  const received = new Date(activity.receivedAt);
   return {
     object,
     said: {
@@ -296,7 +297,7 @@ function noteFrom(activity: InboxActivity):
       url: uriOf(object['url']) ?? id,
       actorId: activity.actorId,
       html: wordsOf(object),
-      published: Number.isNaN(published.getTime()) ? new Date(activity.receivedAt) : published,
+      published: Number.isNaN(published.getTime()) || published > received ? received : published,
     },
   };
 }

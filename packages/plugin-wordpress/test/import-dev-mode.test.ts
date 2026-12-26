@@ -146,6 +146,12 @@ describe('the WordPress import into a running site in dev mode (TASK-291 #8)', (
     { timeout: 30_000 },
     async () => {
       const { cms, contentDir, dataDir } = await devSite();
+      await cms.actorProfiles.settled();
+      assert.ok(
+        outbound.every((request) => request.startsWith('GET https://remote.example/')),
+        'the start only reads the follower’s profile again',
+      );
+      outbound.length = 0;
       const site = pluginSite({
         admin: cms.admin,
         config: resolveConfig({ contentDir, dataDir, baseUrl: SITE }, { env: {} }),

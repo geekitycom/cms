@@ -1,11 +1,11 @@
 import type { Context } from '@fedify/fedify';
-import { Article, Document, Image, isActor, Note, Page, Question } from '@fedify/vocab';
+import { Article, Document, Image, Note, Page, Question } from '@fedify/vocab';
 import type { Link } from '@fedify/vocab';
 
 import { escapeText } from '../util/html.ts';
 import type { FediverseLookup, FediversePost } from '../webmention/reply-context.ts';
 import type { FederationContextData } from './federation.ts';
-import { profileFrom } from './profiles.ts';
+import { actorWithId, profileFrom } from './profiles.ts';
 import { siteLoaders } from './site-loaders.ts';
 
 /**
@@ -32,8 +32,11 @@ export function citedPostReader(
       return undefined;
     }
 
+    // Read first: `getAttribution` replaces it with the id of the document it fetched.
+    const authorId = object.attributionId;
     const attributed = await object.getAttribution({ ...loaders, suppressError: true });
-    const profile = isActor(attributed) ? await profileFrom(attributed, loaders) : undefined;
+    const author = authorId === null ? undefined : actorWithId(attributed, authorId);
+    const profile = author === undefined ? undefined : await profileFrom(author, loaders);
     const handle = profile?.handle?.replace(/^@/, '');
     const authorName = profile?.name ?? handle;
     const warning = object.summary?.toString() ?? '';

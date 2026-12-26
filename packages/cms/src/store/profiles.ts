@@ -4,8 +4,8 @@ import { allRows, getRow, nullableText } from './rows.ts';
 import type { Row } from './rows.ts';
 
 /**
- * How a remote actor presents itself: what a conversation shows of somebody
- * who is not a follower.
+ * How a remote actor presents itself. A conversation shows this of somebody
+ * who is not a follower; for a follower it records when they were last read.
  *
  * Read out of the actor document when one of their activities arrives, and
  * kept only in the cache: a profile is somebody else's to change,
@@ -46,9 +46,10 @@ export interface ProfileStore {
   /** Store a remote actor's profile, replacing whatever was stored for them. */
   putActorProfile(profile: StoredActorProfile): void;
   /**
-   * Every actor the inbox log names who is not a follower and whose profile
-   * is missing or was fetched before `fetchedBefore`, each once: the actors
-   * whose profiles are due.
+   * The actors whose profiles are due, each once: every actor the inbox log
+   * names and every follower whose profile is missing or was fetched before
+   * `fetchedBefore`. A follow since then read the profile too, so its
+   * follower is not due.
    */
   listActorsToProfile(fetchedBefore: string): string[];
 }
@@ -85,9 +86,13 @@ export function openProfileStore(db: DatabaseSync): ProfileStore {
         fetched_at = excluded.fetched_at
     `),
     listActorsToProfile: db.prepare(`
-      SELECT DISTINCT actor_id FROM ap_inbox
-      WHERE actor_id NOT IN (SELECT actor_id FROM followers)
-        AND actor_id NOT IN (SELECT actor_id FROM actor_profiles WHERE fetched_at >= ?)
+      SELECT actor_id FROM (
+        SELECT actor_id FROM ap_inbox
+        WHERE actor_id NOT IN (SELECT actor_id FROM followers)
+        UNION
+        SELECT actor_id FROM followers WHERE followed_at < ?1
+      )
+      WHERE actor_id NOT IN (SELECT actor_id FROM actor_profiles WHERE fetched_at >= ?1)
       ORDER BY actor_id
     `),
   };
