@@ -185,7 +185,9 @@ function build(
 
   federation
     .setInboxListeners(WORDPRESS_INBOX_PATH, WORDPRESS_SHARED_INBOX_PATH)
-    .withIdempotency('per-origin')
+    // The key the site's own inbox uses: they share a store, and an activity
+    // sent to both is handled once.
+    .withIdempotency(({ origin }, { id, actorId }) => [origin, id?.href, actorId?.href].join('\n'))
     .on(Activity, async (context, activity) => {
       const wordpressNumber = context.recipient;
       const recipient =
