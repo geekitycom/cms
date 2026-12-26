@@ -136,34 +136,31 @@ function followedUser(context: SiteInboxContext, follow: Follow): User | undefin
  * about who the follow belonged to.
  */
 export async function handleUndo(context: SiteInboxContext, undo: Undo): Promise<void> {
-  // A withdrawn QuoteRequest takes its approval with it. Matched on the ids
-  // alone, so an Undo naming the request by a URL nobody can fetch still counts.
-  const undoer = undo.actorId?.href;
-  const undone = undo.objectId?.href;
-  if (undoer !== undefined && undone !== undefined) {
-    const revoked = await revokeQuotes(
-      context.data.config.contentDir,
-      (record) => record.request === undone && record.actor === undoer,
-    );
-    await withdrawQuotes(context, revoked);
-    for (const { actor, quote } of revoked) await context.data.replies?.deleted(actor, quote);
-    await withdrawUndone(context, undoer, undone);
-  }
-
   const object = await undo.getObject({ ...dereference(context), suppressError: true });
   const followed = object instanceof Follow ? followedUser(context, object) : undefined;
   await logActivity(context, undo, followed?.username);
 
-  if (!(object instanceof Follow)) return;
-
-  const follower = object.actorId;
-  if (undoer === undefined || follower === null || undoer !== follower.href) return;
-
+  const undoer = undo.actorId?.href;
+  if (undoer === undefined) return;
   // An `Undo` that names which actor was followed unfollows exactly that one;
   // one that does not — the object arrived as a bare id nothing could
   // dereference — unfollows everybody, which is what "I do not want your
   // posts" means when it says nothing more.
-  await forget(context, follower.href, followed?.username);
+  if (object instanceof Follow && object.actorId?.href === undoer) {
+    await forget(context, undoer, followed?.username);
+  }
+
+  const undone = undo.objectId?.href;
+  if (undone === undefined) return;
+  await withdrawUndone(context, undoer, undone);
+  // A withdrawn QuoteRequest takes its approval with it. Matched on the ids
+  // alone, so an Undo naming the request by a URL nobody can fetch still counts.
+  const revoked = await revokeQuotes(
+    context.data.config.contentDir,
+    (record) => record.request === undone && record.actor === undoer,
+  );
+  await withdrawQuotes(context, revoked);
+  for (const { actor, quote } of revoked) await context.data.replies?.deleted(actor, quote);
 }
 
 /**
@@ -182,13 +179,13 @@ export async function handleDelete(context: SiteInboxContext, activity: Delete):
   if (actor === null || object === null) return;
 
   if (actor.href !== object.href) {
+    await context.data.replies?.deleted(actor.href, object.href);
     // A quote its author deleted is no longer one this site vouches for.
     const revoked = await revokeQuotes(
       context.data.config.contentDir,
       (record) => record.quote === object.href && record.actor === actor.href,
     );
     await withdrawQuotes(context, revoked);
-    await context.data.replies?.deleted(actor.href, object.href);
     return;
   }
 

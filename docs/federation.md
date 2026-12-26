@@ -702,6 +702,13 @@ An `Undo` of the `QuoteRequest`, or a `Delete` of the quoting post, removes the
 approval. Its URL then answers 404. A new approval sends the
 [Quotes notice](comments.md#being-told-about-one).
 
+A `quotes.json` that is not valid is read as holding no approvals, with a warning
+in the server's output that names the file. The quotes it approved are not shown
+until it is fixed. Pages, feeds, follows and the other users' quotes are not
+affected. The server never writes over the damaged file. A new quote of that
+user's posts is therefore not approved, and an `Undo` or a `Delete` that arrives
+in the meantime does not remove an approval from it.
+
 Mastodon keeps the copy of a post it fetched first. A post federated before the
 quote policy existed cannot be quoted until its followers receive an `Update`.
 Editing the post sends one. To update every announced post at once, run

@@ -10,8 +10,10 @@ import {
   withFileLock,
   writeFileAtomicallySync,
 } from '../files/atomic.ts';
+import { createCachedFile } from '../files/cached-file.ts';
 import { lockFileFor, withLockFile } from '../files/lock-file.ts';
 import type { User } from '../site/users.ts';
+import { messageOf } from '../util/errors.ts';
 import { actorId } from './actor.ts';
 import type { FederationContextData } from './federation.ts';
 import { federatedUsernames, userDirectory } from './records.ts';
@@ -63,21 +65,38 @@ export function readQuoteAuthorizations(
   contentDir: string,
   username: string,
 ): QuoteAuthorizationRecord[] {
-  const file = quotesFile(contentDir, username);
+  return parseQuotes(quotesFile(contentDir, username));
+}
+
+function parseQuotes(file: string): QuoteAuthorizationRecord[] {
   const source = readFileIfPresentSync(file);
   if (source === undefined) return [];
 
-  const parsed: unknown = JSON.parse(source);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(source);
+  } catch (error) {
+    throw new Error(`${file} could not be read as JSON: ${messageOf(error)}.`, { cause: error });
+  }
   if (!Array.isArray(parsed) || !parsed.every(isQuoteAuthorization)) {
     throw new Error(`${file} should be a list of quote approvals, one object per quote.`);
   }
   return parsed;
 }
 
-/** Every user's quote approvals, which is every quote the site vouches for. */
+const cache = createCachedFile<readonly QuoteAuthorizationRecord[]>(
+  parseQuotes,
+  'Its quotes are not shown, and nothing is written to it, until it is fixed.',
+);
+
+/**
+ * Every user's quote approvals, which is every quote the site vouches for. A
+ * damaged file is left out, with a warning, so it costs the pages its quotes and
+ * nothing else.
+ */
 export function readAllQuoteAuthorizations(contentDir: string): QuoteAuthorizationRecord[] {
-  return federatedUsernames(contentDir).flatMap((username) =>
-    readQuoteAuthorizations(contentDir, username),
+  return federatedUsernames(contentDir).flatMap(
+    (username) => cache.read(quotesFile(contentDir, username)) ?? [],
   );
 }
 
@@ -119,7 +138,8 @@ export async function authorizeQuote(
 /**
  * Withdraw every approval `taken` picks out, whichever user gave it: the quote
  * was deleted or its request undone, and a stamp for a quote that no longer
- * stands is one nobody should be shown.
+ * stands is one nobody should be shown. A damaged file is left as it is, and the
+ * other users' files are still gone through.
  */
 export async function revokeQuotes(
   contentDir: string,
@@ -130,7 +150,7 @@ export async function revokeQuotes(
     const file = quotesFile(contentDir, username);
     await withFileLock(file, async () => {
       // Most activities withdraw no quote, and those need no lock file.
-      if (!readQuoteAuthorizations(contentDir, username).some(taken)) return;
+      if (cache.read(file)?.some(taken) !== true) return;
       await withLockFile(lockFileFor(file), () => {
         const held = readQuoteAuthorizations(contentDir, username);
         const kept = held.filter((record) => !taken(record));
