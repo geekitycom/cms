@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.77.1](https://github.com/geekitycom/cms/compare/v0.77.0...v0.77.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **cms:** link syndication targets after the post's copies ([2f801a8](https://github.com/geekitycom/cms/commit/2f801a8e70b33e7e1b1cf2a437e9601ec2bc59a4))
+* **cms:** link syndication targets after the post's copies ([6c25ca6](https://github.com/geekitycom/cms/commit/6c25ca6345bd833caeb1efc4bb248aa427f415bc))
+* **cms:** record why an endpoint refused a webmention ([dfeb177](https://github.com/geekitycom/cms/commit/dfeb177b5282d2a26ee63832dafc28cd93515aa6))
+
 ## [0.77.0](https://github.com/geekitycom/cms/compare/v0.76.0...v0.77.0) (2026-12-21)
 
 
