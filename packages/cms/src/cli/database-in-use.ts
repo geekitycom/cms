@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
 import { databaseFile } from '../cache.ts';
+import { isServing } from '../supervisor/control.ts';
 
 /**
  * SQLite in WAL mode keeps a shared-memory file that every connection takes a
@@ -32,6 +33,16 @@ export function databaseInUse(dataDir: string): boolean {
   } finally {
     db.close();
   }
+}
+
+/**
+ * Whether a server holds the site: something has its database open, or a
+ * `geekity serve` answers, which it does while its worker is starting too.
+ * Both end with the process, so a crash leaves nothing behind to be read as a
+ * server.
+ */
+export async function siteInUse(dataDir: string): Promise<boolean> {
+  return databaseInUse(dataDir) || (await isServing(dataDir));
 }
 
 const SQLITE_BUSY = 5;

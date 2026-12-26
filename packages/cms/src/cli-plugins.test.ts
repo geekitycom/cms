@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs/promises';
+import net from 'node:net';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
 import { commentFileName } from './comments/records.ts';
+import { createCms } from './index.ts';
+import type { CommentRecord } from './store/admin-store.ts';
+import { controlSocketPath } from './supervisor/control.ts';
 import { cleanupTemporaryDirs, runCli, temporaryDir } from './__testing__/cli.ts';
 
 /**
@@ -37,7 +42,22 @@ async function siteWithPlugin(): Promise<string> {
             { name: 'times', value: '<n>', description: 'How many times to say it.' },
             { name: 'shout', description: 'Say it in capitals.' },
           ],
-          run({ args, options, site, write }) {
+          async run({ args, options, site, write }) {
+            if (args[0] === 'comment') {
+              await site.putComments('/2026/09/hello/', [
+                {
+                  id: 'cccccccccccccccc',
+                  source: 'comment',
+                  kind: 'reply',
+                  status: 'approved',
+                  author: { name: 'Grace', url: null, email: null, avatar: null },
+                  markdown: 'From the command.',
+                  submitted: '2026-09-02T10:00:00.000Z',
+                  inReplyTo: null,
+                  url: null,
+                },
+              ]);
+            }
             if (args[0] === 'fail') throw new Error('Echo was asked to fail.');
             const text = options.shout === true ? args.join(' ').toUpperCase() : args.join(' ');
             const times = Number(options.times ?? '1');
@@ -53,6 +73,30 @@ async function siteWithPlugin(): Promise<string> {
 `,
   );
   return directory;
+}
+
+function storedComment(id: string): CommentRecord {
+  return {
+    id,
+    source: 'comment',
+    kind: 'reply',
+    status: 'approved',
+    author: { name: 'Ada', url: null, email: null, avatar: null },
+    content: { markdown: 'Hi.', html: '<p>Hi.</p>\n' },
+    submitted: '2026-09-01T10:00:00.000Z',
+    addressHash: null,
+    inReplyTo: null,
+    url: null,
+    notify: false,
+  };
+}
+
+/** A comment file as a version that named them by slug and kept other ids wrote it. */
+function slugNamedComments(): { post: string; comments: CommentRecord[] } {
+  return {
+    post: '/2026/09/other/',
+    comments: [storedComment('https://blog.example/?p=1#comment-2')],
+  };
 }
 
 describe('a plugin command', () => {
@@ -117,6 +161,57 @@ describe('a plugin command', () => {
       held.comments.map((comment) => comment.id),
       [createHash('sha256').update(old).digest('hex').slice(0, 16)],
     );
+  });
+
+  it('leaves the comment migrations and the index to a server holding the site, and still writes comments', async () => {
+    const directory = await siteWithPlugin();
+    const contentDir = path.join(directory, 'content');
+    const folder = path.join(contentDir, '_data', 'comments');
+    const cms = createCms({ contentDir, dataDir: path.join(directory, 'data'), watch: false });
+    try {
+      await fs.mkdir(folder, { recursive: true });
+      const unmigrated = path.join(folder, 'other.json');
+      const source = JSON.stringify(slugNamedComments());
+      await fs.writeFile(unmigrated, source);
+      const beingSaved = cms.admin.putComment({
+        ...storedComment('dddddddddddddddd'),
+        permalink: '/2026/09/hello/',
+      });
+
+      const run = await runCli(['echo', 'loud', 'comment'], directory);
+
+      assert.equal(run.code, 0, run.stderr);
+      assert.equal(await fs.readFile(unmigrated, 'utf8'), source);
+      assert.deepEqual((await fs.readdir(folder)).sort(), [
+        commentFileName('/2026/09/hello/'),
+        'other.json',
+      ]);
+      assert.deepEqual(
+        cms.admin.listCommentsFor('/2026/09/hello/').map(({ id }) => id),
+        [beingSaved.id, 'cccccccccccccccc'],
+      );
+    } finally {
+      await cms.close();
+    }
+  });
+
+  it('leaves the comment migrations to a supervisor whose worker is not up yet', async () => {
+    const directory = await siteWithPlugin();
+    const folder = path.join(directory, 'content', '_data', 'comments');
+    await fs.mkdir(folder, { recursive: true });
+    await fs.writeFile(path.join(folder, 'other.json'), JSON.stringify(slugNamedComments()));
+    const supervisor = net.createServer((socket) => socket.end());
+    supervisor.listen(controlSocketPath(path.join(await fs.realpath(directory), 'data')));
+    await once(supervisor, 'listening');
+    try {
+      const run = await runCli(['echo', 'loud', 'hi'], directory);
+
+      assert.equal(run.code, 0, run.stderr);
+      assert.deepEqual(await fs.readdir(folder), ['other.json']);
+    } finally {
+      supervisor.close();
+      await once(supervisor, 'close');
+    }
   });
 
   it('reads the settings a boot would move out of site.json', async () => {

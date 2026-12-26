@@ -70,6 +70,26 @@ is not shown or indexed. Every write to that post keeps it in the file,
 unchanged, after the comments it can read, and keeps the email `data/` holds
 under its `id`. Add the missing field to bring it back.
 
+### Writing comments from a command
+
+A plugin command such as `geekity import wordpress` can write comments
+while the site is running. The command and the server take turns on each file.
+A writer creates `<file>.lock` beside the comment file, reads the file, writes
+it, updates the index and removes the lock. The other writer waits until the
+lock is gone. If a process stops without removing its lock, the next writer
+removes it: at once when the process has ended, or when the lock is 10 seconds
+old.
+
+A write to the database waits up to 5 seconds for another process to finish its
+own write, and then fails.
+
+If no server is running, the command first does the boot steps above: it moves
+emails out of comment files, gives old comments their keys, renames old files
+and reads the files into the index. If a server is running, the command skips
+these steps, because the server did them when it started. To have a hand edit
+read into the index of a running site, restart the site or use
+[**Tools > Content index**](content.md#rebuilding-the-index-from-the-admin).
+
 ### Keys
 
 Every comment has one key of 16 lowercase hex digits (decision-51). The key is

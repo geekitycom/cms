@@ -24,7 +24,11 @@ import { isWebUrl } from '../content/enclosure.ts';
 import { rsvpValue } from '../content/rsvp.ts';
 import type { RsvpValue } from '../content/rsvp.ts';
 import type { DocumentLookup } from '../content/store.ts';
-import { readFileIfPresentSync, withFileLock, writeFileAtomicallySync } from '../files/atomic.ts';
+import {
+  readFileIfPresentSync,
+  withCrossProcessLock,
+  writeFileAtomicallySync,
+} from '../files/atomic.ts';
 import { COMMENT_EMAILS, dataPath } from '../files/data-files.ts';
 import { messageOf } from '../util/errors.ts';
 import { nonEmptyStringOrNull } from '../util/forms.ts';
@@ -44,7 +48,8 @@ import { isKey } from '../content/guids.ts';
  *
  * The two rules `federation/records.ts` follows apply here for the same
  * reasons, and are why every writer in this module goes through
- * {@link withFileLock}:
+ * {@link withCrossProcessLock}, which a plugin's command and the server
+ * beside it both take:
  *
  * - **The file first, the index inside the same step.** Two comments arriving
  *   at once cannot leave the index saying something the file does not.
@@ -443,7 +448,7 @@ export async function addComment(
   const stored: PostComment = { ...commentRecordOf(comment), permalink };
   const elsewhere = heldElsewhere(records, permalink, [stored]);
 
-  await withFileLock(commentsFile(records.contentDir, permalink), () => {
+  await withCrossProcessLock(commentsFile(records.contentDir, permalink), () => {
     const held = readPost(records, permalink);
     writePost(records, permalink, [...held.comments, stored], held.uninterpreted);
     records.admin.putComment(stored);
@@ -461,7 +466,7 @@ export async function putComments(
   const comments = given.map((comment) => ({ ...comment, author: withWebLinks(comment.author) }));
   const elsewhere = heldElsewhere(records, permalink, comments);
 
-  await withFileLock(commentsFile(records.contentDir, permalink), () => {
+  await withCrossProcessLock(commentsFile(records.contentDir, permalink), () => {
     const held = readPost(records, permalink);
     const next = [...held.comments];
     for (const comment of comments) {
@@ -496,7 +501,7 @@ async function takeOffOtherPosts(
   elsewhere: ReadonlyMap<string, ReadonlySet<string>>,
 ): Promise<void> {
   for (const [permalink, ids] of elsewhere) {
-    await withFileLock(commentsFile(records.contentDir, permalink), () => {
+    await withCrossProcessLock(commentsFile(records.contentDir, permalink), () => {
       const held = readPost(records, permalink);
       const next = held.comments.filter((comment) => !ids.has(comment.id));
       if (next.length === held.comments.length) return;
@@ -517,7 +522,7 @@ export async function renameComments(
 ): Promise<void> {
   const file = commentsFile(records.contentDir, permalink);
 
-  await withFileLock(file, () => {
+  await withCrossProcessLock(file, () => {
     const held = readPost(records, permalink);
     const ids = new Set(held.comments.map((comment) => comment.id));
     const moved = new Map([...renames].filter(([from, to]) => from !== to && ids.has(from)));
@@ -597,7 +602,7 @@ export async function updateComment(
 
   const file = commentsFile(records.contentDir, known.permalink);
 
-  return await withFileLock(file, () => {
+  return await withCrossProcessLock(file, () => {
     const { comments: held, uninterpreted } = readPost(records, known.permalink);
     const at = held.findIndex((entry) => entry.id === id);
     if (at === -1) return undefined;
@@ -646,7 +651,7 @@ export async function deleteComment(records: CommentRecords, id: string): Promis
 
   const file = commentsFile(records.contentDir, known.permalink);
 
-  return await withFileLock(file, () => {
+  return await withCrossProcessLock(file, () => {
     const { comments: held, uninterpreted } = readPost(records, known.permalink);
     const next = held.filter((entry) => entry.id !== id);
     if (next.length !== held.length) {
@@ -677,7 +682,7 @@ export async function rewriteComments(
 ): Promise<string[]> {
   const file = commentsFile(records.contentDir, permalink);
 
-  return await withFileLock(file, () => {
+  return await withCrossProcessLock(file, () => {
     const held = readPost(records, permalink);
     const changed: PostComment[] = [];
     const next = held.comments.map((entry) => {
@@ -743,8 +748,8 @@ async function follow(
     commentsFile(records.contentDir, from),
     commentsFile(records.contentDir, to),
   ].sort();
-  await withFileLock(first, () =>
-    withFileLock(second, () => {
+  await withCrossProcessLock(first, () =>
+    withCrossProcessLock(second, () => {
       moveComments(records, from, to);
     }),
   );
@@ -827,7 +832,9 @@ export interface CommentIndexReport {
  * rest costs a site nothing.
  *
  * Exported so `geekity rebuild` can call the very function boot calls, and
- * synchronous because both callers are.
+ * synchronous because both callers are. It takes no lock, so it runs only in
+ * the process that holds the site: a comment another process saved between the
+ * read and the write would be left out of the index.
  */
 export function rebuildCommentIndexes(records: CommentRecords): CommentIndexReport {
   const comments: PostComment[] = [];

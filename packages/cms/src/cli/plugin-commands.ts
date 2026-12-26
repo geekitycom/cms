@@ -7,6 +7,7 @@ import { createSettings } from '../site/namespace.ts';
 import { configFlag, leadingWords, withoutConfig } from './args.ts';
 import type { CoreCommand } from './args.ts';
 import { COMMANDS } from './commands.ts';
+import { siteInUse } from './database-in-use.ts';
 import { readOption } from './options.ts';
 import type { OptionSpec } from './options.ts';
 import { loadSitePlugins } from './site-plugins.ts';
@@ -64,17 +65,22 @@ export async function pluginCommand(argv: readonly string[]): Promise<number> {
   const { rebuildCommentIndexes } = await import('../comments/records.ts');
   const { createSiteDataSource, permalinkBases } = await import('../theme/site-data.ts');
   const { pluginSite } = await import('../plugins/site.ts');
+  // Asked before this process opens the database itself.
+  const served = await siteInUse(config.dataDir);
   const adminDb = openAdminDatabase(config.dataDir, config.now);
   migrateUsersToFile(adminDb, config.dataDir);
   const admin = adminStoreOwning(adminDb, databaseFile(config.dataDir), config.now);
   const comments = { admin, contentDir: config.contentDir, dataDir: config.dataDir };
-  migrateCommentEmails(comments);
-  migrateCommentKeys(comments);
-  migrateCommentFiles(comments, {
-    now: config.now(),
-    wikiBase: permalinkBases(createSiteDataSource(config).read()).wiki,
-  });
-  rebuildCommentIndexes(comments);
+  // These take no lock, and a server did them when it started.
+  if (!served) {
+    migrateCommentEmails(comments);
+    migrateCommentKeys(comments);
+    migrateCommentFiles(comments, {
+      now: config.now(),
+      wikiBase: permalinkBases(createSiteDataSource(config).read()).wiki,
+    });
+    rebuildCommentIndexes(comments);
+  }
   try {
     return await found.command.run({
       args,

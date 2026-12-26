@@ -237,6 +237,20 @@ describe('applyMigrations', () => {
 });
 
 describe('openDatabase', () => {
+  it('waits for a write another process has under way instead of failing at once', async () => {
+    const db = openDatabase({
+      dataDir: await dataDir(),
+      ledger: 'migrations',
+      migrations: SHIPPED,
+      now: systemClock,
+    });
+    try {
+      assert.deepEqual({ ...db.prepare('PRAGMA busy_timeout').get() }, { timeout: 5000 });
+    } finally {
+      db.close();
+    }
+  });
+
   it('creates the data directory and the database under it', async () => {
     const dir = path.join(await dataDir(), 'nested', 'data');
 

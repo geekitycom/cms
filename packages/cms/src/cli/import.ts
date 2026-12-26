@@ -4,9 +4,8 @@ import { loadConfig, settleConfig } from '../config-loader.ts';
 import { resolveConfig } from '../config.ts';
 import { ownManifest } from '../init.ts';
 import { createSettings } from '../site/namespace.ts';
-import { isServing } from '../supervisor/control.ts';
 import type { ParsedArgs } from './args.ts';
-import { databaseInUse } from './database-in-use.ts';
+import { siteInUse } from './database-in-use.ts';
 import { count } from './format.ts';
 import { rebuildDatabase } from './rebuild.ts';
 import { setOrThrow } from './settings.ts';
@@ -26,7 +25,7 @@ export async function importCommand({ args, configPath, flags }: ParsedArgs): Pr
     watch: false,
   });
   const { contentDir, dataDir } = unsettled;
-  if (databaseInUse(dataDir) || (await isServing(dataDir))) {
+  if (await siteInUse(dataDir)) {
     process.stderr.write(
       `The site is running: ${dataDir} is in use. Stop it and run geekity import again.\n`,
     );

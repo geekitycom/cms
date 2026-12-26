@@ -148,17 +148,14 @@ export function updateFileAtomically(
   produce: ProduceFileContents,
   options: WriteFileAtomicallyOptions = {},
 ): Promise<void> {
-  return withFileLock(file, async () => {
-    assertWritable(file);
-    await withLockFile(lockFileFor(file), async () => {
-      let current: string | undefined;
-      try {
-        current = await readFile(file, 'utf8');
-      } catch (error) {
-        if (!isAbsent(error)) throw error;
-      }
-      await write(file, await produce(current), options);
-    });
+  return withCrossProcessLock(file, async () => {
+    let current: string | undefined;
+    try {
+      current = await readFile(file, 'utf8');
+    } catch (error) {
+      if (!isAbsent(error)) throw error;
+    }
+    await write(file, await produce(current), options);
   });
 }
 
@@ -182,6 +179,19 @@ export function updateFileAtomically(
  */
 export function withFileLock<T>(file: string, task: () => T | Promise<T>): Promise<T> {
   return enqueue(file, async () => await task());
+}
+
+/**
+ * {@link withFileLock} for a file that a command writes beside the server: the
+ * task also has the lock file beside the path, so no other process that takes
+ * it is in its own task at the same time. A task that writes two files takes
+ * both locks in the order of their paths.
+ */
+export function withCrossProcessLock<T>(file: string, task: () => T | Promise<T>): Promise<T> {
+  return withFileLock(file, async () => {
+    assertWritable(file);
+    return await withLockFile(lockFileFor(file), async () => await task());
+  });
 }
 
 /**

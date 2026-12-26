@@ -30,6 +30,11 @@ under _Plugin commands_. They run whether or not the plugin is enabled, and
 this includes a plugin in the plugins folder. [Plugins and hooks](plugins.md)
 describes `geekity plugin add` and how to write a plugin.
 
+A plugin command can run while the site is running. If it writes comments, it
+[takes turns with the server](comments.md#writing-comments-from-a-command). Run
+it in the server's container, with `docker compose exec`. A command in another
+container cannot tell whether the server that holds a file's lock is alive.
+
 These commands take `--config <file>`: `serve`, `sync`, `rebuild`, `resend`,
 `maintenance`, `dev-mode`, `gemini`, `settings`, `strip-metadata`, `export`, `import`, `user add`, `user password`, `plugin` and every
 plugin command. Without the option, they look in the working directory for
