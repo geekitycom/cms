@@ -157,7 +157,8 @@ export interface PluginSite {
   comments(permalink: string): PluginPostComments;
   /**
    * Write comments onto the post at a permalink: each in place of the one
-   * with its id, or after the last. No other comment changes or moves. The
+   * with its id, or after the last. One the site holds on another post moves
+   * here, and no other comment changes or moves. The
    * site renders each one's Markdown through its comment profile and keeps an
    * email only in `data/`. Nobody is told: no notice, digest or delivery.
    */
@@ -178,7 +179,7 @@ export interface PluginSite {
 
 /** What {@link PluginSite.comments} reads. */
 export interface PluginPostComments {
-  /** The comment file, relative to the content directory, such as `_data/comments/hello.json`. */
+  /** The comment file, relative to the content directory, named after the permalink. */
   readonly file: string;
   readonly comments: readonly PluginComment[];
 }

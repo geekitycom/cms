@@ -72,7 +72,7 @@ import { aliasSlugsOf, distinctAliases } from './wiki-aliases.ts';
 export interface SiteRecords {
   readonly users: () => readonly AuthorUser[];
   readonly syndicationTargets: () => readonly SyndicationTarget[];
-  readonly hasComments: (slug: string) => boolean;
+  readonly hasComments: (permalink: string) => boolean;
 }
 
 export interface WriteConfig {
@@ -724,7 +724,7 @@ function promisedDocument(
 ): Document | undefined {
   if (document === undefined) return undefined;
   const announced = document.activitypub?.published !== undefined;
-  const answered = site.hasComments(document.slug);
+  const answered = site.hasComments(document.permalink);
   return isServed(document, site.store.now()) || announced || answered ? document : undefined;
 }
 

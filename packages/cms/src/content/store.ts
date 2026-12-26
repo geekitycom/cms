@@ -81,6 +81,8 @@ export interface DocumentLookup {
    * years, so the newest match wins.
    */
   getBySlug(slug: string): Document | undefined;
+  /** Every document with this slug, newest first (drafts and the trash included). */
+  listBySlug(slug: string): Document[];
 }
 
 /** A span of time as UTC instants, the end left out. */

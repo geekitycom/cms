@@ -285,7 +285,7 @@ export async function verifyWebmention(
 
 async function verifyAndStore(options: VerifyWebmentionOptions): Promise<WebmentionOutcome> {
   const { incoming, records, now } = options;
-  const held = heldWebmention(records, incoming.document.slug, incoming.source);
+  const held = heldWebmention(records, incoming.document.permalink, incoming.source);
 
   const fetched = await readSource(incoming.source, options.lookup);
   if (fetched.kind === 'unreachable') {
@@ -346,7 +346,6 @@ async function verifyAndStore(options: VerifyWebmentionOptions): Promise<Webment
       : paragraph(text);
 
   const proposed: ProposedComment = {
-    slug: incoming.document.slug,
     permalink: incoming.document.permalink,
     source: 'webmention',
     kind,
@@ -482,8 +481,8 @@ async function dropCarried(
   kept: ReadonlySet<string>,
 ): Promise<void> {
   const { records, incoming } = options;
-  const slug = incoming.document.slug;
-  for (const comment of records.admin.listCommentsFor(slug)) {
+  const permalink = incoming.document.permalink;
+  for (const comment of records.admin.listCommentsFor(permalink)) {
     const carriers = carriersOf(comment);
     if (kept.has(comment.id) || !carriers.includes(incoming.source)) continue;
     const others = carriers.filter((page) => page !== incoming.source);
@@ -491,7 +490,7 @@ async function dropCarried(
     if (heir === undefined) {
       await deleteComment(records, comment.id);
     } else if (comment.via === incoming.source) {
-      const parent = heldWebmention(records, slug, heir)?.id ?? comment.inReplyTo;
+      const parent = heldWebmention(records, permalink, heir)?.id ?? comment.inReplyTo;
       await updateComment(records, comment.id, {
         via: heir,
         carriers: others,
@@ -511,7 +510,6 @@ function carriedComment(
 ): ProposedComment {
   const { incoming } = options;
   return {
-    slug: incoming.document.slug,
     permalink: incoming.document.permalink,
     source: 'webmention',
     kind: 'reply',
@@ -525,7 +523,7 @@ function carriedComment(
     },
     submitted:
       reply.published ??
-      heldWebmention(options.records, incoming.document.slug, reply.url)?.submitted ??
+      heldWebmention(options.records, incoming.document.permalink, reply.url)?.submitted ??
       options.now.toISOString(),
     inReplyTo: parent,
     url: reply.url,

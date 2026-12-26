@@ -637,6 +637,14 @@ export const MIGRATIONS: readonly Migration[] = [
       ) WITHOUT ROWID;
     `,
   },
+  {
+    version: 35,
+    sql: `
+      DROP INDEX comments_slug;
+      ALTER TABLE comments DROP COLUMN slug;
+      CREATE INDEX comments_permalink ON comments (permalink, submitted_at);
+    `,
+  },
 ];
 
 export function openAdminDatabase(dataDir: string, now: Clock): DatabaseSync {

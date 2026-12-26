@@ -248,7 +248,7 @@ function repliesTo(context: Reading, key: string): RepliesOf | undefined {
 
   const comment = context.admin.getComment(key);
   if (comment !== undefined) {
-    const post = context.store.getBySlug(comment.slug);
+    const post = context.store.getByPermalink(comment.permalink);
     return post === undefined ? undefined : repliesIn(context, post, key);
   }
 
@@ -405,7 +405,7 @@ function siteConversation(context: Reading, limit: number): SiteInteraction[] {
     status: 'approved',
     limit: limit * OVERSCAN,
   })) {
-    const post = context.store.getBySlug(stored.slug);
+    const post = context.store.getByPermalink(stored.permalink);
     if (!shown(post)) continue;
     const entry = placedOn(post).get(stored.id);
     if (entry !== undefined) said.push({ ...entry, post });

@@ -18,7 +18,6 @@ import {
   renameComments,
 } from '../comments/records.ts';
 import type { ResolvedConfig } from '../config.ts';
-import { slugForPermalink } from '../content/parser.ts';
 import { readFileIfPresentSync } from '../files/atomic.ts';
 import { actorKeyFile, loadActorKeyPairs, writeActorKeyFile } from '../federation/keys.ts';
 import { addFollower, readFollowers } from '../federation/records.ts';
@@ -79,36 +78,27 @@ export function pluginSite(options: { admin: AdminStore; config: ResolvedConfig 
     },
 
     comments(permalink) {
-      const slug = postSlug(permalink);
       return {
-        file: path.relative(contentDir, commentsFile(contentDir, slug)).split(path.sep).join('/'),
-        comments: readComments({ contentDir, dataDir }, slug).map(pluginCommentOf),
+        file: path
+          .relative(contentDir, commentsFile(contentDir, permalink))
+          .split(path.sep)
+          .join('/'),
+        comments: readComments({ contentDir, dataDir }, permalink).map(pluginCommentOf),
       };
     },
 
     async putComments(permalink, comments) {
-      await putComments(
-        { admin, contentDir, dataDir },
-        postSlug(permalink),
-        permalink,
-        comments.map(commentRecordOf),
-      );
+      await putComments({ admin, contentDir, dataDir }, permalink, comments.map(commentRecordOf));
     },
 
     async renameComments(permalink, renames) {
-      await renameComments({ admin, contentDir, dataDir }, postSlug(permalink), renames);
+      await renameComments({ admin, contentDir, dataDir }, permalink, renames);
     },
 
     async removeComment(id) {
       return await deleteComment({ admin, contentDir, dataDir }, id);
     },
   };
-}
-
-function postSlug(permalink: string): string {
-  const slug = slugForPermalink(permalink);
-  if (slug === undefined) throw new Error(`${permalink} names no post a comment can be on.`);
-  return slug;
 }
 
 function pluginCommentOf(comment: CommentRecord): PluginComment {

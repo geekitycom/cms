@@ -8,7 +8,7 @@ import { leakedSecrets, pngWithMetadata } from '../__testing__/metadata.ts';
 import { readFollowerChanges } from '../federation/follower-history.ts';
 import { openAdminStore } from '../store/admin-store.ts';
 import type { AdminStore } from '../store/admin-store.ts';
-import { addComment } from '../comments/records.ts';
+import { addComment, commentFileName } from '../comments/records.ts';
 import { resolveConfig } from '../config.ts';
 import { definePlugin, HOST_API_VERSION } from '../plugin.ts';
 import type { PluginComment, PluginHost, PluginSite } from '../plugin.ts';
@@ -108,6 +108,8 @@ describe('PluginSite.checkUpload', () => {
   });
 });
 
+const HELLO_FILE = commentFileName('/2026/09/hello/');
+
 function imported(overrides: Partial<PluginComment> = {}): PluginComment {
   return {
     id: '0000000000007003',
@@ -142,7 +144,7 @@ describe('PluginSite.putComments and PluginSite.comments', () => {
       }),
     ]);
 
-    const file = path.join(contentDir, '_data', 'comments', 'i-%E2%99%A5-rss.json');
+    const file = path.join(contentDir, '_data', 'comments', '2026-07-i-rss-42b19e35ee9d0742.json');
     const held = JSON.parse(await readFile(file, 'utf8')) as {
       post: string;
       comments: { id: string; source: string; content: { html: string } }[];
@@ -161,13 +163,13 @@ describe('PluginSite.putComments and PluginSite.comments', () => {
     );
     assert.doesNotMatch(await readFile(file, 'utf8'), /ada@example\.com/);
     assert.match(
-      await readFile(path.join(dataDir, 'comments', 'i-%E2%99%A5-rss.json'), 'utf8'),
+      await readFile(path.join(dataDir, 'comments', '2026-07-i-rss-42b19e35ee9d0742.json'), 'utf8'),
       /ada@example\.com/,
     );
-    assert.equal(admin.listCommentsFor('i-♥-rss').length, 2, 'the index holds them');
+    assert.equal(admin.listCommentsFor('/2026/07/i-♥-rss/').length, 2, 'the index holds them');
 
     const read = plugin.comments('/2026/07/i-♥-rss/');
-    assert.equal(read.file, '_data/comments/i-%E2%99%A5-rss.json');
+    assert.equal(read.file, '_data/comments/2026-07-i-rss-42b19e35ee9d0742.json');
     assert.deepEqual(read.comments, [
       imported(),
       imported({
@@ -200,7 +202,6 @@ describe('PluginSite.putComments and PluginSite.comments', () => {
     const live = await addComment(
       { admin, contentDir, dataDir },
       {
-        slug: 'hello',
         permalink: '/2026/09/hello/',
         source: 'comment',
         kind: 'reply',
@@ -214,7 +215,7 @@ describe('PluginSite.putComments and PluginSite.comments', () => {
         notify: false,
       },
     );
-    const file = path.join(contentDir, '_data', 'comments', 'hello.json');
+    const file = path.join(contentDir, '_data', 'comments', HELLO_FILE);
     const liveEntry = (JSON.parse(await readFile(file, 'utf8')) as { comments: unknown[] })
       .comments[1];
 
@@ -260,14 +261,14 @@ describe('PluginSite.putComments and PluginSite.comments', () => {
       ],
     );
     assert.equal(admin.getComment('0000000000007003'), undefined);
-    assert.equal(admin.getComment('aaaaaaaaaaaaaaaa')?.slug, 'hello');
+    assert.equal(admin.getComment('aaaaaaaaaaaaaaaa')?.permalink, '/2026/09/hello/');
     assert.equal(admin.getComment('0000000000007004')?.inReplyTo, 'aaaaaaaaaaaaaaaa');
 
-    const file = path.join(contentDir, '_data', 'comments', 'hello.json');
+    const file = path.join(contentDir, '_data', 'comments', HELLO_FILE);
     const before = await readFile(file, 'utf8');
     await assert.rejects(
       plugin.renameComments('/2026/09/hello/', new Map([['0000000000007004', '0000000000007005']])),
-      /hello\.json: comment "0000000000007004" cannot take id "0000000000007005"/,
+      /2026-09-hello-[0-9a-f]{16}\.json: comment "0000000000007004" cannot take id "0000000000007005"/,
     );
     assert.equal(await readFile(file, 'utf8'), before);
   });
@@ -290,7 +291,7 @@ describe('PluginSite.putComments and PluginSite.comments', () => {
     );
     assert.equal(admin.getComment('0000000000007003'), undefined);
     assert.doesNotMatch(
-      await readFile(path.join(dataDir, 'comments', 'hello.json'), 'utf8'),
+      await readFile(path.join(dataDir, 'comments', HELLO_FILE), 'utf8'),
       /ada@example\.com/,
     );
     assert.equal(await plugin.removeComment('0000000000007003'), false);

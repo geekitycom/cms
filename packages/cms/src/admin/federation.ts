@@ -446,6 +446,7 @@ export function deliveryRows(
     return {
       post: {
         slug: document.slug,
+        permalink: document.permalink,
         title: postLabel(document, context.cited),
         editUrl: documentEditorPath(POST_SCREENS, document),
         inThread: false,
@@ -591,6 +592,7 @@ export type ReplyVia =
 /** One of the site's posts, as an inbound activity or a delivery names it. */
 export interface LocalPost {
   readonly slug: string;
+  readonly permalink: string;
   /** The post's title, or its slug when the file is no longer there. */
   readonly title: string;
   /** Where its editor is. */
@@ -727,6 +729,7 @@ export function localPosts(
 
     return {
       slug: document.slug,
+      permalink: document.permalink,
       title: postLabel(document, cited),
       editUrl: documentEditorPath(POST_SCREENS, document),
       inThread: own === undefined,

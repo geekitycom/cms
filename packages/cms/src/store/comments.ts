@@ -283,19 +283,17 @@ export function stringListOf(value: unknown): string[] | undefined {
 /**
  * A {@link CommentRecord} with the post it is on.
  *
- * The file it lives in is named after the post's slug and records the post's
- * permalink, so both are facts of the file rather than of the entry; the index
- * carries them on the row because a query by id has no file to read them from.
+ * The permalink names the post, and the file the comment lives in is named
+ * after it. It is a fact of the file rather than of the entry; the index
+ * carries it on the row because a query by id has no file to read it from.
  */
 export interface PostComment extends CommentRecord {
-  /** The post's slug, which names the file the comment lives in. */
-  slug: string;
-  /** That post's permalink, for the moderation screen and the feeds. */
+  /** The post's permalink. */
   permalink: string;
 }
 
 export interface CommentCount {
-  readonly slug: string;
+  readonly permalink: string;
   readonly source: Exclude<CommentSource, 'activitypub'>;
   readonly count: number;
 }
@@ -308,7 +306,7 @@ export interface ListCommentsOptions extends ListPageOptions {
 
 export interface CommentStore {
   /** One post's comments, oldest first, whatever status they are at. */
-  listCommentsFor(slug: string): PostComment[];
+  listCommentsFor(permalink: string): PostComment[];
   /**
    * Comments across the site, newest first, optionally of one status and one
    * page of them. What the moderation screen and the site-wide feed read.
@@ -352,7 +350,7 @@ export function openCommentStore(
 ): CommentStore {
   const statements = {
     listCommentsFor: db.prepare(`
-      SELECT * FROM comments WHERE slug = ? ORDER BY submitted_at, id
+      SELECT * FROM comments WHERE permalink = ? ORDER BY submitted_at, id
     `),
     latestComments: db.prepare(`
       SELECT * FROM comments WHERE status != 'spam' AND source != 'activitypub'
@@ -360,9 +358,9 @@ export function openCommentStore(
       LIMIT ?
     `),
     approvedCommentCounts: db.prepare(`
-      SELECT slug, source, COUNT(*) AS count FROM comments
+      SELECT permalink, source, COUNT(*) AS count FROM comments
       WHERE status = 'approved' AND source != 'activitypub' AND submitted_at >= ?
-      GROUP BY slug, source
+      GROUP BY permalink, source
     `),
     commentById: db.prepare('SELECT * FROM comments WHERE id = ?'),
     commentsAt: db.prepare('SELECT * FROM comments WHERE url = ? ORDER BY submitted_at'),
@@ -383,13 +381,12 @@ export function openCommentStore(
     `),
     putComment: db.prepare(`
       INSERT INTO comments (
-        id, slug, permalink, source, kind, status,
+        id, permalink, source, kind, status,
         author_name, author_url, author_email,
         markdown, html, submitted_at, address_hash, in_reply_to, url, author_avatar, notify,
         redacted, rsvp, via, carriers, migrated, origin, user, actor
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO UPDATE SET
-        slug = excluded.slug,
         permalink = excluded.permalink,
         source = excluded.source,
         kind = excluded.kind,
@@ -418,8 +415,8 @@ export function openCommentStore(
     clearComments: db.prepare('DELETE FROM comments'),
   };
   return {
-    listCommentsFor(slug) {
-      return allRows(statements.listCommentsFor, toComment, slug);
+    listCommentsFor(permalink) {
+      return allRows(statements.listCommentsFor, toComment, permalink);
     },
 
     listComments(options = {}) {
@@ -453,7 +450,7 @@ export function openCommentStore(
       return allRows(
         statements.approvedCommentCounts,
         (row) => ({
-          slug: String(row['slug']),
+          permalink: String(row['permalink']),
           source: row['source'] === 'webmention' ? 'webmention' : 'comment',
           count: Number(row['count']),
         }),
@@ -482,7 +479,7 @@ export function openCommentStore(
       statements.putComment.run(...commentColumns(comment));
       written({
         kind: 'comment',
-        slug: comment.slug,
+        permalink: comment.permalink,
         id: comment.id,
         approved: comment.status === 'approved' && before !== 'approved',
       });
@@ -490,9 +487,9 @@ export function openCommentStore(
     },
 
     deleteComment(id) {
-      const slug = getRow(statements.commentById, (row) => String(row['slug']), id);
+      const permalink = getRow(statements.commentById, (row) => String(row['permalink']), id);
       const deleted = statements.deleteComment.run(id).changes > 0;
-      if (slug !== undefined) written({ kind: 'comment', slug, id, approved: false });
+      if (permalink !== undefined) written({ kind: 'comment', permalink, id, approved: false });
       return deleted;
     },
 
@@ -510,7 +507,6 @@ export function openCommentStore(
 function toComment(row: Row): PostComment {
   return {
     id: String(row['id']),
-    slug: String(row['slug']),
     permalink: String(row['permalink']),
     source: oneOf(row['source'], COMMENT_SOURCES, 'comment'),
     kind: oneOf(row['kind'], COMMENT_KINDS, 'reply'),
@@ -575,7 +571,6 @@ function commentStatus(value: unknown): CommentStatus {
 function commentColumns(comment: PostComment): (string | number | null)[] {
   return [
     comment.id,
-    comment.slug,
     comment.permalink,
     comment.source,
     comment.kind,

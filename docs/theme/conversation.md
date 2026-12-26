@@ -235,13 +235,13 @@ tells the visitor why there is no form.
 An Eleventy build of the same content gets the same data from the same files.
 `docs/eleventy.config.example.js` adds a `conversation` filter over
 `federation.inbox`. It puts the post's ActivityPub id on the context as
-`activityStreams` and its slug as `geekitySlug`. A layout reads:
+`activityStreams` and its permalink as `geekityPermalink`. A layout reads:
 
 ```njk
-{% set conversation = federation.inbox | conversation(activityStreams, geekitySlug) %}
+{% set conversation = federation.inbox | conversation(activityStreams, geekityPermalink) %}
 ```
 
-Then it loops over the same keys as above. The slug names the post's comment
+Then it loops over the same keys as above. The permalink names the post's comment
 file under `content/_data/comments/`. Backlog doc-6 documents the format. Two
 things differ:
 

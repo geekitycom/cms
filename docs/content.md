@@ -102,15 +102,15 @@ Nothing else needs either.
 `content/` holds what the site publishes. Keep it in git. An Eleventy build of
 the same directory reads all of it, and everything in it is public.
 
-| Path                                                 | What it holds                                                    |
-| ---------------------------------------------------- | ---------------------------------------------------------------- |
-| `content/posts/`, `content/pages/`, `content/wiki/`  | The Markdown documents, `_trash/` included.                      |
-| `content/uploads/`                                   | Uploaded files, with their location and camera metadata removed. |
-| `content/_data/site.json`                            | Every site setting.                                              |
-| `content/_data/media.json`                           | The media library's alt text, keyed by upload.                   |
-| `content/_data/federation/{username}/followers.json` | Who follows that user.                                           |
-| `content/_data/federation/inbox/{yyyy}-{mm}.jsonl`   | Every activity the inbox received, one per line.                 |
-| `content/_data/comments/{slug}.json`                 | Every comment left on that post, in every moderation state.      |
+| Path                                                 | What it holds                                                                                               |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `content/posts/`, `content/pages/`, `content/wiki/`  | The Markdown documents, `_trash/` included.                                                                 |
+| `content/uploads/`                                   | Uploaded files, with their location and camera metadata removed.                                            |
+| `content/_data/site.json`                            | Every site setting.                                                                                         |
+| `content/_data/media.json`                           | The media library's alt text, keyed by upload.                                                              |
+| `content/_data/federation/{username}/followers.json` | Who follows that user.                                                                                      |
+| `content/_data/federation/inbox/{yyyy}-{mm}.jsonl`   | Every activity the inbox received, one per line.                                                            |
+| `content/_data/comments/{name}.json`                 | Every comment left on one post, in every moderation state. [Comments](comments.md#comments) gives the name. |
 
 `data/` is private. It is gitignored. Copy it somewhere safe.
 
@@ -121,7 +121,7 @@ the same directory reads all of it, and everything in it is public.
 | `data/locations.json`            | Where each post was written, keyed by permalink. It is never in `content/`, so a public repository never holds it (decision-29). Mode `0600`.                                                  |
 | `data/kept-properties.json`      | The Micropub properties a post was sent that the site does not understand, such as an `itinerary`, keyed by permalink (decision-27). Mode `0600`.                                              |
 | `data/comment-salt`              | The salt that hides commenters' IP addresses in the published comment files. Mode `0600`.                                                                                                      |
-| `data/comments/{slug}.json`      | The emails of that post's commenters, and whether each asked to hear about replies, keyed by comment id. Mode `0600`.                                                                          |
+| `data/comments/{name}.json`      | The emails of one post's commenters, and whether each asked to hear about replies, keyed by comment id. Mode `0600`.                                                                           |
 | `data/akismet.json`              | The Akismet key, and the last `verify-key` result for it. Mode `0600`.                                                                                                                         |
 | `data/mail.json`                 | The mail credential: a Brevo API key, an SMTP connection, or both. Mode `0600`.                                                                                                                |
 | `data/gemini/cert.pem`           | The site's self-signed Gemini certificate. Gemini clients pin it on their first visit. See [The Gemini certificate](configuration.md#the-gemini-certificate).                                  |

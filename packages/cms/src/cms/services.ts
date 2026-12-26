@@ -195,8 +195,13 @@ export function createServices({
     debounce: resolved.watchDebounce,
     wikiBase: () => permalinkBases(siteData.read()).wiki,
   });
+  // The document that left each permalink since the index last settled, by its
+  // content path: a file edited by hand names no address it moved from.
+  const movedSinceSettled = new Map<string, string>();
   content.onSettled(async () => {
-    await followAllMovedComments(commentRecords, store);
+    const moved = new Map(movedSinceSettled);
+    movedSinceSettled.clear();
+    await followAllMovedComments(commentRecords, store, moved);
     followMovedWebmentions(admin, store, resolved.baseUrl);
   });
 
@@ -528,10 +533,16 @@ export function createServices({
     // pull that moves a post and adds another at its old URL must not hand the
     // new post's comments to the moved one before the new one is indexed.
     async (change) => {
-      if (change.origin === 'scan' || change.origin === 'watch' || change.next === undefined) {
+      const { previous, next, origin } = change;
+      if (next === undefined) return;
+      const left = previous?.permalink === next.permalink ? undefined : previous?.permalink;
+      if (origin === 'scan' || origin === 'watch') {
+        if (left !== undefined && !movedSinceSettled.has(left)) {
+          movedSinceSettled.set(left, next.path);
+        }
         return;
       }
-      await followMovedComments(commentRecords, store, change.next);
+      await followMovedComments(commentRecords, store, next, left);
       followMovedWebmentions(admin, store, resolved.baseUrl);
     },
     (change) => delivery.handle(change),

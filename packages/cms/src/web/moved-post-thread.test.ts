@@ -6,6 +6,7 @@ import { after, describe, it } from 'node:test';
 import { fieldsOf, saveUrlOf } from '../admin/__testing__/editor-form.ts';
 import { sandbox, signedIn } from '../admin/__testing__/harness.ts';
 import type { Browser } from '../admin/__testing__/harness.ts';
+import { commentFileName } from '../comments/records.ts';
 import { repliesKey } from '../content/guids.ts';
 import type { Cms } from '../index.ts';
 
@@ -14,6 +15,7 @@ after(() => box.cleanup());
 
 const BASE_URL = 'https://blog.example';
 const POST = '/2026/09/hello/';
+const COMMENTS = `_data/comments/${commentFileName(POST)}`;
 const FILE = 'posts/2026-09-02-hello.md';
 
 const ADA = '00000000000000a1';
@@ -69,7 +71,7 @@ const FILES: Record<string, string> = {
     ],
     'Answering Ada myself.',
   ),
-  '_data/comments/hello.json': JSON.stringify({
+  [COMMENTS]: JSON.stringify({
     post: POST,
     comments: [
       said(ADA, 'Ada', 1),
@@ -95,7 +97,7 @@ async function site(): Promise<{ cms: Cms; contentDir: string; dataDir: string }
   }
   await mkdir(path.join(dataDir, 'comments'), { recursive: true });
   await writeFile(
-    path.join(dataDir, 'comments', 'hello.json'),
+    path.join(dataDir, 'comments', commentFileName(POST)),
     JSON.stringify({ comments: { [ADA]: { email: 'ada@ada.example', notify: true } } }),
     { mode: 0o600 },
   );
@@ -247,17 +249,24 @@ describe('a post that moves keeps its conversation (TASK-329)', () => {
     await editPost(cms, { slug: 'greetings' });
 
     const comments = path.join(contentDir, '_data', 'comments');
-    assert.equal(await exists(path.join(comments, 'hello.json')), false, 'the old file is gone');
-    assert.equal(await exists(path.join(dataDir, 'comments', 'hello.json')), false);
-    const moved = await json(path.join(comments, 'greetings.json'));
+    assert.equal(
+      await exists(path.join(comments, commentFileName(POST))),
+      false,
+      'the old file is gone',
+    );
+    assert.equal(await exists(path.join(dataDir, 'comments', commentFileName(POST))), false);
+    const moved = await json(path.join(comments, commentFileName('/2026/09/greetings/')));
     assert.equal(moved['post'], '/2026/09/greetings/', 'the file records where the post is now');
     assert.deepEqual(
       (moved['comments'] as { id: string }[]).map((comment) => comment.id),
       [ADA, BOB, GRACE],
     );
-    assert.deepEqual(await json(path.join(dataDir, 'comments', 'greetings.json')), {
-      comments: { [ADA]: { email: 'ada@ada.example', notify: true } },
-    });
+    assert.deepEqual(
+      await json(path.join(dataDir, 'comments', commentFileName('/2026/09/greetings/'))),
+      {
+        comments: { [ADA]: { email: 'ada@ada.example', notify: true } },
+      },
+    );
   });
 
   it('follows a chain of moves', async () => {
@@ -293,12 +302,12 @@ describe('a post that moves keeps its conversation (TASK-329)', () => {
     const { cms, contentDir, dataDir } = await site();
     await editPost(cms, { slug: 'greetings' });
     const comments = path.join(contentDir, '_data', 'comments');
-    const moved = await json(path.join(comments, 'greetings.json'));
+    const moved = await json(path.join(comments, commentFileName('/2026/09/greetings/')));
     await cms.close();
 
-    await writeFile(path.join(comments, 'hello.json'), FILES['_data/comments/hello.json'] ?? '');
+    await writeFile(path.join(comments, commentFileName(POST)), FILES[COMMENTS] ?? '');
     await writeFile(
-      path.join(comments, 'greetings.json'),
+      path.join(comments, commentFileName('/2026/09/greetings/')),
       JSON.stringify({
         ...moved,
         comments: [...(moved['comments'] as unknown[]), said(CY, 'Cy', 9)],
@@ -306,7 +315,11 @@ describe('a post that moves keeps its conversation (TASK-329)', () => {
     );
 
     const reopened = await open(contentDir, dataDir);
-    assert.equal(await exists(path.join(comments, 'hello.json')), false, 'the move is finished');
+    assert.equal(
+      await exists(path.join(comments, commentFileName(POST))),
+      false,
+      'the move is finished',
+    );
     const page = await text(reopened, '/2026/09/greetings/');
     includesAll(
       page,
@@ -330,7 +343,7 @@ describe('a post that moves keeps its conversation (TASK-329)', () => {
         ),
       );
       await writeFile(
-        path.join(contentDir, '_data', 'comments', 'hello.json'),
+        path.join(contentDir, '_data', 'comments', commentFileName(POST)),
         JSON.stringify({ post: POST, comments: [said(CY, 'Cy', 9)] }),
       );
 

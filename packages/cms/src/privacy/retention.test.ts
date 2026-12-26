@@ -4,7 +4,12 @@ import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
 import { sandbox, signedIn } from '../admin/__testing__/harness.ts';
-import { commentEmailsFile, readComments, rebuildCommentIndexes } from '../comments/records.ts';
+import {
+  commentEmailsFile,
+  commentsFile,
+  readComments,
+  rebuildCommentIndexes,
+} from '../comments/records.ts';
 import { addContactMessage, contactDirectory, readContactMessage } from '../contact/records.ts';
 import type { Cms } from '../index.ts';
 import { moderationLink } from '../notifications/links.ts';
@@ -88,7 +93,7 @@ async function siteWith(
     JSON.stringify({ title: 'Retained', url: 'https://blog.example', ...siteJson }),
     'utf8',
   );
-  const file = path.join(contentDir, '_data', 'comments', 'hello-world.json');
+  const file = commentsFile(contentDir, PERMALINK);
   await writeFile(
     file,
     `${JSON.stringify({ post: PERMALINK, comments: entries.map(entry) }, null, 2)}\n`,
@@ -144,9 +149,9 @@ describe('the retention sweep', () => {
 
     await cms.retention.sweep();
 
-    const emails = await readFile(commentEmailsFile(dataDir, 'hello-world'), 'utf8');
+    const emails = await readFile(commentEmailsFile(dataDir, PERMALINK), 'utf8');
     assert.doesNotMatch(emails, /ada@example\.com/, 'the 211-day-old email is gone from data/');
-    const [old, middling, recent] = readComments(cms.config, 'hello-world');
+    const [old, middling, recent] = readComments(cms.config, PERMALINK);
     assert.equal(old?.author.email, null, 'and from the comment as the files say it');
     assert.equal(old?.addressHash, null);
     assert.equal(old?.notify, false, 'and with it the reply subscription');
@@ -296,7 +301,7 @@ describe('the retention sweep', () => {
     await cms.serve();
     await cms.retention.settled();
 
-    assert.equal(readComments(cms.config, 'hello-world')[0]?.author.email, null);
+    assert.equal(readComments(cms.config, PERMALINK)[0]?.author.email, null);
     await cms.close();
   });
 
@@ -318,9 +323,9 @@ describe('the retention sweep', () => {
     }
 
     assert.equal(report.comments, 1, 'the post after it in slug order was swept');
-    assert.equal(readComments(cms.config, 'hello-world')[0]?.author.email, null);
+    assert.equal(readComments(cms.config, PERMALINK)[0]?.author.email, null);
     assert.doesNotMatch(
-      await readFile(commentEmailsFile(dataDir, 'hello-world'), 'utf8').catch(() => ''),
+      await readFile(commentEmailsFile(dataDir, PERMALINK), 'utf8').catch(() => ''),
       /ada@example\.com/,
     );
     assert.ok(

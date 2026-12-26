@@ -67,7 +67,6 @@ async function writeTree(root: string, files: Record<string, string>): Promise<v
 
 function comment(overrides: Partial<NewComment>): NewComment {
   return {
-    slug: 'hello-world',
     permalink: '/2026/09/hello-world/',
     source: 'comment',
     kind: 'reply',

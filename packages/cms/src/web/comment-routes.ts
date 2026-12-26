@@ -3,6 +3,7 @@ import type { Context, Hono } from 'hono';
 import type { ResolvedConfig } from '../config.ts';
 import type { Document } from '../content/document.ts';
 import { isServed } from '../content/served.ts';
+import type { DocumentLookup, IndexClock } from '../content/store.ts';
 import { commentAnchor } from '../comments/conversation.ts';
 import {
   COMMENT_NOTICE_PARAM,
@@ -13,6 +14,7 @@ import {
 import type { CommentFormContext, CommentViewer } from '../comments/form.ts';
 import { drawnFor } from '../comments/page-form.ts';
 import { commentPolicyOf, commentsOpen } from '../comments/policy.ts';
+import { permalinkOwner } from '../comments/records.ts';
 import { submitReplyPost } from '../comments/reply-post.ts';
 import {
   COMMENT_FIELDS,
@@ -87,9 +89,15 @@ export function mountComments(app: Hono<GeekityEnv>): void {
       return c.text('That form was stale or came from somewhere else. Reload and try again.', 403);
     }
 
-    const document = store.getBySlug(form.post);
-    if (document === undefined || !isServed(document, store.now())) {
+    const document = commentedDocument(store, form.post);
+    if (document === undefined) {
       return c.text('There is no such post to comment on.', 404);
+    }
+    if (document === 'ambiguous') {
+      return c.text(
+        'That form does not say which post it is for. Reload the post and send your comment again.',
+        409,
+      );
     }
 
     const now = config.now();
@@ -171,6 +179,22 @@ export function mountComments(app: Hono<GeekityEnv>): void {
     }
     return refusedPage(c, document, viewer, form, refusal, now);
   });
+}
+
+/**
+ * The served document a form names: by its permalink, by one it has moved
+ * from, or by a slug no other served document has. The slug is what a form
+ * rendered before permalinks and a theme that names the post itself send.
+ */
+function commentedDocument(
+  store: DocumentLookup & IndexClock,
+  post: string,
+): Document | 'ambiguous' | undefined {
+  const served = (document: Document) => isServed(document, store.now());
+  const named = permalinkOwner(store, post);
+  if (named !== undefined) return served(named) ? named : undefined;
+  const [only, ...others] = store.listBySlug(post).filter(served);
+  return others.length === 0 ? only : 'ambiguous';
 }
 
 /** The post's page again, with the form refilled and what went wrong on it. */

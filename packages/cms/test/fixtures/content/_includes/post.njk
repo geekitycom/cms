@@ -31,7 +31,7 @@
 </li>
 {% endif %}
 {% endmacro %}
-{% set conversation = federation.inbox | conversation(activityStreams, geekitySlug) %}
+{% set conversation = federation.inbox | conversation(activityStreams, geekityPermalink) %}
 {% if conversation.counts.total %}
 <section class="conversation">
   <p class="conversation-counts">

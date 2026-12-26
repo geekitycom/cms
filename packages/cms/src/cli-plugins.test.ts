@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
+import { commentFileName } from './comments/records.ts';
 import { cleanupTemporaryDirs, runCli, temporaryDir } from './__testing__/cli.ts';
 
 /**
@@ -79,9 +80,10 @@ describe('a plugin command', () => {
     assert.equal(run.stdout, 'HELLO THERE\nHELLO THERE\nusers: 0\n');
   });
 
-  it('runs after the comment ids are keys, as a boot leaves them', async () => {
+  it('runs after the comment ids are keys and the files are named by permalink, as a boot leaves them', async () => {
     const directory = await siteWithPlugin();
-    const file = path.join(directory, 'content', '_data', 'comments', 'hello.json');
+    const folder = path.join(directory, 'content', '_data', 'comments');
+    const file = path.join(folder, 'hello.json');
     await fs.mkdir(path.dirname(file), { recursive: true });
     const old = 'https://blog.example/?p=1#comment-2';
     await fs.writeFile(
@@ -108,7 +110,9 @@ describe('a plugin command', () => {
     const run = await runCli(['echo', 'loud', 'hi'], directory);
 
     assert.equal(run.code, 0, run.stderr);
-    const held = JSON.parse(await fs.readFile(file, 'utf8')) as { comments: { id: string }[] };
+    const held = JSON.parse(
+      await fs.readFile(path.join(folder, commentFileName('/2026/09/hello/')), 'utf8'),
+    ) as { comments: { id: string }[] };
     assert.deepEqual(
       held.comments.map((comment) => comment.id),
       [createHash('sha256').update(old).digest('hex').slice(0, 16)],

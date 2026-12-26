@@ -1,5 +1,5 @@
 import type { CommentRecord } from '../store/admin-store.ts';
-import { commentSlugs, readComments, rewriteComments } from '../comments/records.ts';
+import { commentedPosts, readComments, rewriteComments } from '../comments/records.ts';
 import type { CommentRecords } from '../comments/records.ts';
 import { deleteContactMessage, listContactMessages } from '../contact/records.ts';
 import { hasOptedOut, removeCommentOptOut } from '../notifications/optouts.ts';
@@ -33,7 +33,8 @@ export interface PersonalDataReport {
   readonly optedOut: boolean;
   /**
    * The posts whose comment or email file does not parse, so their comments
-   * were neither counted nor erased. Each is named in a warning too.
+   * were neither counted nor erased: the post's permalink, or the file's name
+   * when the file does not say. Each is named in a warning too.
    */
   readonly unreadable: readonly string[];
 }
@@ -73,15 +74,19 @@ export function eraseCommentAuthor(comment: CommentRecord): CommentRecord {
 
 async function eachReadablePost(
   contentDir: string,
-  visit: (slug: string) => Promise<void> | void,
+  visit: (permalink: string) => Promise<void> | void,
 ): Promise<string[]> {
-  const unreadable: string[] = [];
-  for (const slug of commentSlugs(contentDir)) {
+  const posts = commentedPosts(contentDir);
+  const unreadable = posts.unreadable.map(({ name, why }) => {
+    console.warn(`Comments not searched for personal data: ${why}`);
+    return name;
+  });
+  for (const permalink of posts.permalinks) {
     try {
-      await visit(slug);
+      await visit(permalink);
     } catch (error) {
       console.warn(`Comments not searched for personal data: ${messageOf(error)}`);
-      unreadable.push(slug);
+      unreadable.push(permalink);
     }
   }
   return unreadable;
@@ -94,8 +99,8 @@ export async function findPersonalData(
 ): Promise<PersonalDataReport> {
   const wanted = folded(email);
   let comments = 0;
-  const unreadable = await eachReadablePost(stores.records.contentDir, (slug) => {
-    comments += readComments(stores.records, slug).filter((comment) =>
+  const unreadable = await eachReadablePost(stores.records.contentDir, (permalink) => {
+    comments += readComments(stores.records, permalink).filter((comment) =>
       isTheirs(comment, wanted),
     ).length;
   });
@@ -119,8 +124,8 @@ export async function erasePersonalData(
   if (wanted === '') return { comments: 0, messages: 0, optedOut: false, unreadable: [] };
 
   let comments = 0;
-  const unreadable = await eachReadablePost(stores.records.contentDir, async (slug) => {
-    const changed = await rewriteComments(stores.records, slug, (comment) =>
+  const unreadable = await eachReadablePost(stores.records.contentDir, async (permalink) => {
+    const changed = await rewriteComments(stores.records, permalink, (comment) =>
       isTheirs(comment, wanted) ? eraseCommentAuthor(comment) : undefined,
     );
     comments += changed.length;

@@ -246,7 +246,7 @@ function times(html: string, text: string): number {
 }
 
 function stored(box: Site) {
-  return readComments(box.cms.config, 'hello-world');
+  return readComments(box.cms.config, '/2026/09/hello-world/');
 }
 
 function onlyMessage(provider: MemoryMailProvider): OutgoingMail {

@@ -432,7 +432,7 @@ describe('the fixtures content directory under Eleventy', () => {
       'utf8',
     );
 
-    // The approved comment from `content/_data/comments/hello-world.json` is
+    // The approved comment from `content/_data/comments/2026-09-hello-world-4b6a5f4d0f2dcbbc.json` is
     // in the same list as the fediverse reply, marked with its own source, so
     // a static build shows what the CMS shows (TASK-50).
     assert.ok(
@@ -477,7 +477,7 @@ describe('the fixtures content directory under Eleventy', () => {
       'utf8',
     );
 
-    // The webmention in `content/_data/comments/hello-world.json` is not a
+    // The webmention in `content/_data/comments/2026-09-hello-world-4b6a5f4d0f2dcbbc.json` is not a
     // reply and not a reaction, so it is its own group; it links to the page it
     // came from rather than to an anchor here, and it carries the face the
     // source page's h-card gave it (TASK-51).

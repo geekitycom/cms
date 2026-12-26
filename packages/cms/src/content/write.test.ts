@@ -283,8 +283,8 @@ describe('what a write reads about the site', () => {
     const { site, contentDir } = await scratch();
     const answered = await created(site, { title: 'Answered', body: 'Words.' });
     const quiet = await created(site, { title: 'Quiet', body: 'Words.' });
-    await mkdir(path.dirname(commentsFile(contentDir, answered.slug)), { recursive: true });
-    await writeFile(commentsFile(contentDir, answered.slug), '[]');
+    await mkdir(path.dirname(commentsFile(contentDir, answered.permalink)), { recursive: true });
+    await writeFile(commentsFile(contentDir, answered.permalink), '[]');
 
     assert.deepEqual((await renamed(site, answered)).redirectFrom, [answered.permalink]);
     assert.equal((await renamed(site, quiet)).redirectFrom, undefined);
@@ -362,7 +362,7 @@ describe('the site records a write is given', () => {
       users: () => [{ id: 1, username: 'ada', profile: { displayName: 'Ada Lovelace' } }],
       timezone: 'Asia/Tokyo',
       syndicationTargets: () => [{ id: 'news', name: 'News', url: 'https://news.example/' }],
-      hasComments: (slug) => slug === 'answered',
+      hasComments: (permalink) => permalink === '/2026/09/answered/',
     };
 
     const saved = await created(given, {

@@ -105,12 +105,12 @@ export function createCommentNotifier(options: CreateCommentNotifierOptions): Co
 
   /** The post a comment is on, as a message names it. */
   function postOf(
-    comment: Pick<PostComment, 'slug' | 'permalink'>,
+    comment: Pick<PostComment, 'permalink'>,
     cited: CitedPageReader | undefined,
   ): { title: string; url: string } {
-    const document = store.getBySlug(comment.slug);
+    const document = store.getByPermalink(comment.permalink);
     return {
-      title: document === undefined ? comment.slug : postLabel(document, cited),
+      title: document === undefined ? comment.permalink : postLabel(document, cited),
       url: absoluteUrl(comment.permalink, config.baseUrl),
     };
   }

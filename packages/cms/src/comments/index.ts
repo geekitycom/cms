@@ -38,6 +38,7 @@ export {
   addComment,
   COMMENT_EMAILS_FILE_MODE,
   commentEmailsFile,
+  commentFileName,
   COMMENTS_DATA_DIRECTORY,
   commentsDirectory,
   commentsFile,
@@ -60,6 +61,7 @@ export type {
   ProposedComment,
   PublishedComment,
 } from './intake.ts';
+export { migrateCommentFiles } from './file-migration.ts';
 export { migrateCommentEmails, migrateCommentKeys } from './migrations.ts';
 export type { CommentEmailMigrationReport, CommentKeyMigrationReport } from './migrations.ts';
 export { commentFormFor, commentNoticeFor } from './page-form.ts';

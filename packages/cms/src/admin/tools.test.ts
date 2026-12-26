@@ -161,7 +161,6 @@ describe('rebuilding the content index from the admin (TASK-95)', () => {
       { recipient: FIRST_ADMIN.username, receivedAt: '2026-09-19T12:00:00.000Z' },
     );
     await addComment(records, {
-      slug: 'hello-world',
       permalink: PERMALINK,
       source: 'comment',
       kind: 'reply',

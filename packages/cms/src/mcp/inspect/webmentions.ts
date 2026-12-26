@@ -125,7 +125,7 @@ export const webmentions = defineTool({
 
     const page = pageOfList(
       site.admin
-        .listCommentsFor(document.slug)
+        .listCommentsFor(document.permalink)
         .filter((comment) => comment.source === 'webmention')
         .filter((comment) => wanted(comment.status, comment.submitted))
         .toSorted((a, b) => b.submitted.localeCompare(a.submitted))

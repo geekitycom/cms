@@ -190,7 +190,7 @@ async function confirm(site: Site, link: string): Promise<{ status: number; html
 
 /** The comments the file holds, which is what a comment really is. */
 function stored(site: Site) {
-  return readComments(site.cms.config, 'hello-world');
+  return readComments(site.cms.config, '/2026/09/hello-world/');
 }
 
 describe('a comment waiting for a moderator (AC #1)', () => {

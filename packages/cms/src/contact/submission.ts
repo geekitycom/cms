@@ -220,7 +220,6 @@ function asComment(
     proposed.subject === '' ? proposed.message : `${proposed.subject}\n\n${proposed.message}`;
 
   return {
-    slug: proposed.page.slug,
     permalink: proposed.page.permalink,
     source: 'comment',
     kind: 'reply',

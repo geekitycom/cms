@@ -176,7 +176,10 @@ async function thread(cms: Cms): Promise<string> {
 }
 
 async function storedComments(cms: Cms): Promise<Record<string, unknown>[]> {
-  const source = await readFile(commentsFile(cms.config.contentDir, 'hello-world'), 'utf8');
+  const source = await readFile(
+    commentsFile(cms.config.contentDir, '/2026/09/hello-world/'),
+    'utf8',
+  );
   return (JSON.parse(source) as { comments: Record<string, unknown>[] }).comments;
 }
 

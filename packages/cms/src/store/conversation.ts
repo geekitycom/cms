@@ -1,13 +1,13 @@
 /**
- * What {@link ConversationEvents.onConversationWrite} hears: a comment on the post of
- * that slug, or an activity naming these objects as what it is about or what
+ * What {@link ConversationEvents.onConversationWrite} hears: a comment on the post at
+ * that permalink, or an activity naming these objects as what it is about or what
  * it answers. `approved` says this write is the one that approved the comment,
  * so it is on the page now and was not before.
  */
 export type ConversationWrite =
   | {
       readonly kind: 'comment';
-      readonly slug: string;
+      readonly permalink: string;
       readonly id: string;
       readonly approved: boolean;
     }

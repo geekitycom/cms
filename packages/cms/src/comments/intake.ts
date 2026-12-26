@@ -3,6 +3,7 @@ import { hashClientAddress } from '../forms/protection.ts';
 import { messageOf } from '../util/errors.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { webmentionKey } from '../content/guids.ts';
+import { slugForPermalink } from '../content/parser.ts';
 import { addComment, deleteComment, isCarried, updateComment } from './records.ts';
 import type { CommentRecords } from './records.ts';
 import type { CommentChecker, CommentSubmission, CommentVerdict } from '../forms/checker.ts';
@@ -62,7 +63,7 @@ export interface CommentNotices {
  */
 export type PublishedComment = Pick<
   PostComment,
-  'id' | 'slug' | 'permalink' | 'source' | 'kind' | 'author' | 'content' | 'submitted' | 'url'
+  'id' | 'permalink' | 'source' | 'kind' | 'author' | 'content' | 'submitted' | 'url'
 >;
 
 /** What {@link intakeComment} needs around a proposed comment. */
@@ -168,7 +169,7 @@ export async function intakeComment(options: IntakeCommentOptions): Promise<Comm
   };
 
   const held =
-    origin === 'webmention' ? heldWebmention(records, comment.slug, comment.url) : undefined;
+    origin === 'webmention' ? heldWebmention(records, comment.permalink, comment.url) : undefined;
   if (held !== undefined && isCarried(comment) && held.via !== comment.via) {
     return { kind: 'stored', comment: held, created: false };
   }
@@ -233,13 +234,13 @@ export async function intakeComment(options: IntakeCommentOptions): Promise<Comm
  */
 export function heldWebmention(
   records: CommentRecords,
-  slug: string,
+  permalink: string,
   source: string | null,
 ): PostComment | undefined {
   if (source === null || source === '') return undefined;
 
   return records.admin
-    .listCommentsFor(slug)
+    .listCommentsFor(permalink)
     .find((comment) => comment.source === 'webmention' && comment.url === source);
 }
 
@@ -290,11 +291,12 @@ async function ask(
   if (checker === undefined) return 'unknown';
 
   const post = options.post;
+  const slug = slugForPermalink(comment.permalink) ?? '';
   const submission: CommentSubmission = {
     comment,
     post: {
-      slug: comment.slug,
-      title: post?.title ?? comment.slug,
+      slug,
+      title: post?.title ?? slug,
       url: post?.url ?? absoluteUrl(comment.permalink, options.baseUrl),
     },
     address: options.address,

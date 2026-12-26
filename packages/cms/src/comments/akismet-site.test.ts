@@ -184,7 +184,7 @@ async function comment(cms: Cms, overrides: Record<string, string> = {}): Promis
 async function stored(contentDir: string): Promise<Record<string, unknown>[]> {
   let raw: string;
   try {
-    raw = await readFile(commentsFile(contentDir, 'hello-world'), 'utf8');
+    raw = await readFile(commentsFile(contentDir, '/2026/09/hello-world/'), 'utf8');
   } catch {
     return [];
   }

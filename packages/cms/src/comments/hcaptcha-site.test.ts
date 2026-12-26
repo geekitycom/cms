@@ -207,7 +207,7 @@ async function comment(target: Site, value: string | undefined): Promise<Respons
 async function storedComments(target: Site): Promise<Record<string, unknown>[]> {
   let raw: string;
   try {
-    raw = await readFile(commentsFile(target.contentDir, 'hello-world'), 'utf8');
+    raw = await readFile(commentsFile(target.contentDir, '/2026/09/hello-world/'), 'utf8');
   } catch {
     return [];
   }

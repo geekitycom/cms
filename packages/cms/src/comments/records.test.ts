@@ -70,7 +70,6 @@ async function filesUnder(dir: string): Promise<Record<string, string>> {
 /** One comment on `hello-world`, as the form would submit it. */
 function ada(overrides: Partial<NewComment> = {}): NewComment {
   return {
-    slug: 'hello-world',
     permalink: '/2026/09/hello-world/',
     source: 'comment',
     kind: 'reply',
@@ -98,7 +97,7 @@ describe('a comment file', () => {
     const stored = await addComment(site, ada());
 
     assert.deepEqual(
-      JSON.parse(await readFile(commentsFile(site.contentDir, 'hello-world'), 'utf8')),
+      JSON.parse(await readFile(commentsFile(site.contentDir, '/2026/09/hello-world/'), 'utf8')),
       {
         post: '/2026/09/hello-world/',
         comments: [
@@ -135,12 +134,12 @@ describe('a comment file', () => {
       assert.ok(!text.includes('"notify"'), `${file} says nothing about notices`);
     }
 
-    const privateFile = commentEmailsFile(site.dataDir, 'hello-world');
+    const privateFile = commentEmailsFile(site.dataDir, '/2026/09/hello-world/');
     assert.deepEqual(JSON.parse(await readFile(privateFile, 'utf8')), {
       comments: { [stored.id]: { email: 'ada@example.com', notify: true } },
     });
     assert.equal((await stat(privateFile)).mode & 0o777, 0o600);
-    assert.equal(readComments(site, 'hello-world')[0]?.author.email, 'ada@example.com');
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.author.email, 'ada@example.com');
   });
 
   it('writes no private file for a post whose comments carry no email', async () => {
@@ -159,22 +158,24 @@ describe('a comment file', () => {
 
     const stored = await addComment(site, ada({ notify: true }));
 
-    assert.equal(readComments(site, 'hello-world')[0]?.notify, true);
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.notify, true);
     assert.equal(site.admin.getComment(stored.id)?.notify, true);
   });
 
   it('reads an entry that predates the flag as one that asked for nothing', async () => {
     const site = await records();
-    await mkdir(path.dirname(commentsFile(site.contentDir, 'hello-world')), { recursive: true });
+    await mkdir(path.dirname(commentsFile(site.contentDir, '/2026/09/hello-world/')), {
+      recursive: true,
+    });
     await writeFile(
-      commentsFile(site.contentDir, 'hello-world'),
+      commentsFile(site.contentDir, '/2026/09/hello-world/'),
       JSON.stringify({
         post: '/2026/09/hello-world/',
         comments: [{ id: 'old', author: { name: 'Ada' } }],
       }),
     );
 
-    assert.equal(readComments(site, 'hello-world')[0]?.notify, false);
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.notify, false);
   });
 
   it('is appended to, oldest first, by the next comment on the same post', async () => {
@@ -186,7 +187,7 @@ describe('a comment file', () => {
       ada({ author: { name: 'Grace', url: null, email: null, avatar: null } }),
     );
 
-    const held = readComments(site, 'hello-world');
+    const held = readComments(site, '/2026/09/hello-world/');
     assert.deepEqual(
       held.map((comment) => comment.author.name),
       ['Ada Lovelace', 'Grace'],
@@ -207,32 +208,78 @@ describe('a comment file', () => {
     const site = await records();
 
     await addComment(site, ada());
-    await addComment(site, ada({ slug: 'second-post', permalink: '/2026/09/second-post/' }));
+    await addComment(site, ada({ permalink: '/2026/09/second-post/' }));
 
-    assert.equal(readComments(site, 'hello-world').length, 1);
-    assert.equal(readComments(site, 'second-post').length, 1);
+    assert.equal(readComments(site, '/2026/09/hello-world/').length, 1);
+    assert.equal(readComments(site, '/2026/09/second-post/').length, 1);
   });
 
-  it('names a post whose slug is not ASCII by the slug percent-encoded, and reads it back at boot', async () => {
+  it('names a post whose permalink is not ASCII in ASCII, and reads it back at boot', async () => {
     const site = await records();
 
-    await addComment(site, ada({ slug: 'i-♥-rss', permalink: '/2026/07/i-♥-rss/' }));
+    await addComment(site, ada({ permalink: '/2026/07/i-♥-rss/' }));
 
     assert.deepEqual(Object.keys(await filesUnder(site.contentDir)), [
-      path.join('_data', 'comments', 'i-%E2%99%A5-rss.json'),
+      path.join('_data', 'comments', '2026-07-i-rss-42b19e35ee9d0742.json'),
     ]);
     assert.deepEqual(Object.keys(await filesUnder(site.dataDir)), [
-      path.join('comments', 'i-%E2%99%A5-rss.json'),
+      path.join('comments', '2026-07-i-rss-42b19e35ee9d0742.json'),
     ]);
     assert.equal(rebuildCommentIndexes(site).comments, 1);
-    assert.equal(site.admin.listCommentsFor('i-♥-rss').length, 1);
+    assert.equal(site.admin.listCommentsFor('/2026/07/i-♥-rss/').length, 1);
   });
 
-  it('keeps an ASCII slug’s file name as it was, and refuses one that could leave the directory', () => {
-    assert.equal(path.basename(commentsFile('/c', 'hello-world')), 'hello-world.json');
-    assert.throws(() => commentsFile('/c', '..'));
-    assert.throws(() => commentsFile('/c', '.hidden'));
-    assert.equal(path.dirname(commentsFile('/c', 'a/b')), path.join('/c', '_data', 'comments'));
+  it('names each permalink’s file apart from every other, on any file system', () => {
+    const permalinks = [
+      '/2026/08/hello/',
+      '/2026/09/hello/',
+      '/2026/09/Hello/',
+      '/2026-09/hello/',
+      '/2026/09/caf\u00e9/',
+      '/2026/09/cafe\u0301/',
+      '/2026/09/日本/',
+      '/2026/09/日月/',
+      '/日本/',
+      '/',
+      '../../../etc/passwd',
+      'C:\\con',
+      `/${'long'.repeat(400)}/a/`,
+      `/${'long'.repeat(400)}/b/`,
+      `/${'長'.repeat(400)}/`,
+    ];
+    const names = permalinks.map((permalink) => path.basename(commentsFile('/c', permalink)));
+
+    assert.equal(new Set(names).size, permalinks.length);
+    for (const name of names) {
+      assert.match(name, /^(?:[a-z0-9]+-)*[0-9a-f]{16}\.json$/);
+      assert.ok(name.length <= 102, name);
+    }
+    assert.match(names[1] ?? '', /^2026-09-hello-/);
+    assert.throws(() => commentsFile('/c', ''));
+  });
+
+  it('reads and writes nothing in a file that holds another post’s comments', async () => {
+    const site = await records();
+    const file = commentsFile(site.contentDir, '/2026/09/hello-world/');
+    await mkdir(path.dirname(file), { recursive: true });
+    const other = JSON.stringify({ post: '/2026/08/hello-world/', comments: [] });
+    await writeFile(file, other);
+
+    assert.throws(() => readComments(site, '/2026/09/hello-world/'), /holds the comments on/);
+    await assert.rejects(addComment(site, ada()), /holds the comments on/);
+    assert.equal(await readFile(file, 'utf8'), other);
+  });
+
+  it('takes a comment written to one post off the post that held it', async () => {
+    const site = await records();
+    const stored = await addComment(site, ada());
+    await putComments(site, '/2026/08/hello-world/', readComments(site, stored.permalink));
+
+    assert.deepEqual(readComments(site, '/2026/09/hello-world/'), []);
+    const [moved] = readComments(site, '/2026/08/hello-world/');
+    assert.equal(moved?.id, stored.id);
+    assert.equal(moved?.author.email, 'ada@example.com');
+    assert.equal(site.admin.getComment(stored.id)?.permalink, '/2026/08/hello-world/');
   });
 });
 
@@ -242,14 +289,14 @@ describe('the comment index', () => {
 
     const stored = await addComment(site, ada());
 
-    assert.deepEqual(site.admin.listCommentsFor('hello-world'), [stored]);
+    assert.deepEqual(site.admin.listCommentsFor('/2026/09/hello-world/'), [stored]);
     assert.deepEqual(site.admin.getComment(stored.id), stored);
   });
 
   it('is rebuilt from the files, so deleting the database costs nothing', async () => {
     const site = await records();
     await addComment(site, ada());
-    await addComment(site, ada({ slug: 'second-post', permalink: '/2026/09/second-post/' }));
+    await addComment(site, ada({ permalink: '/2026/09/second-post/' }));
 
     const before = site.admin.listComments({});
     // What a deleted database looks like from here: an index with nothing in it.
@@ -326,7 +373,7 @@ describe('moderating a stored comment', () => {
     const moved = await updateComment(site, stored.id, { status: 'approved' });
 
     assert.equal(moved?.status, 'approved');
-    assert.equal(readComments(site, 'hello-world')[0]?.status, 'approved');
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.status, 'approved');
     assert.equal(site.admin.getComment(stored.id)?.status, 'approved');
   });
 
@@ -336,7 +383,7 @@ describe('moderating a stored comment', () => {
 
     assert.equal(await deleteComment(site, stored.id), true);
 
-    assert.deepEqual(readComments(site, 'hello-world'), []);
+    assert.deepEqual(readComments(site, '/2026/09/hello-world/'), []);
     assert.equal(site.admin.getComment(stored.id), undefined);
     assert.ok(
       !Object.values(await filesUnder(site.dataDir)).some((text) => text.includes('ada@')),
@@ -372,7 +419,7 @@ describe('a comment file written before emails moved to data/', () => {
 
   async function legacySite(): Promise<CommentRecords> {
     const site = await records();
-    const file = commentsFile(site.contentDir, 'hello-world');
+    const file = commentsFile(site.contentDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, `${JSON.stringify(LEGACY, null, 2)}\n`);
     return site;
@@ -381,8 +428,8 @@ describe('a comment file written before emails moved to data/', () => {
   it('is read with its emails before anything has moved them', async () => {
     const site = await legacySite();
 
-    assert.equal(readComments(site, 'hello-world')[0]?.author.email, 'ada@example.com');
-    assert.equal(readComments(site, 'hello-world')[0]?.notify, true);
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.author.email, 'ada@example.com');
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.notify, true);
   });
 
   it('has them moved to data/ on boot, and nothing else about it changed', async () => {
@@ -390,7 +437,10 @@ describe('a comment file written before emails moved to data/', () => {
 
     migrateCommentEmails(site);
 
-    const published = await readFile(commentsFile(site.contentDir, 'hello-world'), 'utf8');
+    const published = await readFile(
+      commentsFile(site.contentDir, '/2026/09/hello-world/'),
+      'utf8',
+    );
     assert.ok(!published.includes('@example.com'), 'no email is left under content/');
     assert.deepEqual(JSON.parse(published), {
       post: '/2026/09/hello-world/',
@@ -413,7 +463,7 @@ describe('a comment file written before emails moved to data/', () => {
       ],
     });
 
-    const privateFile = commentEmailsFile(site.dataDir, 'hello-world');
+    const privateFile = commentEmailsFile(site.dataDir, '/2026/09/hello-world/');
     assert.deepEqual(JSON.parse(await readFile(privateFile, 'utf8')), {
       comments: { c1: { email: 'ada@example.com', notify: true } },
     });
@@ -438,7 +488,7 @@ describe('a comment file written before emails moved to data/', () => {
 
   it('keeps an email data/ already holds over one somebody wrote into content/', async () => {
     const site = await legacySite();
-    const privateFile = commentEmailsFile(site.dataDir, 'hello-world');
+    const privateFile = commentEmailsFile(site.dataDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(privateFile), { recursive: true });
     await writeFile(
       privateFile,
@@ -447,8 +497,8 @@ describe('a comment file written before emails moved to data/', () => {
 
     migrateCommentEmails(site);
 
-    assert.equal(readComments(site, 'hello-world')[0]?.author.email, 'ada@new.example');
-    assert.equal(readComments(site, 'hello-world')[0]?.notify, false);
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.author.email, 'ada@new.example');
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.notify, false);
   });
 });
 
@@ -470,7 +520,7 @@ describe('a comment key (decision-51)', () => {
 
   it('is the only id a comment is stored with: any other is refused, naming the file and the id', async () => {
     const site = await records();
-    const file = commentsFile(site.contentDir, 'hello-world');
+    const file = commentsFile(site.contentDir, '/2026/09/hello-world/');
 
     await assert.rejects(
       addComment(site, ada({ id: '00000000-0000-4000-8000-000000000001' })),
@@ -479,7 +529,7 @@ describe('a comment key (decision-51)', () => {
         error.message.includes('"00000000-0000-4000-8000-000000000001"'),
     );
     await assert.rejects(
-      putComments(site, 'hello-world', '/2026/09/hello-world/', [
+      putComments(site, '/2026/09/hello-world/', [
         { ...ada(), id: 'https://old.example/?p=1#comment-2' },
       ]),
       (error: Error) =>
@@ -487,7 +537,7 @@ describe('a comment key (decision-51)', () => {
         error.message.includes('"https://old.example/?p=1#comment-2"'),
     );
     await assert.rejects(addComment(site, ada({ id: 'ABCDEF0123456789' })), /not a key/);
-    assert.deepEqual(readComments(site, 'hello-world'), [], 'nothing was written');
+    assert.deepEqual(readComments(site, '/2026/09/hello-world/'), [], 'nothing was written');
   });
 });
 
@@ -501,7 +551,9 @@ describe('a migrated comment (TASK-336)', () => {
     );
 
     const [entry] = (
-      JSON.parse(await readFile(commentsFile(site.contentDir, 'hello-world'), 'utf8')) as {
+      JSON.parse(
+        await readFile(commentsFile(site.contentDir, '/2026/09/hello-world/'), 'utf8'),
+      ) as {
         comments: Record<string, unknown>[];
       }
     ).comments;
@@ -516,14 +568,14 @@ describe('a migrated comment (TASK-336)', () => {
     const moved = await updateComment(site, stored.id, { status: 'approved' });
     assert.equal(moved?.migrated, true);
     assert.equal(moved.origin, note);
-    assert.deepEqual(readComments(site, 'hello-world')[0]?.origin, note);
+    assert.deepEqual(readComments(site, '/2026/09/hello-world/')[0]?.origin, note);
   });
 
   it('is the only kind that says so: a native comment’s entry has neither field', async () => {
     const site = await records();
     await addComment(site, ada());
 
-    const source = await readFile(commentsFile(site.contentDir, 'hello-world'), 'utf8');
+    const source = await readFile(commentsFile(site.contentDir, '/2026/09/hello-world/'), 'utf8');
     assert.ok(!source.includes('"migrated"'));
     assert.ok(!source.includes('"origin"'));
   });
@@ -538,7 +590,7 @@ describe('a comment file from before keys', () => {
 
   async function legacySite(): Promise<CommentRecords> {
     const site = await records();
-    const file = commentsFile(site.contentDir, 'hello-world');
+    const file = commentsFile(site.contentDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(file), { recursive: true });
     const entry = (id: string, values: Record<string, unknown> = {}) => ({
       id,
@@ -564,7 +616,7 @@ describe('a comment file from before keys', () => {
         ],
       })}\n`,
     );
-    const privateFile = commentEmailsFile(site.dataDir, 'hello-world');
+    const privateFile = commentEmailsFile(site.dataDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(privateFile), { recursive: true });
     await writeFile(
       privateFile,
@@ -587,7 +639,7 @@ describe('a comment file from before keys', () => {
 
     assert.equal(migrateCommentKeys(site).comments, 4);
 
-    const held = readComments(site, 'hello-world');
+    const held = readComments(site, '/2026/09/hello-world/');
     assert.deepEqual(
       held.map((comment) => [comment.id, comment.inReplyTo]),
       [
@@ -601,13 +653,14 @@ describe('a comment file from before keys', () => {
     assert.equal(held[0]?.notify, true);
     assert.deepEqual(
       Object.keys(
-        JSON.parse(await readFile(commentEmailsFile(site.dataDir, 'hello-world'), 'utf8')).comments,
+        JSON.parse(await readFile(commentEmailsFile(site.dataDir, '/2026/09/hello-world/'), 'utf8'))
+          .comments,
       ),
       [keyOf(FORM)],
       'no email is left under the old id',
     );
     const published = JSON.parse(
-      await readFile(commentsFile(site.contentDir, 'hello-world'), 'utf8'),
+      await readFile(commentsFile(site.contentDir, '/2026/09/hello-world/'), 'utf8'),
     );
     assert.equal(published.comments[0].someday, 'a key this version does not know');
     assert.equal(
@@ -630,7 +683,7 @@ describe('a comment file from before keys', () => {
 
   it('finishes after a boot stopped between the comment file and the emails', async () => {
     const site = await legacySite();
-    const privateFile = commentEmailsFile(site.dataDir, 'hello-world');
+    const privateFile = commentEmailsFile(site.dataDir, '/2026/09/hello-world/');
     const before = await readFile(privateFile, 'utf8');
 
     migrateCommentKeys(site);
@@ -642,14 +695,14 @@ describe('a comment file from before keys', () => {
     assert.deepEqual(JSON.parse(await readFile(privateFile, 'utf8')), {
       comments: { [keyOf(FORM)]: { email: 'ada@example.com', notify: true } },
     });
-    assert.equal(readComments(site, 'hello-world')[0]?.author.email, 'ada@example.com');
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.author.email, 'ada@example.com');
   });
 });
 
 describe('a comment file somebody edited by hand', () => {
   it('is read as far as it makes sense, so one bad entry loses only itself', async () => {
     const site = await records();
-    const file = commentsFile(site.contentDir, 'hello-world');
+    const file = commentsFile(site.contentDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(
       file,
@@ -662,7 +715,7 @@ describe('a comment file somebody edited by hand', () => {
       })}\n`,
     );
 
-    const held = readComments(site, 'hello-world');
+    const held = readComments(site, '/2026/09/hello-world/');
 
     assert.equal(held.length, 1);
     assert.equal(held[0]?.id, 'c1');
@@ -676,7 +729,7 @@ describe('a comment file somebody edited by hand', () => {
 
   it('keeps an entry it cannot read, and that entry’s email, when the next comment lands', async () => {
     const site = await records();
-    const file = commentsFile(site.contentDir, 'hello-world');
+    const file = commentsFile(site.contentDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(file), { recursive: true });
     const unread = [
       { author: { name: 'Idless' }, content: { markdown: 'No id.' }, extra: [1, 2] },
@@ -687,7 +740,7 @@ describe('a comment file somebody edited by hand', () => {
       file,
       `${JSON.stringify({ post: '/2026/09/hello-world/', comments: unread }, null, 2)}\n`,
     );
-    const privateFile = commentEmailsFile(site.dataDir, 'hello-world');
+    const privateFile = commentEmailsFile(site.dataDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(privateFile), { recursive: true });
     await writeFile(
       privateFile,
@@ -709,7 +762,7 @@ describe('a comment file somebody edited by hand', () => {
   });
 
   async function handWritten(site: CommentRecords, comments: unknown[]): Promise<string> {
-    const file = commentsFile(site.contentDir, 'hello-world');
+    const file = commentsFile(site.contentDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, `${JSON.stringify({ post: '/2026/09/hello-world/', comments })}\n`);
     rebuildCommentIndexes(site);
@@ -752,7 +805,7 @@ describe('a comment file somebody edited by hand', () => {
     const site = await records();
     const file = await handWritten(site, [first, kept, last]);
 
-    await renameComments(site, 'hello-world', new Map([[first.id, 'aaaaaaaaaaaaaaaa']]));
+    await renameComments(site, '/2026/09/hello-world/', new Map([[first.id, 'aaaaaaaaaaaaaaaa']]));
 
     const entries = await entriesIn(file);
     assert.deepEqual(entries[1], { ...kept, inReplyTo: 'aaaaaaaaaaaaaaaa' });
@@ -765,7 +818,7 @@ describe('a comment file somebody edited by hand', () => {
     const before = await readFile(file, 'utf8');
 
     await assert.rejects(
-      renameComments(site, 'hello-world', new Map([[last.id, kept.id]])),
+      renameComments(site, '/2026/09/hello-world/', new Map([[last.id, kept.id]])),
       /cannot take id "00000000000000b2"/,
     );
     assert.equal(await readFile(file, 'utf8'), before);
@@ -796,7 +849,7 @@ describe('a comment or email file that does not parse', () => {
   it('refuses a new comment and leaves the comment file as it was', async () => {
     const site = await records();
     await addComment(site, ada());
-    const file = commentsFile(site.contentDir, 'hello-world');
+    const file = commentsFile(site.contentDir, '/2026/09/hello-world/');
     const damaged = await damage(file);
 
     await assert.rejects(addComment(site, noEmail()), (error: Error) =>
@@ -809,7 +862,7 @@ describe('a comment or email file that does not parse', () => {
   it('keeps a private email file, byte for byte, when another comment lands on the post', async () => {
     const site = await records();
     await addComment(site, ada());
-    const privateFile = commentEmailsFile(site.dataDir, 'hello-world');
+    const privateFile = commentEmailsFile(site.dataDir, '/2026/09/hello-world/');
     const damaged = await damage(privateFile);
 
     await assert.rejects(addComment(site, noEmail()), (error: Error) =>
@@ -821,7 +874,7 @@ describe('a comment or email file that does not parse', () => {
 
   it('refuses a comment file that parses but is not an object of comments', async () => {
     const site = await records();
-    const file = commentsFile(site.contentDir, 'hello-world');
+    const file = commentsFile(site.contentDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, '{"post": "/2026/09/hello-world/", "comments": {}}\n');
 
@@ -836,11 +889,8 @@ describe('a comment or email file that does not parse', () => {
   it('is skipped by the index rebuild, which indexes every other post and names the file', async () => {
     const site = await records();
     await addComment(site, ada());
-    const other = await addComment(
-      site,
-      ada({ slug: 'second-post', permalink: '/2026/09/second-post/' }),
-    );
-    const file = commentsFile(site.contentDir, 'hello-world');
+    const other = await addComment(site, ada({ permalink: '/2026/09/second-post/' }));
+    const file = commentsFile(site.contentDir, '/2026/09/hello-world/');
     await damage(file);
 
     const { result: report, warned } = warnings(() => rebuildCommentIndexes(site));
@@ -856,14 +906,14 @@ describe('a comment or email file that does not parse', () => {
 
   it('is left alone by the boot that moves emails out of a comment file', async () => {
     const site = await records();
-    const file = commentsFile(site.contentDir, 'hello-world');
+    const file = commentsFile(site.contentDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(file), { recursive: true });
     const legacy = `${JSON.stringify({
       post: '/2026/09/hello-world/',
       comments: [{ id: 'c1', author: { name: 'Ada', email: 'ada@example.com' }, notify: true }],
     })}\n`;
     await writeFile(file, legacy);
-    const privateFile = commentEmailsFile(site.dataDir, 'hello-world');
+    const privateFile = commentEmailsFile(site.dataDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(privateFile), { recursive: true });
     await writeFile(privateFile, '{"comments": {"c0": {"email": "grace@example.com"},}}\n');
 
@@ -881,7 +931,7 @@ describe('a comment or email file that does not parse', () => {
 describe('an author link in a comment file', () => {
   it('is read only when it is an http or https address', async () => {
     const site = await records();
-    const file = commentsFile(site.contentDir, 'hello-world');
+    const file = commentsFile(site.contentDir, '/2026/09/hello-world/');
     await mkdir(path.dirname(file), { recursive: true });
     const entry = (id: string, url: string, avatar: string) => ({
       id,
@@ -901,7 +951,10 @@ describe('an author link in a comment file', () => {
       })}\n`,
     );
 
-    const held = readComments(site, 'hello-world').map(({ author }) => [author.url, author.avatar]);
+    const held = readComments(site, '/2026/09/hello-world/').map(({ author }) => [
+      author.url,
+      author.avatar,
+    ]);
 
     assert.deepEqual(held, [
       [null, null],
@@ -925,7 +978,7 @@ describe('an author link in a comment file', () => {
     assert.equal(stored.author.avatar, null);
     assert.equal(site.admin.getComment(stored.id)?.author.url, null);
     assert.doesNotMatch(
-      await readFile(commentsFile(site.contentDir, 'hello-world'), 'utf8'),
+      await readFile(commentsFile(site.contentDir, '/2026/09/hello-world/'), 'utf8'),
       /javascript:|data:/,
     );
   });
@@ -994,7 +1047,6 @@ interface IntakeSite extends CommentRecords {
 /** A comment on `hello-world` as a caller proposes it, judged by nobody yet. */
 function proposal(overrides: Partial<ProposedComment> = {}): ProposedComment {
   return {
-    slug: 'hello-world',
     permalink: '/2026/09/hello-world/',
     source: 'comment',
     kind: 'reply',
@@ -1101,7 +1153,7 @@ describe('the comment intake', () => {
     const stored = onlyStored(await site.take());
 
     assert.equal(stored.status, 'pending');
-    assert.equal(readComments(site, 'hello-world')[0]?.status, 'pending');
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.status, 'pending');
     assert.equal(site.admin.getComment(stored.id)?.status, 'pending');
     assert.equal(site.provider.sent.length, 1);
     assert.deepEqual(
@@ -1163,7 +1215,7 @@ describe('the comment intake', () => {
 
     assert.ok(stored.addressHash !== null);
     assert.doesNotMatch(stored.addressHash, /198\.51\.100\.7/);
-    assert.equal(readComments(site, 'hello-world')[0]?.addressHash, stored.addressHash);
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.addressHash, stored.addressHash);
   });
 
   it('files what a checker calls spam, and tells nobody about it', async () => {
@@ -1215,7 +1267,7 @@ describe('the comment intake', () => {
     const outcome = await site.take({ checker: checkerSaying('discard') });
 
     assert.deepEqual(outcome, { kind: 'discarded', removed: false });
-    assert.deepEqual(readComments(site, 'hello-world'), []);
+    assert.deepEqual(readComments(site, '/2026/09/hello-world/'), []);
     assert.deepEqual(site.admin.listComments({}), []);
     assert.equal(site.provider.sent.length, 0);
   });
@@ -1309,7 +1361,7 @@ describe('the comment intake', () => {
     assert.equal(outcome.created, false);
     assert.equal(outcome.comment.id, first.id);
     assert.equal(outcome.comment.content.markdown, 'Edited');
-    assert.equal(readComments(site, 'hello-world').length, 1);
+    assert.equal(readComments(site, '/2026/09/hello-world/').length, 1);
     // A page that is edited and re-sent is not news: the moderators heard the
     // first time and the entry has been in the queue ever since.
     assert.equal(site.provider.sent.length, 0);
@@ -1323,14 +1375,18 @@ describe('the comment intake', () => {
     const there = onlyStored(
       await site.take({
         origin: 'webmention',
-        comment: mention({ slug: 'another', permalink: '/2026/09/another/' }),
+        comment: mention({ permalink: '/2026/09/another/' }),
       }),
     );
 
     assert.equal(here.id, keyOf(`${source} /2026/09/hello-world/`));
     assert.equal(there.id, keyOf(`${source} /2026/09/another/`));
-    assert.equal(site.admin.getComment(here.id)?.slug, 'hello-world', 'one page, two mentions');
-    assert.equal(site.admin.getComment(there.id)?.slug, 'another');
+    assert.equal(
+      site.admin.getComment(here.id)?.permalink,
+      '/2026/09/hello-world/',
+      'one page, two mentions',
+    );
+    assert.equal(site.admin.getComment(there.id)?.permalink, '/2026/09/another/');
   });
 
   it('keeps a moderator’s decision when a source sends its webmention again', async () => {
@@ -1375,7 +1431,7 @@ describe('the comment intake', () => {
     });
 
     assert.equal(onlyStored(outcome).status, 'approved');
-    assert.equal(readComments(site, 'hello-world')[0]?.status, 'approved');
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.status, 'approved');
   });
 
   it('keeps a moderator’s spam made during the check of an approved one that now says something else', async () => {
@@ -1393,7 +1449,7 @@ describe('the comment intake', () => {
     });
 
     assert.equal(onlyStored(outcome).status, 'spam');
-    assert.equal(readComments(site, 'hello-world')[0]?.status, 'spam');
+    assert.equal(readComments(site, '/2026/09/hello-world/')[0]?.status, 'spam');
     assert.equal(site.provider.sent.length, before, 'and nobody is told it waits');
   });
 
@@ -1408,7 +1464,7 @@ describe('the comment intake', () => {
     });
 
     assert.deepEqual(outcome, { kind: 'discarded', removed: true });
-    assert.deepEqual(readComments(site, 'hello-world'), []);
+    assert.deepEqual(readComments(site, '/2026/09/hello-world/'), []);
     assert.equal(site.admin.getComment(first.id), undefined);
   });
 });
