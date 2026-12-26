@@ -29,6 +29,8 @@ interface Site {
   readonly directory: string;
   readonly dataDir: string;
   readonly jobId: string;
+  /** Settled once the first server is ready: `geekity serve` ends if it dies sooner. */
+  announced(): Promise<string>;
   logged(line: RegExp, times?: number): Promise<string>;
   recorded(check: (status: JobStatus) => boolean): Promise<JobStatus>;
   runs(): Promise<string[]>;
@@ -104,6 +106,14 @@ async function site(
     dataDir,
     jobId,
     runs,
+    announced: () =>
+      explained(
+        directory,
+        whenChanged('the server saying that it serves', directory, async () => {
+          const printed = await fs.readFile(path.join(directory, ANNOUNCEMENTS), 'utf8');
+          return printed === '' ? undefined : printed;
+        }),
+      ),
     logged: (line, times = 1) =>
       explained(
         directory,
@@ -124,6 +134,7 @@ async function site(
 }
 
 const SERVER_LOG = 'server.log';
+const ANNOUNCEMENTS = 'announcements.log';
 
 async function explained<T>(directory: string, waiting: Promise<T>): Promise<T> {
   try {
@@ -156,7 +167,11 @@ function serve(site: Site): { child: ChildProcess; exited: Promise<number | null
       GEEKITY_ACCESS_LOG: 'false',
       GEEKITY_TEST_JOB_DIR: site.directory,
     },
-    stdio: ['ignore', 'ignore', openSync(path.join(site.directory, SERVER_LOG), 'a')],
+    stdio: [
+      'ignore',
+      openSync(path.join(site.directory, ANNOUNCEMENTS), 'a'),
+      openSync(path.join(site.directory, SERVER_LOG), 'a'),
+    ],
   });
   running.push(child);
   const exited = new Promise<number | null>((resolve) => child.once('close', resolve));
@@ -212,6 +227,7 @@ describe('admin jobs under geekity serve', () => {
     const server = serve(jobs);
 
     const first = pidOf(await jobs.logged(/^start 1 /));
+    await jobs.announced();
     process.kill(first, 'SIGKILL');
     await jobs.logged(/^start 2 /);
     await jobs.release();
@@ -295,6 +311,7 @@ describe('admin jobs under geekity serve', () => {
     const jobs = await site();
     const server = serve(jobs);
 
+    await jobs.announced();
     for (const attempt of [1, 2, 3]) {
       process.kill(pidOf(await jobs.logged(new RegExp(`^start ${String(attempt)} `))), 'SIGKILL');
     }
