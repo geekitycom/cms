@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { after, before } from 'node:test';
+import { after, before, beforeEach } from 'node:test';
 
 import { exportJwk, importJwk, signRequest } from '@fedify/fedify';
 import { CryptographicKey, Endpoints, Person } from '@fedify/vocab';
@@ -49,10 +49,31 @@ export interface Site {
 export const web: Record<string, unknown> = {};
 export const requested: string[] = [];
 
+/** Everything the site has posted to a remote inbox during the test. */
+export const posted: { readonly url: string; readonly type: unknown }[] = [];
+
+/** Fedify reads the actor for its key and again for the key's owner. */
+export const VERIFYING_READS = 2;
+const redirects = new Map<string, { to: string; ownReads: number }>();
+
+/** A second URL on the peer's own server that serves the same document under the same id. */
+export function profileDocument(one: Peer): string {
+  return `${one.id}.json`;
+}
+
+/** Answer the actor's URL with its own document `ownReads` times, then with a redirect. */
+export function redirectActor(from: Peer, to: string, ownReads = 0): void {
+  redirects.set(from.id, { to, ownReads });
+}
+
 const box = sandbox();
 const original = globalThis.fetch;
 
 export function useSignedInbox(): void {
+  beforeEach(() => {
+    posted.length = 0;
+    redirects.clear();
+  });
   before(async () => {
     const actors = new Map<string, unknown>();
     for (const one of PEERS) {
@@ -68,14 +89,23 @@ export function useSignedInbox(): void {
           publicKey: await importJwk(await exportJwk(pair.publicKey), 'public'),
         }),
       });
-      actors.set(one.id, await person.toJsonLd());
+      const document = await person.toJsonLd();
+      actors.set(one.id, document);
+      actors.set(profileDocument(one), document);
     }
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const request = new Request(input, init);
       const url = request.url.replace(/#.*$/, '');
       if (!new URL(url).hostname.endsWith('.example')) return await original(input, init);
-      if (request.method === 'POST') return new Response('', { status: 202 });
+      if (request.method === 'POST') {
+        posted.push({ url, type: ((await request.json()) as Json)['type'] });
+        return new Response('', { status: 202 });
+      }
       requested.push(url);
+      const redirect = redirects.get(url);
+      if (redirect !== undefined && redirect.ownReads-- <= 0) {
+        return new Response(null, { status: 302, headers: { location: redirect.to } });
+      }
       const body = actors.get(url) ?? web[url];
       if (body === undefined) return new Response('Not found.', { status: 404 });
       return new Response(JSON.stringify(body), {

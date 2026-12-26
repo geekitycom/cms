@@ -331,11 +331,12 @@ the site's first user, and updates every follower record of that actor in
 `followers.json` and in the database. Each record gets the inbox, the shared
 inbox, the name and the avatar that the actor publishes now, and keeps the
 time of the follow. When the site stores a profile for an actor that is not a
-follower, the tool updates that profile too. Run it when deliveries to a
-follower fail because the follower's server moved its inbox. Then run
-`retry_deliveries` to send the posts that failed. A changed key needs no
-refresh: when a signature does not verify with the cached key, Fedify fetches
-the key again.
+follower, the tool updates that profile too. When the document that comes back
+has a different `id`, the tool changes nothing and answers with an error. Run
+it when deliveries to a follower fail because the follower's server moved its
+inbox. Then run `retry_deliveries` to send the posts that failed. A changed key
+needs no refresh: when a signature does not verify with the cached key, Fedify
+fetches the key again.
 
 ### The authoring tools
 

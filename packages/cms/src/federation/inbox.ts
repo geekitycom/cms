@@ -40,7 +40,7 @@ import { absoluteUrl } from '../util/url.ts';
 import { isFederatedDocument } from '../content/served.ts';
 import type { FederationContextData } from './federation.ts';
 import { authorizeQuote, quoteAuthorization, revokeQuotes } from './quotes.ts';
-import { profileFrom } from './profiles.ts';
+import { profileFrom, senderOf } from './profiles.ts';
 import { addFollower, appendInboxActivity, removeFollower } from './records.ts';
 import type { FederationRecords } from './records.ts';
 import { acceptRelay, rejectRelay } from './relays.ts';
@@ -69,8 +69,8 @@ export async function handleFollow(context: SiteInboxContext, follow: Follow): P
   await logActivity(context, follow, followed?.username);
   if (follow.id === null || follow.objectId === null || followed === undefined) return;
 
-  const actor = await follow.getActor(dereference(context));
-  if (actor === null) return;
+  const actor = await senderOf(follow, dereference(context));
+  if (actor === undefined) return;
   const follower = await followerFrom(actor, dereference(context));
   if (follower === undefined) return;
 
@@ -275,8 +275,8 @@ export async function handleQuoteRequest(
   await logActivity(context, request, author?.username);
   if (request.id === null || author === undefined) return;
 
-  const requester = await request.getActor(dereference(context));
-  if (requester === null || requester.id === null) return;
+  const requester = await senderOf(request, dereference(context));
+  if (requester === undefined || requester.id === null) return;
 
   const quote = request.instrumentId;
   const quotable =

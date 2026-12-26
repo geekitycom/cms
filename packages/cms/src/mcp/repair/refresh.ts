@@ -1,6 +1,5 @@
-import { isActor } from '@fedify/vocab';
-
 import { followerFrom } from '../../federation/inbox.ts';
+import { actorWithId } from '../../federation/profiles.ts';
 import { addFollower } from '../../federation/records.ts';
 import { siteLoaders } from '../../federation/site-loaders.ts';
 import { messageOf } from '../../util/errors.ts';
@@ -71,13 +70,16 @@ export const refreshActor = defineTool({
     const loaders = await siteLoaders(context, signal);
     let fetched: Awaited<ReturnType<typeof followerFrom>>;
     try {
-      const found = await context.lookupObject(actorId, loaders);
-      fetched = isActor(found) ? await followerFrom(found, loaders) : undefined;
+      const actor = actorWithId(await context.lookupObject(actorId, loaders), actorId);
+      fetched = actor === undefined ? undefined : await followerFrom(actor, loaders);
     } catch (error) {
       return { ok: false, message: `Could not read the actor at ${actorId}: ${messageOf(error)}` };
     }
     if (fetched === undefined) {
-      return { ok: false, message: `${actorId} did not answer with an actor that has an inbox.` };
+      return {
+        ok: false,
+        message: `${actorId} did not answer with a document that has that id and an inbox.`,
+      };
     }
     const refetchedUnderStoredId = { ...fetched, actorId };
 

@@ -34,6 +34,7 @@ interface Posted {
 
 const posted: Posted[] = [];
 let bobInbox = BOB_SHARED_INBOX;
+let bobId = BOB;
 
 const original = globalThis.fetch;
 
@@ -50,7 +51,7 @@ before(() => {
       return new Response(
         JSON.stringify({
           '@context': 'https://www.w3.org/ns/activitystreams',
-          id: BOB,
+          id: bobId,
           type: 'Person',
           preferredUsername: 'bob',
           name: 'Bob',
@@ -72,6 +73,7 @@ after(async () => {
 beforeEach(() => {
   posted.length = 0;
   bobInbox = BOB_SHARED_INBOX;
+  bobId = BOB;
 });
 
 const HELLO_FILE = 'posts/2026-03-01-hello.md';
@@ -276,6 +278,18 @@ describe('refresh_actor', () => {
     });
     assert.equal(answer.isError, true);
     assert.match(answer.text, /gone\.example/);
+  });
+
+  it('answers a document that names another actor with a tool error, and changes nothing', async () => {
+    const { cms, token } = await repairSite();
+    const before = cms.admin.listFollowers('ada');
+    bobInbox = BOB_MOVED_INBOX;
+    bobId = `${BOB}-two`;
+
+    const answer = await call(cms, token, 'refresh_actor', { actor: BOB });
+
+    assert.equal(answer.isError, true);
+    assert.deepEqual(cms.admin.listFollowers('ada'), before);
   });
 });
 

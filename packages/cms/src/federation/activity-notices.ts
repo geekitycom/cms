@@ -18,7 +18,7 @@ import { absoluteUrl } from '../util/url.ts';
 import { actorId } from './actor.ts';
 import { postByObjectId } from './article.ts';
 import type { FederationContextData } from './federation.ts';
-import { profileFrom } from './profiles.ts';
+import { profileFrom, senderOf } from './profiles.ts';
 import type { QuoteAuthorizationRecord } from './quotes.ts';
 
 type SiteContext = Context<FederationContextData>;
@@ -142,14 +142,8 @@ async function fetchedProfile(
   context: SiteContext,
   activity: Like | Announce,
 ): Promise<ActorProfile | undefined> {
-  const actor = await activity
-    .getActor({
-      documentLoader: context.documentLoader,
-      contextLoader: context.contextLoader,
-      suppressError: true,
-    })
-    .catch(() => null);
-  return actor === null ? undefined : await profileFrom(actor, context);
+  const actor = await senderOf(activity, context).catch(() => undefined);
+  return actor === undefined ? undefined : await profileFrom(actor, context);
 }
 
 function hrefOf(value: URL | Link | null): string | undefined {
