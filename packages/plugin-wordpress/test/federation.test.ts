@@ -6,11 +6,12 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
-import { exportJwk, importJwk, signRequest } from '@fedify/fedify';
+import { exportJwk, importJwk, MemoryKvStore, signRequest } from '@fedify/fedify';
+import type { KvKey, KvStoreSetOptions } from '@fedify/fedify';
 import { CryptographicKey, Endpoints, Follow, Image, Person, Undo } from '@fedify/vocab';
 
 import { createCms } from '@geekity/cms';
-import type { Cms } from '@geekity/cms';
+import type { Cms, GeekityConfig } from '@geekity/cms';
 
 import wordpress from '../src/index.ts';
 import { ACTORS_FILE, REQUESTS_FILE } from '../src/records.ts';
@@ -128,7 +129,8 @@ async function temporaryDir(prefix: string): Promise<string> {
 
 /** How a site under test is set up. */
 interface SiteOptions {
-  federation?: { inboxActivitiesPerHost: number };
+  federation?: GeekityConfig['federation'];
+  now?: () => Date;
   /** Whether the plugin starts enabled. Off, as a new install's is. */
   enabled?: boolean;
   /** The number the plugin gave this person, or none at all. */
@@ -188,6 +190,7 @@ async function site(options: SiteOptions = {}): Promise<Cms> {
     contentDir,
     watch: false,
     baseUrl: BASE_URL,
+    ...(options.now === undefined ? {} : { now: options.now }),
     federation: { queue: null, allowPrivateAddress: true, ...options.federation },
     plugins: [wordpress],
   });
@@ -404,6 +407,61 @@ describe('one Follow, two inboxes', () => {
   });
 });
 
+/** A store whose entries expire by the test's clock. */
+class ExpiringStore extends MemoryKvStore {
+  readonly #now: () => Date;
+  readonly #ends = new Map<string, number>();
+
+  constructor(now: () => Date) {
+    super();
+    this.#now = now;
+  }
+
+  override set(key: KvKey, value: unknown, options?: KvStoreSetOptions): Promise<void> {
+    const kept = options?.ttl?.total('milliseconds') ?? Infinity;
+    this.#ends.set(JSON.stringify(key), this.#now().getTime() + kept);
+    return super.set(key, value);
+  }
+
+  override get<T = unknown>(key: KvKey): Promise<T | undefined> {
+    const end = this.#ends.get(JSON.stringify(key)) ?? Infinity;
+    return this.#now().getTime() < end ? super.get<T>(key) : Promise.resolve(undefined);
+  }
+}
+
+describe('a second Follow and Undo under the ids of the first', () => {
+  // Misskey names a follow, and the Undo of it, by the two accounts.
+  for (const [which, inbox] of [
+    ['personal', WP_INBOX],
+    ['shared', WP_SHARED_INBOX],
+  ] as const) {
+    it(`leave no follower at the ${which} inbox, when the Undo comes within a day of the first`, async () => {
+      let at = Date.parse('2026-09-20T12:00:00Z');
+      const now = (): Date => new Date(at);
+      const instance = await site({
+        enabled: true,
+        now,
+        federation: { kv: new ExpiringStore(now), inboxActivitiesPerHost: 4 },
+      });
+      const undo = new Undo({
+        id: new URL(`${REMOTE_ORIGIN}/follows/1/undo`),
+        actor: new URL(REMOTE_ACTOR),
+        object: follow(),
+      });
+      for (const [sent, hours, followers] of [
+        [follow(), 0, 1],
+        [undo, 20, 0],
+        [follow(), 5, 1],
+        [undo, 5, 0],
+      ] as const) {
+        at += hours * 60 * 60 * 1000;
+        assert.equal((await deliver(instance, sent, { inbox })).status, 202);
+        assert.equal(instance.admin.countFollowers(LOCAL_USER), followers);
+      }
+    });
+  }
+});
+
 describe('how much one server may deliver', () => {
   it('counts the compatibility inbox and the site’s own together', async () => {
     const instance = await site({ enabled: true, federation: { inboxActivitiesPerHost: 2 } });
@@ -417,6 +475,18 @@ describe('how much one server may deliver', () => {
       if (response.status === 429) assert.ok(Number(response.headers.get('retry-after')) > 0);
     }
     assert.deepEqual(statuses, [202, 202, 429, 429]);
+  });
+
+  it('counts an Undo at the compatibility inbox once', async () => {
+    const instance = await site({ enabled: true, federation: { inboxActivitiesPerHost: 2 } });
+    const undo = new Undo({
+      id: new URL(`${REMOTE_ORIGIN}/undos/1`),
+      actor: new URL(REMOTE_ACTOR),
+      object: follow(),
+    });
+    const statuses: number[] = [];
+    for (let n = 0; n < 3; n += 1) statuses.push((await deliver(instance, undo)).status);
+    assert.deepEqual(statuses, [202, 202, 429]);
   });
 });
 
