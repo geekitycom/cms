@@ -96,21 +96,42 @@ const QUOTE_PROPERTIES = ['quote', 'quoteUri', 'quoteUrl', '_misskey_quote'] as 
  */
 export function quoteFrom(activity: InboxActivity): Quote | undefined {
   const note = noteFrom(activity);
-  if (note === undefined || uriOf(note.object['inReplyTo']) !== null) return undefined;
-
-  for (const property of QUOTE_PROPERTIES) {
-    const quoted = uriOf(note.object[property]);
-    if (quoted !== null) return { ...note.said, quoted };
-  }
-  return undefined;
+  const quoted = note === undefined ? null : quotedBy(note.object);
+  return note === undefined || quoted === null ? undefined : { ...note.said, quoted };
 }
 
-export function editedNoteOf(json: string): { id: string; html: string } | undefined {
+function quotedBy(note: Record<string, unknown>): string | null {
+  if (uriOf(note['inReplyTo']) !== null) return null;
+  for (const property of QUOTE_PROPERTIES) {
+    const quoted = uriOf(note[property]);
+    if (quoted !== null) return quoted;
+  }
+  return null;
+}
+
+/** What a logged `Create` answers or quotes, for a note that is its sender's own. */
+export function reviewTargetOf(json: string): string | null {
+  const note = ownNoteOf(json)?.object;
+  return note === undefined ? null : (uriOf(note['inReplyTo']) ?? quotedBy(note));
+}
+
+/** The note an activity embeds and its words. `html` is absent when it carries none. */
+export function editedNoteOf(json: string): { id: string; html?: string } | undefined {
   const object = activityObject(json);
   if (object === undefined) return undefined;
   const id = uriOf(object['id']);
   if (id === null) return undefined;
-  return { id, html: textOf(object['content']) ?? languageText(object['contentMap']) ?? '' };
+  const html = textOf(object['content']) ?? languageText(object['contentMap']);
+  return { id, ...(html === undefined ? {} : { html }) };
+}
+
+/** A logged activity with other words in the note it embeds. */
+export function withWords(json: string, html: string): string {
+  const activity = parsedRecord(json);
+  const object = activityObject(json);
+  if (activity === undefined || object === undefined) return json;
+  const { contentMap: _contentMap, ...note } = object;
+  return JSON.stringify({ ...activity, object: { ...note, content: html } });
 }
 
 /**
@@ -133,6 +154,63 @@ export function ownNoteOf(
   const attributed = object['attributedTo'];
   const authors: unknown[] = Array.isArray(attributed) ? attributed : [attributed];
   return authors.some((author) => uriOf(author) === sender) ? { id, object } : undefined;
+}
+
+const PUBLIC = 'https://www.w3.org/ns/activitystreams#Public';
+
+/**
+ * Whether an address, or one in a list of them, is the Public collection.
+ *
+ * ActivityPub lets it be spelled in full, as `as:Public` and as `Public`. The
+ * bare word is a relative URL to a JSON-LD reader, so it may also have been
+ * resolved against `base`, the id of the document that said it.
+ */
+export function namesPublic(address: unknown, base: string | null): boolean {
+  if (Array.isArray(address)) return address.some((one) => namesPublic(one, base));
+  if (isRecord(address)) return namesPublic(address['id'] ?? address['@id'], base);
+  if (typeof address !== 'string') return false;
+  return (
+    [PUBLIC, 'as:Public', 'Public'].includes(address) ||
+    (base !== null && address === URL.parse('Public', base)?.href)
+  );
+}
+
+/** Whether `to` or `cc` of an activity, or of the object it embeds, names the Public collection. */
+export function isPublicActivity(json: string): boolean {
+  const activity = parsedRecord(json);
+  if (activity === undefined) return false;
+  const base = uriOf(activity['id']);
+  return [activity, activity['object']].some((said) => isAddressedToPublic(said, base));
+}
+
+function isAddressedToPublic(said: unknown, base: string | null): boolean {
+  return isRecord(said) && namesPublic([said['to'], said['cc']], base);
+}
+
+/** The properties of an activity that name what it is about, or embed it. */
+const OBJECTS = ['object', 'instrument', 'result', 'target', 'origin'] as const;
+
+/** What an embedded object that is not public keeps, beside its own {@link OBJECTS}. */
+const NAMES = ['@context', 'id', '@id', 'type', '@type', 'actor'] as const;
+
+/**
+ * An activity without the words of the objects it embeds that are not
+ * addressed to the public. Each keeps what names it and what it is about, so
+ * the `Follow` in an `Undo` still says who followed whom.
+ */
+export function withoutPrivateObjects(activity: Record<string, unknown>): Record<string, unknown> {
+  const base = uriOf(activity['id']);
+  const objectsOf = (one: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(
+      OBJECTS.filter((name) => name in one).map((name) => [name, withoutWords(one[name])]),
+    );
+  const withoutWords = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(withoutWords);
+    if (!isRecord(value) || isAddressedToPublic(value, base)) return value;
+    const names = NAMES.filter((name) => name in value).map((name) => [name, value[name]]);
+    return { ...Object.fromEntries(names), ...objectsOf(value) };
+  };
+  return { ...activity, ...objectsOf(activity) };
 }
 
 function onSameOrigin(left: string, right: string): boolean {
@@ -232,8 +310,7 @@ export function replyTargetOf(json: string): string | null {
  */
 export function replyIdOf(activity: Pick<InboxActivity, 'activityType' | 'json'>): string | null {
   if (activity.activityType !== REPLY_ACTIVITY_TYPE) return null;
-  const note = ownNoteOf(activity.json);
-  return note === undefined || uriOf(note.object['inReplyTo']) === null ? null : note.id;
+  return reviewTargetOf(activity.json) === null ? null : (ownNoteOf(activity.json)?.id ?? null);
 }
 
 /** The inlined object of a stored activity, or `undefined` when there is none. */

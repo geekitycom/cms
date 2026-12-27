@@ -10,6 +10,8 @@ import type { GeekityEnv } from '../web/env.ts';
 import { listUsers } from '../site/users.ts';
 import type { User } from '../site/users.ts';
 import { absoluteUrl } from '../util/url.ts';
+import { reviewStates } from '../federation/review-states.ts';
+import type { ReviewState } from '../federation/review-states.ts';
 import { avatarUrl } from '../federation/actor.ts';
 import { avatarHref } from '../avatars/avatars.ts';
 import { RESEND_JOB } from '../federation/resend-job.ts';
@@ -48,6 +50,7 @@ import type {
   RelayState,
   WebmentionSendStatus,
 } from '../store/admin-store.ts';
+import { quoteFrom } from '../store/inbox-replies.ts';
 import { ADMIN_TEMPLATES } from './templates.ts';
 
 /** Where the federation screen lives. */
@@ -150,6 +153,9 @@ export function mountFederationScreen(
     const users = listUsers(c.var.config.dataDir);
     const targets = syndicationTargetsReader(c.var.config.contentDir);
     const siteLanguage = c.var.siteAtRequestStart.language;
+    // The log holds the follow traffic as well, and only a fraction of it
+    // survives {@link inboxRows}, so more is read than is shown.
+    const recent = admin.listInboxActivities({ limit: FEDERATION_RECENT * 4 });
 
     return render(c, ADMIN_TEMPLATES.federation, {
       section: 'federation',
@@ -175,10 +181,9 @@ export function mountFederationScreen(
             .map((follower) => followerRow(follower)),
         }),
       ),
-      // The inbox log holds the follow traffic as well, and only a fraction of
-      // it survives {@link inboxRows}, so more is read than is shown.
-      inbox: inboxRows(admin.listInboxActivities({ limit: FEDERATION_RECENT * 4 }), {
+      inbox: inboxRows(recent, {
         followers: admin.listFollowers(),
+        decisions: reviewStates(admin, c.var.config.contentDir, recent),
         post,
       }),
       relayRetryUrl: RELAY_RETRY_PATH,
@@ -551,13 +556,16 @@ export const INBOX_INTERACTIONS: Readonly<Record<string, string>> = {
   Create: 'replied to',
 };
 
+/** What a `Create` that quotes a post, and answers nothing, reads as. */
+const QUOTED = 'quoted';
+
 /** One inbound interaction, as the list renders it. */
 export interface InboxRow {
   /** The log's row id, which is also the order things arrived in. */
   readonly id: number;
   /** `Like`, `Announce` or `Create`. */
   readonly type: string;
-  /** What that type reads as: "liked", "boosted", "replied to". */
+  /** What that type reads as: "liked", "boosted", "replied to" or "quoted". */
   readonly action: string;
   /** Who did it. */
   readonly actorId: string;
@@ -577,6 +585,8 @@ export interface InboxRow {
    * only ever arrive delivered.
    */
   readonly via: ReplyVia | null;
+  /** Whether the site shows a reply or a quote. `null` for a like or a boost. */
+  readonly decision: ReviewState | null;
 }
 
 /**
@@ -605,6 +615,8 @@ export interface LocalPost {
 export interface InboxRowsContext {
   /** The site's followers, so a familiar actor is shown by name. */
   readonly followers: readonly Follower[];
+  /** Where each reply or quote stands, by row id. */
+  readonly decisions: ReadonlyMap<number, ReviewState>;
   /** Resolve one of the site's ActivityStreams object ids to a post. */
   readonly post: (objectId: string | null) => LocalPost | null;
 }
@@ -634,19 +646,21 @@ export function inboxRows(
     if (action === undefined) continue;
 
     const object = replyObject(activity);
+    const quote = quoteFrom(activity);
 
     rows.push({
       id: activity.id,
       type: activity.activityType,
-      action,
+      action: quote === undefined ? action : QUOTED,
       actorId: activity.actorId,
       actorLabel: names.get(activity.actorId) ?? activity.actorId,
       receivedAt: activity.receivedAt,
       // A reply is a thing of its own with a page of its own; a like or a
       // boost is only ever the activity that announced it.
       remoteUrl: object === null ? activity.activityId : (object.url ?? object.id),
-      post: context.post(object === null ? activity.objectId : object.inReplyTo),
+      post: context.post(object === null ? activity.objectId : (quote?.quoted ?? object.inReplyTo)),
       via: viaOf(activity),
+      decision: context.decisions.get(activity.id) ?? null,
     });
   }
 

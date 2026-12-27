@@ -85,15 +85,17 @@
     A reply that waits goes into the comment queue and sends the waiting for
     review notice, with the same approve, spam and delete links as a comment.
     Under the middle choice, an account whose reply was approved, or is
-    already on a page, has its later replies shown at once. The rule applies to replies that
-    arrive from now on: a reply already on a page stays there.
+    already on a page, has its later replies shown at once. The rule also covers
+    posts that quote yours. Under the last choice, an edit of a reply or quote on
+    a page waits too, and the page keeps the words you approved. The rule applies
+    to what arrives from now on: a reply already on a page stays there.
   {% endset %}
   {% call field.select('settings-fediverse-replies', fields.fediverse_replies, 'Show fediverse replies',
        error=problems.fediverse_replies, hintHtml=fediverseHint) %}
     {% for option in [
-         ['show', 'Show every reply at once'],
-         ['known', 'Show replies from followers and accounts already shown or approved; hold the rest'],
-         ['hold', 'Hold every reply for review']] %}
+         ['show', 'Show every reply and quote at once'],
+         ['known', 'Show replies and quotes from followers and accounts with a reply shown or approved; hold the rest'],
+         ['hold', 'Hold every reply, quote and edit for review']] %}
       <option value="{{ option[0] }}"{% if option[0] == form.fediverse_replies %} selected{% endif %}>{{ option[1] }}</option>
     {% endfor %}
   {% endcall %}

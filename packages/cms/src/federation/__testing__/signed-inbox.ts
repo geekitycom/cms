@@ -140,7 +140,7 @@ export async function site(
   return await boot({ contentDir, dataDir, clock: { at }, provider: createMemoryMailProvider() });
 }
 
-async function setRule(contentDir: string, rule: FediverseReplyRule): Promise<void> {
+export async function setRule(contentDir: string, rule: FediverseReplyRule): Promise<void> {
   await writeSiteSettings({
     contentDir,
     settings: {
@@ -159,6 +159,7 @@ async function boot(dirs: Omit<Site, 'cms'>): Promise<Site> {
       contentDir: dirs.contentDir,
       dataDir: dirs.dataDir,
       baseUrl: BASE,
+      port: 0,
       now: () => dirs.clock.at,
       hostLookup: () => Promise.resolve(['203.0.113.20']),
       federation: { queue: null, allowPrivateAddress: true },
@@ -180,8 +181,21 @@ export async function restart(box: Site, edit?: () => Promise<void>): Promise<Si
   return await boot(box);
 }
 
+/** Serve the site, on a port the system picks, so the work it does on start has run. */
+export async function serve(box: Site): Promise<void> {
+  const { port } = await box.cms.serve();
+  assert.ok(port > 0);
+}
+
+/** Serve the site and wait until it has decided every reply and quote that waited for its start. */
+export async function serveDecided(box: Site): Promise<void> {
+  await serve(box);
+  // Decisions are made one at a time, so this one is made after those of the start.
+  await deliver(box, MAL, activity(MAL, 'Delete', { id: noteId(MAL, 0), type: 'Tombstone' }));
+}
+
 /** Deliver one activity to the user's inbox, signed by `from`; the status it was answered with. */
-async function send(box: Site, from: Peer, activity: Json): Promise<number> {
+export async function send(box: Site, from: Peer, activity: Json): Promise<number> {
   const request = new Request(`${ACTOR}inbox/`, {
     method: 'POST',
     headers: { 'content-type': 'application/activity+json' },
@@ -234,6 +248,57 @@ export async function reply(
   await deliver(box, from, activity(from, 'Create', note(from, n, text, extra)));
 }
 
+const QUOTE_CONTEXT = [
+  AS,
+  {
+    QuoteRequest: 'https://w3id.org/fep/044f#QuoteRequest',
+    quote: { '@id': 'https://w3id.org/fep/044f#quote', '@type': '@id' },
+  },
+];
+
+/** Ask to quote the post in note `n`, named by its id or embedded as `instrument`. */
+export async function requestQuote(
+  box: Site,
+  from: Peer,
+  n: number,
+  instrument: unknown = noteId(from, n),
+): Promise<void> {
+  await deliver(box, from, {
+    '@context': QUOTE_CONTEXT,
+    id: `${from.id}/quote_requests/${String(n)}`,
+    type: 'QuoteRequest',
+    object: POST,
+    instrument,
+  });
+}
+
+/** Deliver note `n`, which quotes the post and answers nothing unless `extra` says so. */
+export async function quote(
+  box: Site,
+  from: Peer,
+  n: number,
+  text: string,
+  extra: Json = {},
+): Promise<void> {
+  const said = note(from, n, text, { inReplyTo: undefined, quote: POST, ...extra });
+  await deliver(box, from, {
+    ...activity(from, 'Create', said, 'to' in extra ? { to: extra['to'] } : {}),
+    '@context': QUOTE_CONTEXT,
+  });
+}
+
+/** Deliver an edit of note `n`. An edit of a quote names the post in `extra`. */
+export async function edit(
+  box: Site,
+  from: Peer,
+  n: number,
+  text: string,
+  extra: Json = {},
+): Promise<void> {
+  const said = note(from, n, text, { updated: '2026-09-20T11:30:00Z', ...extra });
+  await deliver(box, from, { ...activity(from, 'Update', said), '@context': QUOTE_CONTEXT });
+}
+
 export async function follow(box: Site, from: Peer): Promise<void> {
   await deliver(box, from, activity(from, 'Follow', ACTOR));
 }
@@ -256,6 +321,14 @@ export function logged(box: Site, id: string) {
   return box.cms.admin
     .listActivitiesAbout([id])
     .filter((row) => row.activityType === 'Create' && row.objectId === id);
+}
+
+/** What each address that prints the conversation says about the post, one string each. */
+export async function outputs(box: Site): Promise<string[]> {
+  const urls = [PERMALINK, `${PERMALINK}index.md`, `${PERMALINK}index.gmi`];
+  return await Promise.all(
+    [...urls, `${PERMALINK}feed/`, '/comments/feed/'].map((url) => get(box, url)),
+  );
 }
 
 /** Follow one of the links of the newest waiting-for-review notice, as a moderator does. */
@@ -285,4 +358,27 @@ export function serveNote(body: Json, items: readonly unknown[]): void {
     type: 'Collection',
     items,
   };
+}
+
+/** How many reads of the index `task` makes, through the methods `counted` matches. */
+export async function reads(
+  box: Site,
+  task: () => Promise<unknown>,
+  counted = /^(get|list|find|search|has|reply)/,
+): Promise<number> {
+  const { admin } = box.cms;
+  let count = 0;
+  const undo: (() => void)[] = [];
+  for (const [name, method] of Object.entries(admin) as [keyof typeof admin, unknown][]) {
+    if (typeof method !== 'function' || !counted.test(name)) continue;
+    const counting = (...args: unknown[]): unknown => {
+      count += 1;
+      return (method as (...args: unknown[]) => unknown).apply(admin, args);
+    };
+    Object.assign(admin, { [name]: counting });
+    undo.push(() => Object.assign(admin, { [name]: method }));
+  }
+  await task();
+  for (const put of undo) put();
+  return count;
 }

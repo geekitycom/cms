@@ -16,6 +16,46 @@ import type { ListPageOptions, Page, Row } from './rows.ts';
 const IS_REPLY = `activity_type = '${REPLY_ACTIVITY_TYPE}' AND in_reply_to IS NOT NULL`;
 
 /**
+ * What the review rule said about a logged reply or quote. A moderator may since have
+ * decided about one that waits, which its stored comment says.
+ */
+export type ReviewMark = 'shown' | 'waiting';
+
+/** Where a logged reply or quote stands now: its stored comment's status, else its own mark. */
+export type ReplyDecision = ReviewMark | 'spam';
+
+/** That nobody took the row `said` back: its actor undid or deleted neither it nor its note. */
+const NOT_TAKEN_BACK = `NOT EXISTS (
+      SELECT 1 FROM ap_inbox AS taken
+      WHERE taken.actor_id = said.actor_id
+        AND taken.activity_type IN ('Undo', 'Delete')
+        AND (
+          taken.object_id = said.activity_id
+          OR (said.activity_type = '${REPLY_ACTIVITY_TYPE}' AND taken.object_id = said.object_id)
+        )
+    )`;
+
+/** The stored comment for the note of the row `said`, unless it was held from another account. */
+const HELD = `FROM comments AS held
+  WHERE held.id = said.reply_key
+    AND (held.migrated = 1 OR held.actor IS NULL OR held.actor = said.actor_id)`;
+
+/** The {@link ReplyDecision} of the row `said`. */
+const DECISION = `COALESCE(
+  (SELECT CASE held.status WHEN 'approved' THEN 'shown' WHEN 'spam' THEN 'spam' ELSE 'waiting' END
+    ${HELD}),
+  said.review,
+  'shown')`;
+
+/**
+ * That the row `said` is a reply that waits and has no stored comment: nothing
+ * here is known to be what it answers yet, or the site stopped before it could
+ * store the comment.
+ */
+const IS_UNDECIDED = `${IS_REPLY} AND review = 'waiting'
+  AND NOT EXISTS (SELECT 1 ${HELD}) AND ${NOT_TAKEN_BACK}`;
+
+/**
  * One activity that arrived in the inbox and was recorded rather than acted
  * on: a `Like`, an `Announce` or a `Create(Note)` reply, and the follow
  * traffic alongside them.
@@ -63,7 +103,13 @@ export interface InboxActivity {
    * server stops listing them.
    */
   readonly fetched: boolean;
-  /** The activity as compacted JSON-LD, exactly as it was received. */
+  /**
+   * What the review rule said about a reply or a quote. `null` for everything
+   * else, and for one logged before the log kept this, which stays on the page
+   * it was on.
+   */
+  readonly review: ReviewMark | null;
+  /** The activity as compacted JSON-LD. */
   readonly json: string;
 }
 
@@ -78,11 +124,12 @@ export interface InboxActivity {
  */
 export type NewInboxActivity = Omit<
   InboxActivity,
-  'id' | 'receivedAt' | 'inReplyTo' | 'recipient' | 'fetched'
+  'id' | 'receivedAt' | 'inReplyTo' | 'recipient' | 'fetched' | 'review'
 > & {
   receivedAt?: string | undefined;
   /** Delivered, unless it says otherwise. */
   fetched?: boolean | undefined;
+  review?: ReviewMark | null | undefined;
   /**
    * Who it was addressed to, when the delivery said. Optional and `null` by
    * default: an activity that reached the shared inbox without naming one of
@@ -108,16 +155,8 @@ const INTERACTIONS = `
     MIN(received_at) AS received_at
   FROM ap_inbox AS said
   WHERE received_at >= ?
-    AND (activity_type IN ('Like', 'Announce') OR (${IS_REPLY}))
-    AND NOT EXISTS (
-      SELECT 1 FROM ap_inbox AS taken
-      WHERE taken.actor_id = said.actor_id
-        AND (
-          (taken.activity_type = 'Undo' AND taken.object_id = said.activity_id)
-          OR (taken.activity_type = 'Delete' AND said.activity_type = '${REPLY_ACTIVITY_TYPE}'
-            AND taken.object_id = said.object_id)
-        )
-    )
+    AND (activity_type IN ('Like', 'Announce') OR (${IS_REPLY} AND ${DECISION} = 'shown'))
+    AND ${NOT_TAKEN_BACK}
   GROUP BY activity_type,
     CASE WHEN activity_type = '${REPLY_ACTIVITY_TYPE}' THEN NULL ELSE actor_id END,
     object_id`;
@@ -172,6 +211,12 @@ export interface InboxStore {
    * it against.
    */
   logInboxActivity(activity: NewInboxActivity): InboxActivity;
+  /**
+   * The row an activity already has, when it was delivered before: the one
+   * with its id from its actor or, for an activity with no id, one with no id
+   * and the same type, actor and object.
+   */
+  findInboxActivity(activity: NewInboxActivity): InboxActivity | undefined;
   /** Forget one logged activity by its row id. Returns `false` when there was none. */
   deleteInboxActivity(id: number): boolean;
   /**
@@ -185,14 +230,33 @@ export interface InboxStore {
    * machines holding the same files.
    */
   replaceInboxActivities(activities: readonly NewInboxActivity[]): void;
+  /** Record that a reply or quote which waited is shown, by its note and its actor. */
+  markReplyShown(noteId: string, actorId: string): void;
+  /** Put these words and this mark in a row, which stays the same activity otherwise. */
+  replaceActivityJson(id: number, json: string, review: ReviewMark | null): void;
+  /** The `Create` of each of these notes that nobody took back, in the order they arrived. */
+  listStandingNotes(noteIds: readonly string[]): InboxActivity[];
+  /** Where each of these rows that is a reply or a reviewed quote stands, by row id. */
+  replyDecisions(ids: readonly number[]): Map<number, ReplyDecision>;
+  /**
+   * One actor's replies that are shown from the log and not taken back, the
+   * ones the review rule showed first.
+   */
+  listShownRepliesBy(actorId: string): InboxActivity[];
+  /**
+   * The replies to these objects that wait and have no stored comment, in the
+   * order they arrived.
+   */
+  listUndecidedRepliesTo(objectIds: readonly string[]): InboxActivity[];
+  /** Every object that such a reply answers. */
+  listUndecidedTargets(): string[];
   /** The logged activities that match, newest first, one page of them. */
   searchInboxActivities(search: InboxSearch, page?: ListPageOptions): Page<InboxActivity>;
-  /** How many logged activities are replies to anything at all. */
-  countReplies(): number;
-  /** Every logged reply, newest first, optionally one page of them. */
+  /**
+   * Every logged reply the review rule did not hold back, newest first,
+   * optionally one page of them. One a moderator approved is a stored comment.
+   */
   listReplies(options?: ListPageOptions): InboxActivity[];
-  /** How many replies one object — a post's ActivityStreams id — has. */
-  countRepliesTo(objectId: string): number;
   /** One object's replies, newest first, optionally one page of them. */
   listRepliesTo(objectId: string, options?: ListPageOptions): InboxActivity[];
   /**
@@ -231,6 +295,47 @@ export function openInboxStore(
     resetInboxSequence: db.prepare("DELETE FROM sqlite_sequence WHERE name = 'ap_inbox'"),
     countInboxActivities: db.prepare('SELECT COUNT(*) AS count FROM ap_inbox'),
     deleteInboxActivity: db.prepare('DELETE FROM ap_inbox WHERE id = ? RETURNING *'),
+    loggedUnderId: db.prepare('SELECT * FROM ap_inbox WHERE activity_id = ? AND actor_id = ?'),
+    loggedWithoutId: db.prepare(`
+      SELECT * FROM ap_inbox
+      WHERE activity_id IS NULL AND actor_id = ? AND activity_type = ? AND object_id IS ?
+        AND (object_id IS NOT NULL OR json = ?)
+      ORDER BY id LIMIT 1
+    `),
+    markReplyShown: db.prepare(`
+      UPDATE ap_inbox SET review = 'shown'
+      WHERE object_id = ? AND actor_id = ? AND review = 'waiting'
+      RETURNING *
+    `),
+    replaceActivityJson: db.prepare(
+      'UPDATE ap_inbox SET json = ?, review = ? WHERE id = ? RETURNING *',
+    ),
+    standingNotes: db.prepare(`
+      SELECT * FROM ap_inbox AS said
+      WHERE object_id IN (SELECT value FROM json_each(?))
+        AND activity_type = '${REPLY_ACTIVITY_TYPE}' AND ${NOT_TAKEN_BACK}
+      ORDER BY id
+    `),
+    replyDecisions: db.prepare(`
+      SELECT id, ${DECISION} AS decision FROM ap_inbox AS said
+      WHERE activity_type = '${REPLY_ACTIVITY_TYPE}'
+        AND (in_reply_to IS NOT NULL OR review IS NOT NULL)
+        AND id IN (SELECT value FROM json_each(?))
+    `),
+    shownRepliesBy: db.prepare(`
+      SELECT * FROM ap_inbox AS said
+      WHERE actor_id = ? AND ${IS_REPLY} AND review IS NOT 'waiting'
+        AND NOT EXISTS (SELECT 1 ${HELD}) AND ${NOT_TAKEN_BACK}
+      ORDER BY review IS NULL, id
+    `),
+    undecidedRepliesTo: db.prepare(`
+      SELECT * FROM ap_inbox AS said
+      WHERE in_reply_to IN (SELECT value FROM json_each(?)) AND ${IS_UNDECIDED}
+      ORDER BY id
+    `),
+    undecidedTargets: db.prepare(`
+      SELECT DISTINCT in_reply_to FROM ap_inbox AS said WHERE ${IS_UNDECIDED}
+    `),
     listInboxActivities: db.prepare(`
       SELECT * FROM ap_inbox
       ORDER BY received_at DESC, id DESC
@@ -239,8 +344,8 @@ export function openInboxStore(
     logInboxActivity: db.prepare(`
       INSERT INTO ap_inbox (
         activity_id, activity_type, actor_id, object_id, in_reply_to, reply_key, recipient,
-        received_at, fetched, json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        received_at, fetched, review, json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (activity_id, actor_id) DO UPDATE SET
         activity_type = excluded.activity_type,
         object_id = excluded.object_id,
@@ -249,6 +354,7 @@ export function openInboxStore(
         recipient = excluded.recipient,
         received_at = excluded.received_at,
         fetched = excluded.fetched,
+        review = excluded.review,
         json = excluded.json
       RETURNING *
     `),
@@ -258,14 +364,10 @@ export function openInboxStore(
       LIMIT :limit OFFSET :offset
     `),
     countInboxSearch: db.prepare(`SELECT COUNT(*) AS count FROM ap_inbox ${INBOX_SEARCH}`),
-    countReplies: db.prepare(`SELECT COUNT(*) AS count FROM ap_inbox WHERE ${IS_REPLY}`),
     listReplies: db.prepare(`
-      SELECT * FROM ap_inbox WHERE ${IS_REPLY}
+      SELECT * FROM ap_inbox WHERE ${IS_REPLY} AND review IS NOT 'waiting'
       ORDER BY received_at DESC, id DESC
       LIMIT ? OFFSET ?
-    `),
-    countRepliesTo: db.prepare(`
-      SELECT COUNT(*) AS count FROM ap_inbox WHERE ${IS_REPLY} AND in_reply_to = ?
     `),
     listRepliesTo: db.prepare(`
       SELECT * FROM ap_inbox WHERE ${IS_REPLY} AND in_reply_to = ?
@@ -312,6 +414,7 @@ export function openInboxStore(
         activity.recipient ?? null,
         activity.receivedAt ?? clock().toISOString(),
         activity.fetched === true ? 1 : 0,
+        activity.review ?? null,
         activity.json,
       );
       if (logged === undefined) {
@@ -319,6 +422,49 @@ export function openInboxStore(
       }
       written(activityWrite(logged));
       return logged;
+    },
+
+    findInboxActivity({ activityId, activityType, actorId, objectId, json }) {
+      return activityId === null
+        ? getRow(statements.loggedWithoutId, toInboxActivity, actorId, activityType, objectId, json)
+        : getRow(statements.loggedUnderId, toInboxActivity, activityId, actorId);
+    },
+
+    markReplyShown(noteId, actorId) {
+      for (const changed of allRows(statements.markReplyShown, toInboxActivity, noteId, actorId)) {
+        written(activityWrite(changed));
+      }
+    },
+
+    replaceActivityJson(id, json, review) {
+      const changed = getRow(statements.replaceActivityJson, toInboxActivity, json, review, id);
+      if (changed !== undefined) written(activityWrite(changed));
+    },
+
+    listStandingNotes(noteIds) {
+      return allRows(statements.standingNotes, toInboxActivity, JSON.stringify(noteIds));
+    },
+
+    replyDecisions(ids) {
+      return new Map(
+        allRows(
+          statements.replyDecisions,
+          (row) => [Number(row['id']), String(row['decision']) as ReplyDecision] as const,
+          JSON.stringify(ids),
+        ),
+      );
+    },
+
+    listShownRepliesBy(actorId) {
+      return allRows(statements.shownRepliesBy, toInboxActivity, actorId);
+    },
+
+    listUndecidedRepliesTo(objectIds) {
+      return allRows(statements.undecidedRepliesTo, toInboxActivity, JSON.stringify(objectIds));
+    },
+
+    listUndecidedTargets() {
+      return allRows(statements.undecidedTargets, (row) => String(row['in_reply_to']));
     },
 
     deleteInboxActivity(id) {
@@ -345,6 +491,7 @@ export function openInboxStore(
             activity.recipient ?? null,
             activity.receivedAt ?? clock().toISOString(),
             activity.fetched === true ? 1 : 0,
+            activity.review ?? null,
             activity.json,
           );
         }
@@ -371,10 +518,6 @@ export function openInboxStore(
       };
     },
 
-    countReplies() {
-      return readCount(statements.countReplies);
-    },
-
     listReplies(options = {}) {
       return allRows(
         statements.listReplies,
@@ -382,10 +525,6 @@ export function openInboxStore(
         options.limit ?? NO_LIMIT,
         options.offset ?? 0,
       );
-    },
-
-    countRepliesTo(objectId) {
-      return readCount(statements.countRepliesTo, objectId);
     },
 
     listRepliesTo(objectId, options = {}) {
@@ -480,8 +619,15 @@ function toInboxActivity(row: Row): InboxActivity {
     recipient: nullableText(row['recipient']),
     receivedAt: String(row['received_at']),
     fetched: Number(row['fetched']) === 1,
+    review: reviewMark(row['review']),
     json: String(row['json']),
   };
+}
+
+/** A stored mark. A word this version does not know waits. */
+export function reviewMark(value: unknown): ReviewMark | null {
+  if (value === undefined || value === null) return null;
+  return value === 'shown' ? 'shown' : 'waiting';
 }
 
 /** What {@link ConversationEvents.onConversationWrite} hears about one logged activity. */
@@ -492,7 +638,7 @@ function activityWrite(activity: InboxActivity): ConversationWrite {
   };
 }
 
-/** The `/replies/` key of a logged reply's note, or `null` for anything else. */
+/** The `/replies/` key of a logged reply's or quote's note, or `null` for anything else. */
 export function replyKeyOf(activity: Parameters<typeof replyIdOf>[0]): string | null {
   const id = replyIdOf(activity);
   return id === null ? null : repliesKey(id);

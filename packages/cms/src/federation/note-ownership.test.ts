@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, it, mock } from 'node:test';
 
+import { moderateComment } from '../comments/moderate.ts';
 import { addComment } from '../comments/records.ts';
 import { repliesKey } from '../content/guids.ts';
 import type { FediverseReplyRule } from '../site/fediverse-replies.ts';
@@ -35,7 +36,8 @@ import {
 } from './__testing__/signed-inbox.ts';
 import type { Peer, Site } from './__testing__/signed-inbox.ts';
 import { inboxFile } from './records.ts';
-import { forgetDeletedReply } from './reply-review.ts';
+import { applyEdit } from './note-edits.ts';
+import { deleteModerated } from './reply-review.ts';
 
 useSignedInbox();
 
@@ -398,7 +400,7 @@ describe('a Create of the sender’s own note', () => {
     const box = await site('show');
     await deliver(box, ADA, activity(ADA, 'Create', noteId(ADA, 1)));
     assert.equal(logged(box, noteId(ADA, 1)).length, 1);
-    assert.equal(box.cms.admin.countReplies(), 0);
+    assert.deepEqual(box.cms.admin.listReplies(), []);
   });
 
   it('is not logged when the note is another account’s', async () => {
@@ -449,10 +451,15 @@ describe('a comment held for one account under another account’s note id', () 
     const box = await withHeldCopy();
     const [held] = comments(box);
     assert.ok(held !== undefined);
-    await forgetDeletedReply(
-      { admin: box.cms.admin, contentDir: box.contentDir, dataDir: box.dataDir },
-      { ...held, permalink: PERMALINK },
-    );
+    await moderateComment({
+      records: { admin: box.cms.admin, contentDir: box.contentDir, dataDir: box.dataDir },
+      id: held.id,
+      action: 'delete',
+      seen: undefined,
+      remove: deleteModerated,
+      applyEdit,
+      baseUrl: BASE,
+    });
     assert.deepEqual(
       logged(box, noteId(ADA, 1)).map((row) => row.actorId),
       [ADA.id],

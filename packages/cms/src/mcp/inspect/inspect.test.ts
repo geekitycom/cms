@@ -109,6 +109,9 @@ describe('the inspect tools', () => {
     const [like] = rows(await call(cms, token, 'inbox_search', { type: 'Like' }), 'activities');
     assert.equal(like?.['activity'], undefined, 'no JSON unless asked');
     assert.equal((like?.['post'] as Row | null)?.['slug'], 'hello');
+    assert.equal(like?.['review'], null, 'a like is not reviewed');
+    const [create] = rows(await call(cms, token, 'inbox_search', { type: 'Create' }), 'activities');
+    assert.equal(create?.['review'], 'shown');
 
     const [withJson] = rows(
       await call(cms, token, 'inbox_search', { id: like?.['id'], includeJson: true }),
@@ -245,6 +248,30 @@ describe('the inspect tools', () => {
     assert.equal(job?.['id'], id);
     assert.equal(job?.['name'], RESEND_JOB.name);
     assert.equal(job?.['state'], 'finished');
+  });
+});
+
+describe('a quote the site has not approved', () => {
+  it('is reported as such by inbox_search, not as shown or waiting', async () => {
+    const cms = await fixtureSite(box);
+    const id = 'https://me.example/notes/10';
+    cms.admin.logInboxActivity({
+      activityId: `${id}/activity`,
+      activityType: 'Create',
+      actorId: BOB,
+      objectId: id,
+      review: 'waiting',
+      json: JSON.stringify({
+        type: 'Create',
+        actor: BOB,
+        object: { id, type: 'Note', attributedTo: BOB, quote: POST_ID, content: 'Look.' },
+      }),
+    });
+    const [row] = rows(
+      await call(cms, await inspectToken(cms), 'inbox_search', { object: id }),
+      'activities',
+    );
+    assert.equal(row?.['review'], 'unapproved');
   });
 });
 

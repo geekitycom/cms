@@ -26,18 +26,29 @@ replace them when a site outgrows them:
 | `deliveryTimeoutMs`   | `30000`                                     | How long one delivery POST is waited for before it is recorded as `failed`.                                                                                                                                       |
 | `citedReadWaitMs`     | `30000`                                     | How long a new post's `Create` waits for a page it cites that is still being read, so it goes out with the page's name. After that it goes out with the host form, and an `Update` follows once the page is read. |
 
-The CMS owns the followers and the inbox log. Both are files the site
-publishes (decision-9):
+The CMS owns the followers, the inbox log and the refused notes. They are files
+the site publishes (decision-9):
 
 | File                                                 | Contents                                                                                                                                            |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `content/_data/federation/{username}/followers.json` | One object per follower of that user: actor id, inbox, shared inbox, handle, name, icon, profile URL and follow time. Oldest follow first.          |
 | `content/_data/federation/inbox/{yyyy}-{mm}.jsonl`   | One compact JSON-LD activity per line. In front of each activity are the `receivedAt` time the log stamped and the `recipient` it was addressed to. |
+| `content/_data/federation/refusedNotes.json`         | The id and the author of each fediverse reply a moderator deleted, so it does not come back. For a deleted edit, also the edit's key.               |
 
 The inbox log is one chronological record of what this server received, so it
-is not split per user. Each line names its recipient. Both files are in git
-beside the posts. An Eleventy build of the same content directory sees them as
-`federation.{username}.followers` and `federation.inbox`.
+is not split per user. Each line names its recipient. The line of a reply or a
+quote also has `review`, which says whether it shows or waits; see
+[Fediverse replies that wait for review](comments.md#fediverse-replies-that-wait-for-review).
+
+An activity is one line. When it is delivered again, in the same month or a
+later one, the first line stays and no other is written. Two activities are the
+same when they have the same id and the same actor. Two with no id are the same
+when they have the same type, actor and object. A note has one `Create` from its
+author, whatever the ids of the activities.
+
+The files are in git beside the posts. An Eleventy build of the same content
+directory sees the followers as `federation.{username}.followers` and the log as
+`federation.inbox`.
 
 - A `Follow` appends to `followers.json`.
 - An `Undo(Follow)`, or an actor's own `Delete`, removes the entry.
@@ -61,17 +72,41 @@ names its note by id alone, but does not show it and gives its sender no rights
 over the id. The same rule applies to lines already in the log when the site
 reads them.
 
+The site publishes its content directory, so the inbox log holds only what its
+sender made public:
+
+- A `Create` is logged, shown and counted only when `to` or `cc` of the note or
+  of the activity names the public collection. An unlisted post does. A direct
+  message, a followers-only reply and a note with no audience do not. The site
+  answers 202 to those and keeps nothing: no log line, no comment, no profile
+  and no notice.
+- The public collection has three spellings, and each counts:
+  `https://www.w3.org/ns/activitystreams#Public`, `as:Public` and `Public`.
+- Every other activity is logged whoever it is addressed to. Mastodon sends
+  likes, follows, undos and deletes with no public audience. When such an
+  activity embeds an object that is not public, the log keeps the object's id,
+  type and actor and leaves out its words.
+- When an author edits a public reply and the edit is not public, the reply
+  leaves the page, the moderation queue and the log. When an author makes a
+  private reply public, the reply shows only after its server delivers it again
+  as a `Create`, or the reply backfill reads it.
+
+A log written by an earlier version can hold lines that are not public. The
+server does not change them. It leaves them out of its index, so no page, feed,
+count, admin screen or `inbox_search` result has them. At its next start it also
+deletes the comments it made from them. The lines stay in the log file and in
+the git history. To remove them, delete the lines from the `.jsonl` file by hand
+and restart the server.
+
 The first account to use a note id owns it. Only the owner can withdraw the
 note with a `Delete` or an `Undo`. Only the account that sent a like or a boost
 can undo it.
 
 The inbox log identifies an activity by its `id` and its `actor` together. When
-two accounts use the same activity id, the log keeps both activities. When one
-account sends an activity again, the new line replaces the earlier one if both
-arrived in the same month.
+two accounts use the same activity id, the log keeps both activities.
 
-A reply from an account the site does not know may also wait for review before
-it shows. See
+A reply or quote from an account the site does not know may also wait for review
+before it shows, and so may an edit. See
 [Fediverse replies that wait for review](comments.md#fediverse-replies-that-wait-for-review).
 Likes, boosts, quotes and new followers can each send users an email; see
 [Being told about one](comments.md#being-told-about-one).
@@ -572,6 +607,18 @@ own handlers.
   (`attributedTo`).
 - For anything else it replies `Reject` and stores nothing.
 
+The approval does not put the quote on this site's pages. The rule for
+fediverse replies decides whether the quote shows or waits; see
+[Fediverse replies that wait for review](comments.md#fediverse-replies-that-wait-for-review).
+A quote with no approval is on no page and in no queue. The Federation screen
+marks it "not shown: quote not approved", and `inbox_search` calls it
+`unapproved`. Its server did not ask to quote the post, or took the request
+back.
+
+A quote that is not public is approved too. The approval names the two posts and
+holds no words, and the quoting server decides who sees the quote. The quote
+itself is not shown or logged here, and the Quotes notice leaves its words out.
+
 Approvals are files, like followers.
 `content/_data/federation/{username}/quotes.json` holds one object per quote of
 that user's posts. Each approval is served unsigned, as ActivityStreams JSON, at
@@ -650,8 +697,8 @@ answers by its own URL, counted, given a `/replies/` feed, and listed on the
 federation screen. Its author's `Delete` removes it.
 
 The site never logs a note twice. The sweep skips a note that the inbox already
-holds, or that the site holds as a
-[migrated comment](comments.md#migrated-comments). When a note the sweep
+holds, that the site holds as a
+[migrated comment](comments.md#migrated-comments), or that a moderator deleted. When a note the sweep
 fetched first is later delivered, the delivery replaces the fetched line. The
 site reads an imported fediverse reply's collection by its note id, its
 `origin`.

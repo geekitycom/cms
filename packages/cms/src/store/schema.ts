@@ -652,6 +652,22 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE UNIQUE INDEX ap_inbox_activity_id ON ap_inbox (activity_id, actor_id);
     `,
   },
+  {
+    // The review rule's word on a logged reply or quote. The boot rebuild fills it.
+    version: 37,
+    sql: `
+      ALTER TABLE ap_inbox ADD COLUMN review TEXT;
+      CREATE INDEX ap_inbox_waiting ON ap_inbox (id) WHERE review = 'waiting';
+    `,
+  },
+  {
+    // The fediverse note a waiting edit is of. The boot rebuild fills it.
+    version: 38,
+    sql: `
+      ALTER TABLE comments ADD COLUMN edits TEXT;
+      CREATE INDEX comments_edits ON comments (edits) WHERE edits IS NOT NULL;
+    `,
+  },
 ];
 
 export function openAdminDatabase(dataDir: string, now: Clock): DatabaseSync {

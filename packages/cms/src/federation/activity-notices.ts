@@ -13,7 +13,7 @@ import {
 import type { NoticeItem } from '../notifications/notice-log.ts';
 import type { User } from '../site/users.ts';
 import type { ActorProfile } from '../store/profiles.ts';
-import { guessedName } from '../store/inbox-replies.ts';
+import { guessedName, namesPublic } from '../store/inbox-replies.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { actorId } from './actor.ts';
 import { postByObjectId } from './article.ts';
@@ -90,7 +90,7 @@ export async function noticeQuote(
     })
     .catch(() => null);
   const words =
-    quote instanceof APObject && quote.content !== null
+    quote instanceof APObject && quote.content !== null && isPublic(quote, request)
       ? htmlToText(sanitizeCommentHtml(quote.content.toString())).trim()
       : '';
 
@@ -125,6 +125,11 @@ export async function withdrawQuotes(
 ): Promise<void> {
   for (const record of revoked)
     await context.data.notices?.undone(QUOTES_NOTIFICATION, record.quote);
+}
+
+function isPublic(quote: APObject, { id }: QuoteRequest): boolean {
+  const audience = [...quote.toIds, ...quote.ccIds].map((address) => address.href);
+  return namesPublic(audience, id?.href ?? null) || namesPublic(audience, quote.id?.href ?? null);
 }
 
 function isRelay(context: SiteContext, actor: string): boolean {

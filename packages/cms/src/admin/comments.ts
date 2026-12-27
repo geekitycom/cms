@@ -1,8 +1,10 @@
 import type { Context, Hono } from 'hono';
 
-import { forgetDeletedReply } from '../federation/reply-review.ts';
 import { postLabel } from '../content/post-type.ts';
-import { isModerationAction, moderateComment } from '../comments/moderate.ts';
+import { isModerationAction, moderateComment, saidDigest } from '../comments/moderate.ts';
+import { wordsUnderEdit } from '../comments/note-words.ts';
+import { applyEdit } from '../federation/note-edits.ts';
+import { deleteModerated } from '../federation/reply-review.ts';
 import { guidOf } from '../comments/conversation.ts';
 import { writeReplyPost } from '../comments/reply-post.ts';
 import type { CommentRecords } from '../comments/records.ts';
@@ -53,6 +55,8 @@ export const COMMENT_ADMIN_FIELDS = {
   id: 'id',
   /** Which button was pressed: one of {@link COMMENT_ACTIONS}. */
   action: 'action',
+  /** The digest of the words an Approve button was shown with. */
+  seen: 'seen',
   /** The reply's own text, on the reply form. */
   body: 'body',
   /** The reply form's "Include in posts and feeds" box: ticked is Public, else Unlisted. */
@@ -93,6 +97,10 @@ export interface CommentRow {
   email: string | null;
   /** What it says, already rendered and safe to print. */
   html: string;
+  /** The digest of what it says, which its Approve button carries. */
+  seen: string;
+  /** For an edit that waits, what the page says until it is approved. Else `null`. */
+  onPage: string | null;
   /** When it arrived, in the site's own time zone. */
   submitted: string;
   /** A short form of the address hash, for spotting one machine's run of them. */
@@ -183,13 +191,24 @@ export function mountCommentsScreen(
       records: recordsOf(c),
       id: comment.id,
       action,
+      seen: stringOrEmpty(body[COMMENT_ADMIN_FIELDS.seen]) || undefined,
+      remove: deleteModerated,
+      applyEdit,
       checker: c.var.config.commentChecker,
       baseUrl: c.var.config.baseUrl,
     });
-    if (outcome.kind === 'deleted') await forgetDeletedReply(recordsOf(c), outcome.comment);
 
     if (outcome.kind === 'gone') {
       flash(c, 'error', 'That comment is not here any more.');
+      return c.redirect(back, 303);
+    }
+
+    if (outcome.kind === 'changed') {
+      flash(
+        c,
+        'error',
+        `${outcome.comment.author.name}’s comment has changed since you saw it, so it was not approved. Read it again before you approve it.`,
+      );
       return c.redirect(back, 303);
     }
 
@@ -298,6 +317,8 @@ function commentRow(c: Context<GeekityEnv>, comment: PostComment): CommentRow {
     url: comment.author.url,
     email: comment.author.email,
     html: comment.content.html,
+    seen: saidDigest(comment),
+    onPage: wordsUnderEdit(c.var.admin, comment) ?? null,
     submitted: formatInTimezone(comment.submitted, timezone),
     // The first eight characters are enough to see that two comments came from
     // one place, which is the only question the hash is there to answer.

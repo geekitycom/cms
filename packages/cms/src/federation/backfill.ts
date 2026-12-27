@@ -7,7 +7,6 @@ import {
   Note,
   Object as ActivityObject,
   Page,
-  PUBLIC_COLLECTION,
   Question,
 } from '@fedify/vocab';
 
@@ -23,7 +22,7 @@ import { heldComment, isWithheld } from '../comments/conversation.ts';
 import type { ConversationReader, ThreadReply } from '../comments/conversation.ts';
 import { isFederatedDocument } from '../content/served.ts';
 import type { FederationContextData } from './federation.ts';
-import { ownNoteOf } from '../store/inbox-replies.ts';
+import { namesPublic, ownNoteOf } from '../store/inbox-replies.ts';
 import { appendInboxActivity, removeInboxActivities } from './records.ts';
 import type { FederationRecords } from './records.ts';
 import type { ReplyReview } from './reply-review.ts';
@@ -221,7 +220,7 @@ async function replyOf(
   if (id === null || author === null || author.origin !== id.origin) return undefined;
   if (item.replyTargetId?.href !== noteId) return undefined;
   const audience = [...item.toIds, ...item.ccIds].map((address) => address.href);
-  if (!audience.includes(PUBLIC_COLLECTION.href)) return undefined;
+  if (!namesPublic(audience, id.href)) return undefined;
 
   return {
     id: id.href,
@@ -243,7 +242,7 @@ export interface CreateReplyBackfillOptions {
   readonly config: Pick<ResolvedConfig, 'now' | 'contentDir' | 'dataDir'>;
   readonly settings: Pick<SettingsRegistry, 'values'>;
   readonly load: RepliesLoader;
-  readonly review?: Pick<ReplyReview, 'received'> | undefined;
+  readonly review?: Pick<ReplyReview, 'decide' | 'received'> | undefined;
   /** Told the author of every reply logged, so the thread can name them. */
   readonly heard?: ((actorId: string) => void) | undefined;
   /** Defaults to the real interval timer. */
@@ -345,8 +344,10 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
         const logged = await appendInboxActivity(records, createOf(note), {
           fetched: true,
           receivedAt: config.now().toISOString(),
+          review: options.review?.decide,
         });
-        if (logged !== undefined) await options.review?.received(logged);
+        if (logged === undefined) continue;
+        await options.review?.received(logged);
         options.heard?.(note.actorId);
         if (parent.depth < BACKFILL_DEPTH) queue.push({ id: note.id, depth: parent.depth + 1 });
       }

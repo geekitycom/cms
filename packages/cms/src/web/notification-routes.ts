@@ -1,8 +1,16 @@
 import type { Context, Hono } from 'hono';
 
-import { forgetDeletedReply } from '../federation/reply-review.ts';
-import { isModerationAction, moderateComment } from '../comments/moderate.ts';
+import {
+  isModerationAction,
+  moderateComment,
+  offeredFor,
+  saidDigest,
+} from '../comments/moderate.ts';
+import { wordsUnderEdit } from '../comments/note-words.ts';
+import { applyEdit } from '../federation/note-edits.ts';
+import { deleteModerated } from '../federation/reply-review.ts';
 import type { ModerationAction } from '../comments/moderate.ts';
+import type { PostComment } from '../store/admin-store.ts';
 import type { GeekityEnv } from './env.ts';
 import { stringOrEmpty } from '../util/forms.ts';
 import { escapeAttribute, escapeText } from '../util/html.ts';
@@ -37,6 +45,11 @@ import { notificationTokenExpiry, readNotificationToken } from '../notifications
  * to somebody else is a link that has already been used. An unsubscribe link is
  * deliberately not spent: clicking it a second time should say "you are
  * unsubscribed", not "that link is dead".
+ *
+ * **An approval is for the words that were read.** The link carries a digest of
+ * the words in its message, and the button one of the words on its page. When
+ * the comment says something else by now, nothing is approved and the link is
+ * not spent: the page shows the new words with a button for them.
  */
 
 /** Register both landing pages. Mounted by the public site. */
@@ -66,26 +79,47 @@ async function moderationLanding(c: Context<GeekityEnv>, act: boolean): Promise<
     return refuse(c, 'This link is no longer valid. Sign in to the Comments screen instead.');
   }
 
+  if (admin.isTokenSpent(token)) return done(c, USED);
+
   const action: ModerationAction = claim.action;
   const comment = admin.getComment(claim.subject);
 
-  if (!act) {
-    if (comment === undefined) return done(c, 'That comment is not here any more.');
-    return confirm(c, {
+  const ask = (about: PostComment, warning?: string): Response =>
+    confirm(c, {
       action,
       token,
+      seen: action === 'approve' ? saidDigest(about) : undefined,
       heading: `${verb(action)} this comment?`,
-      author: comment.author.name,
-      html: comment.content.html,
+      warning,
+      author: about.author.name,
+      html: about.content.html,
+      onPage: wordsUnderEdit(admin, about),
       button: verb(action),
     });
+
+  if (!act) {
+    if (comment === undefined) return done(c, 'That comment is not here any more.');
+    const changed =
+      action === 'approve' && claim.seen !== undefined && !offeredFor(comment, claim.seen);
+    return ask(comment, changed ? CHANGED : undefined);
+  }
+
+  const seen = stringOrEmpty(submitted[NOTIFICATION_FIELDS.seen]) || claim.seen;
+  if (
+    action === 'approve' &&
+    comment !== undefined &&
+    comment.status !== 'approved' &&
+    !offeredFor(comment, seen)
+  ) {
+    c.status(409);
+    return ask(comment, seen === undefined ? MAY_HAVE_CHANGED : CHANGED);
   }
 
   // Spent before anything is written, so two clicks cannot both act, and a
   // forwarded link is a link that has already been used.
   const expiry = notificationTokenExpiry(config.dataDir, token);
   if (expiry === undefined || !admin.spendToken(token, expiry, config.now())) {
-    return done(c, 'That link has already been used. Sign in to the Comments screen instead.');
+    return done(c, USED);
   }
   // A good moment to sweep: this is the one handler that writes such a row.
   admin.pruneSpentTokens(config.now());
@@ -95,12 +129,18 @@ async function moderationLanding(c: Context<GeekityEnv>, act: boolean): Promise<
     records,
     id: claim.subject,
     action,
+    seen,
+    remove: deleteModerated,
+    applyEdit,
     checker: config.commentChecker,
     baseUrl: config.baseUrl,
   });
-  if (outcome.kind === 'deleted') await forgetDeletedReply(records, outcome.comment);
 
   if (outcome.kind === 'gone') return done(c, 'That comment is not here any more.');
+  if (outcome.kind === 'changed') {
+    c.status(409);
+    return done(c, `${CHANGED} It was not approved. Read it again on the Comments screen.`);
+  }
   if (outcome.kind === 'unchanged') {
     return done(c, `${outcome.comment.author.name}’s comment was already ${was(action)}.`);
   }
@@ -144,6 +184,12 @@ async function unsubscribeLanding(c: Context<GeekityEnv>, act: boolean): Promise
   return done(c, `${claim.subject} will not be emailed about replies again.`);
 }
 
+const USED = 'That link has already been used. Sign in to the Comments screen instead.';
+
+const CHANGED = 'This comment has changed since you were asked about it.';
+
+const MAY_HAVE_CHANGED = 'This comment may have changed since you were asked about it.';
+
 /** The verb a button and a heading use for one action. */
 function verb(action: ModerationAction): string {
   return action === 'approve' ? 'Approve' : action === 'spam' ? 'Mark as spam' : 'Delete';
@@ -160,9 +206,14 @@ function confirm(
   options: {
     action: string;
     token: string;
+    /** The digest of the words shown, for a button that approves them. */
+    seen?: string | undefined;
     heading: string;
+    warning?: string | undefined;
     author: string;
     html: string;
+    /** For an edit that waits, what the page says until it is approved. */
+    onPage?: string | undefined;
     button: string;
   },
 ): Response {
@@ -170,11 +221,14 @@ function confirm(
     page(
       options.heading,
       `<h1>${escapeText(options.heading)}</h1>
+      ${options.warning === undefined ? '' : `<p><strong>${escapeText(options.warning)}</strong></p>`}
       <p class="who">${escapeText(options.author)}</p>
+      ${options.onPage === undefined ? '' : `<p>On the page now:</p><blockquote>${options.onPage}</blockquote><p>Edited to:</p>`}
       <blockquote>${options.html}</blockquote>
       <form method="post">
         <input type="hidden" name="${NOTIFICATION_FIELDS.action}" value="${escapeAttribute(options.action)}" />
         <input type="hidden" name="${NOTIFICATION_FIELDS.token}" value="${escapeAttribute(options.token)}" />
+        ${options.seen === undefined ? '' : `<input type="hidden" name="${NOTIFICATION_FIELDS.seen}" value="${escapeAttribute(options.seen)}" />`}
         <button type="submit">${escapeText(options.button)}</button>
       </form>`,
     ),

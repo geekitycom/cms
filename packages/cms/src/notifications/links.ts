@@ -1,6 +1,8 @@
-import type { ModerationAction } from '../comments/moderate.ts';
+import { saidDigest } from '../comments/moderate.ts';
+import type { ModerationAction, SaidComment } from '../comments/moderate.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { signNotificationToken } from './tokens.ts';
+import type { NewNotificationToken } from './tokens.ts';
 
 /**
  * The URLs a notification puts in front of somebody, and what they cost.
@@ -28,6 +30,8 @@ export const NOTIFICATION_FIELDS = {
   token: 'token',
   /** What the link says it does, checked against the token. */
   action: 'action',
+  /** The digest of the words an Approve button was shown with. */
+  seen: 'seen',
 } as const;
 
 /** The one thing an unsubscribe token is for. */
@@ -64,39 +68,36 @@ export interface LinkContext {
   now: Date;
 }
 
-/** The link that does one thing to one comment. */
+/** The link that does one thing to one comment. One that approves is for the words it has now. */
 export function moderationLink(
   context: LinkContext,
-  commentId: string,
+  comment: SaidComment & { readonly id: string },
   action: ModerationAction,
 ): string {
-  return linkTo(context, MODERATE_PATH, action, commentId, MODERATION_TOKEN_LIFETIME_SECONDS);
+  return linkTo(context, MODERATE_PATH, {
+    action,
+    subject: comment.id,
+    lifetimeSeconds: MODERATION_TOKEN_LIFETIME_SECONDS,
+    seen: action === 'approve' ? saidDigest(comment) : undefined,
+  });
 }
 
 /** The link that stops this site writing to an address. */
 export function unsubscribeLink(context: LinkContext, email: string): string {
-  return linkTo(
-    context,
-    UNSUBSCRIBE_PATH,
-    UNSUBSCRIBE_ACTION,
-    email,
-    UNSUBSCRIBE_TOKEN_LIFETIME_SECONDS,
-  );
+  return linkTo(context, UNSUBSCRIBE_PATH, {
+    action: UNSUBSCRIBE_ACTION,
+    subject: email,
+    lifetimeSeconds: UNSUBSCRIBE_TOKEN_LIFETIME_SECONDS,
+  });
 }
 
 /** One signed link, absolute. */
-function linkTo(
-  context: LinkContext,
-  pathname: string,
-  action: string,
-  subject: string,
-  lifetimeSeconds: number,
-): string {
+function linkTo(context: LinkContext, pathname: string, claim: NewNotificationToken): string {
   const url = new URL(absoluteUrl(pathname, context.baseUrl));
-  url.searchParams.set(NOTIFICATION_FIELDS.action, action);
+  url.searchParams.set(NOTIFICATION_FIELDS.action, claim.action);
   url.searchParams.set(
     NOTIFICATION_FIELDS.token,
-    signNotificationToken(context.dataDir, { action, subject, lifetimeSeconds }, context.now),
+    signNotificationToken(context.dataDir, claim, context.now),
   );
   return url.href;
 }

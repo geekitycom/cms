@@ -1,6 +1,7 @@
 import { localPosts } from '../../admin/federation.ts';
 import type { LocalPost } from '../../admin/federation.ts';
 import { readObjectIds } from '../../federation/object-ids.ts';
+import { reviewStates } from '../../federation/review-states.ts';
 import { nullable } from '../../util/json-schema.ts';
 import { defineTool } from '../tools.ts';
 import type { ToolSite } from '../tools.ts';
@@ -30,7 +31,7 @@ export const inboxSearch = defineTool({
   name: 'inbox_search',
   title: 'Search the inbox log',
   description:
-    'Searches the activities the site received: likes, boosts, replies, quotes, follows, undos and deletes, newest first. Narrow by type, actor, object, reply target, recipient and time. Each row names the site post it was about, or null when its id matches none, which is why a reply does not show. Set includeJson to get each activity as it arrived.',
+    'Searches the activities the site received: likes, boosts, replies, quotes, follows, undos and deletes, newest first. Narrow by type, actor, object, reply target, recipient and time. Each row names the site post it was about, or null when its id matches none, which is why a reply does not show. Each reply and quote says whether it is shown, waiting for review, spam, or a quote the site has not approved. Set includeJson to get each activity as the log keeps it.',
   scope: 'inspect',
   annotations: READ_ONLY,
   inputSchema: {
@@ -87,7 +88,17 @@ export const inboxSearch = defineTool({
               },
               required: ['slug', 'permalink', 'title', 'editUrl', 'inThread'],
             }),
-            activity: { ...ANY_OBJECT, description: 'The activity as received, with includeJson.' },
+            review: nullable({
+              type: 'string',
+              enum: ['shown', 'waiting', 'spam', 'unapproved'],
+              description:
+                'Whether the site shows the reply or quote. One that waits is waiting for a moderator, or for the post or reply it is about to be here. An unapproved quote is on no page and in no queue, because its server did not ask to quote the post or took the request back. Null for anything but a reply or a quote.',
+            }),
+            activity: {
+              ...ANY_OBJECT,
+              description:
+                'The activity as the log keeps it, with includeJson. A later edit changes its words.',
+            },
           },
           required: [
             'id',
@@ -100,6 +111,7 @@ export const inboxSearch = defineTool({
             'receivedAt',
             'fetched',
             'post',
+            'review',
           ],
         },
       },
@@ -125,6 +137,7 @@ export const inboxSearch = defineTool({
       at,
     );
     const post = postResolver(site);
+    const decisions = reviewStates(site.admin, site.config.contentDir, page.items);
     const activities = page.items.map((row) => ({
       id: row.id,
       activityId: row.activityId,
@@ -136,6 +149,7 @@ export const inboxSearch = defineTool({
       receivedAt: row.receivedAt,
       fetched: row.fetched,
       post: post(row.inReplyTo ?? row.objectId),
+      review: decisions.get(row.id) ?? null,
       ...(args.includeJson === true ? { activity: JSON.parse(row.json) as object } : {}),
     }));
     return Promise.resolve({

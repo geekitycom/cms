@@ -265,7 +265,9 @@ describe('spent one-click tokens (TASK-55)', () => {
     const admin = await store();
     const expires = new Date('2026-09-11T12:00:00Z').toISOString();
 
+    assert.equal(admin.isTokenSpent('a-signed-token'), false);
     assert.equal(admin.spendToken('a-signed-token', expires), true);
+    assert.equal(admin.isTokenSpent('a-signed-token'), true);
     assert.equal(admin.spendToken('a-signed-token', expires), false);
   });
 
@@ -584,7 +586,6 @@ describe('the reply index', () => {
     const logged = admin.logInboxActivity(reply());
 
     assert.equal(logged.inReplyTo, POST);
-    assert.equal(admin.countRepliesTo(POST), 1);
     assert.deepEqual(admin.listRepliesTo(POST), [logged]);
   });
 
@@ -608,8 +609,7 @@ describe('the reply index', () => {
     });
 
     assert.equal(like.inReplyTo, null);
-    assert.equal(admin.countRepliesTo(POST), 0);
-    assert.equal(admin.countReplies(), 0);
+    assert.deepEqual(admin.listReplies(), []);
   });
 
   it('keeps a top-level note out of the index: it answers nothing', async () => {
@@ -618,7 +618,7 @@ describe('the reply index', () => {
     const logged = admin.logInboxActivity(reply({}, { inReplyTo: undefined }));
 
     assert.equal(logged.inReplyTo, null);
-    assert.equal(admin.countReplies(), 0);
+    assert.deepEqual(admin.listReplies(), []);
   });
 
   it('lists every reply newest first, and one post’s on its own', async () => {
@@ -636,7 +636,6 @@ describe('the reply index', () => {
       );
     }
 
-    assert.equal(admin.countReplies(), 3);
     assert.deepEqual(
       admin.listReplies().map((entry) => entry.activityId),
       [
@@ -653,7 +652,6 @@ describe('the reply index', () => {
       admin.listReplies({ limit: 1, offset: 1 }).map((entry) => entry.activityId),
       ['https://remote.example/creates/1'],
     );
-    assert.equal(admin.countRepliesTo(POST), 2);
   });
 
   it('lists everything that names one of a set of objects, oldest first', async () => {
@@ -719,7 +717,7 @@ describe('the reply index', () => {
     const after = openAdminStore({ dataDir: dir });
     openStores.push(after);
     assert.equal(after.listInboxActivities()[0]?.inReplyTo, POST);
-    assert.equal(after.countRepliesTo(POST), 1);
+    assert.equal(after.listRepliesTo(POST).length, 1);
   });
 });
 
@@ -1001,7 +999,7 @@ describe('replacing an index from the files it is derived from', () => {
     ]);
 
     assert.equal(admin.listInboxActivities()[0]?.inReplyTo, REPLY_TARGET);
-    assert.equal(admin.countRepliesTo(REPLY_TARGET), 1);
+    assert.equal(admin.listRepliesTo(REPLY_TARGET).length, 1);
   });
 });
 

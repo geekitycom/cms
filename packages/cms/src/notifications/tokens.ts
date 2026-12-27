@@ -37,6 +37,8 @@ export interface NotificationClaim {
    * for an unsubscribe.
    */
   subject: string;
+  /** For an approval, the digest of the words it was offered for. */
+  seen?: string | undefined;
 }
 
 /** A claim on its way into a link, with how long the link should last. */
@@ -53,7 +55,7 @@ export function signNotificationToken(
 ): string {
   const expiresAt = Math.floor(now.getTime() / 1000) + claim.lifetimeSeconds;
   const payload = Buffer.from(
-    JSON.stringify({ a: claim.action, s: claim.subject, x: expiresAt }),
+    JSON.stringify({ a: claim.action, s: claim.subject, x: expiresAt, w: claim.seen }),
   ).toString('base64url');
 
   return `${payload}.${sign(dataDir, payload)}`;
@@ -87,13 +89,14 @@ export function readNotificationToken(
   const action = claim['a'];
   const subject = claim['s'];
   const expiresAt = claim['x'];
+  const seen = claim['w'];
 
   if (typeof action !== 'string' || action === '') return undefined;
   if (typeof subject !== 'string' || subject === '') return undefined;
   if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) return undefined;
   if (expiresAt * 1000 <= now.getTime()) return undefined;
 
-  return { action, subject };
+  return { action, subject, ...(typeof seen === 'string' ? { seen } : {}) };
 }
 
 /**

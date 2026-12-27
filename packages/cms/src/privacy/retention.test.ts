@@ -400,9 +400,11 @@ describe('a comment whose email has been removed', () => {
         status: 'pending',
       },
     ]);
+    const waiting = cms.admin.getComment('00000000000000c1');
+    assert.ok(waiting !== undefined);
     const link = moderationLink(
       { dataDir, baseUrl: 'https://blog.example', now: NOW },
-      '00000000000000c1',
+      waiting,
       'approve',
     );
 

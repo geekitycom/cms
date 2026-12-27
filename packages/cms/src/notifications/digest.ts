@@ -15,7 +15,8 @@ import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
 import { isTimeOfDay } from '../site/setting-values.ts';
 import type { SettingsRegistry } from '../settings/types.ts';
 import { absoluteUrl } from '../util/url.ts';
-import { COMMENTS_NOTIFICATION } from './comments.ts';
+import { wordsUnderEdit } from '../comments/note-words.ts';
+import { COMMENTS_NOTIFICATION, onPageOf } from './comments.ts';
 import { moderationLink } from './links.ts';
 import {
   HOURLY_DIGEST_MS,
@@ -244,12 +245,13 @@ export function createCommentDigest(options: CreateCommentDigestOptions): Commen
         html: comment.content.html,
         submitted: comment.submitted,
         url: comment.url,
+        ...onPageOf(wordsUnderEdit(admin, comment)),
       },
       post: postOf(comment, cited),
       actions: MODERATION_ACTIONS.map((action) => ({
         action,
         label: action === 'approve' ? 'Approve' : action === 'spam' ? 'Spam' : 'Delete',
-        url: moderationLink(context, comment.id, action),
+        url: moderationLink(context, comment, action),
       })),
     };
   }

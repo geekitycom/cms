@@ -4,8 +4,14 @@ import path from 'node:path';
 import { after, describe, it } from 'node:test';
 
 import { remoteHostsDoNotExist } from '../__testing__/offline.ts';
-import { addComment, commentsFile, rebuildCommentIndexes } from '../comments/records.ts';
+import {
+  addComment,
+  commentsFile,
+  rebuildCommentIndexes,
+  updateComment,
+} from '../comments/records.ts';
 import type { NewComment } from '../comments/records.ts';
+import { repliesKey } from '../content/guids.ts';
 import type { CommentReport } from '../forms/checker.ts';
 import type { Cms, GeekityConfig } from '../index.ts';
 import { createMemoryMailProvider } from '../mail/memory.ts';
@@ -99,6 +105,12 @@ async function stored(cms: Cms, overrides: Partial<NewComment> = {}): Promise<st
   return written.id;
 }
 
+/** The digest each Approve button of the screen carries. */
+function seenIn(html: string): string[] {
+  const field = new RegExp(`name="${COMMENT_ADMIN_FIELDS.seen}" value="([^"]+)"`, 'g');
+  return [...html.matchAll(field)].map((match) => match[1] ?? '');
+}
+
 describe('the comments screen', () => {
   it('opens on what is waiting, and counts each list', async () => {
     const { cms, agent } = await moderating();
@@ -121,6 +133,46 @@ describe('the comments screen', () => {
     assert.ok(!html.includes('Buy pills.'), 'the spam list is not the pending one');
     // The email is the one thing only this screen shows.
     assert.match(html, /ada@example\.com/);
+  });
+
+  it('shows an edit that waits beside the words on the page, and approves it onto them', async () => {
+    const { cms, agent, token } = await moderating();
+    const note = 'https://remote.example/users/ada/statuses/1';
+    const fediverse = {
+      source: 'activitypub' as const,
+      author: { name: 'Ada Lovelace', url: null, email: null, avatar: null },
+      actor: 'https://remote.example/users/ada',
+      addressHash: null,
+    };
+    const id = await stored(cms, {
+      ...fediverse,
+      id: repliesKey(note),
+      status: 'approved',
+      origin: note,
+      content: { markdown: 'Approved words.', html: '<p>Approved words.</p>' },
+    });
+    const edit = await stored(cms, {
+      ...fediverse,
+      edits: note,
+      content: { markdown: 'New words.', html: '<p>New words.</p>' },
+    });
+
+    const html = await (await agent.get(COMMENTS_PATH)).text();
+    const [seen] = seenIn(html);
+    assert.match(
+      html,
+      /On the page now[\s\S]*Approved words\.[\s\S]*Edited by its author to[\s\S]*New words\./,
+    );
+
+    await agent.post(COMMENTS_MODERATE_PATH, {
+      csrf_token: token,
+      [COMMENT_ADMIN_FIELDS.id]: edit,
+      [COMMENT_ADMIN_FIELDS.action]: 'approve',
+      [COMMENT_ADMIN_FIELDS.seen]: seen ?? '',
+    });
+    assert.equal(cms.admin.getComment(edit), undefined);
+    assert.equal(cms.admin.getComment(id)?.content.html, '<p>New words.</p>');
+    assert.equal(cms.admin.getComment(id)?.status, 'approved');
   });
 
   it('links no author address in a comment file that is not a web address', async () => {
@@ -189,6 +241,42 @@ describe('the comments screen', () => {
     assert.equal(response.status, 303);
     assert.equal(cms.admin.getComment(id)?.status, 'approved');
     assert.match(await (await cms.app.request('/2026/09/hello-world/')).text(), /Good post\./);
+  });
+
+  it('does not approve words that changed after the screen was opened', async () => {
+    const { cms, agent, token } = await moderating();
+    const id = await stored(cms, {
+      source: 'webmention',
+      url: 'https://them.example/note',
+      author: { name: 'Grace Hopper', url: null, email: null, avatar: null },
+    });
+    const press = async (seen: string, action: string): Promise<string> => {
+      const { headers } = await agent.post(COMMENTS_MODERATE_PATH, {
+        csrf_token: token,
+        [COMMENT_ADMIN_FIELDS.id]: id,
+        [COMMENT_ADMIN_FIELDS.action]: action,
+        [COMMENT_ADMIN_FIELDS.seen]: seen,
+      });
+      return await (await agent.get(headers.get('location') ?? '')).text();
+    };
+    const [before = ''] = seenIn(await (await agent.get(COMMENTS_PATH)).text());
+    const { contentDir, dataDir } = cms.config;
+    await updateComment({ admin: cms.admin, contentDir, dataDir }, id, {
+      content: { markdown: 'Other words.', html: '<p>Other words.</p>' },
+    });
+
+    for (const seen of [before, '']) {
+      const html = await press(seen, 'approve');
+      assert.match(html, /Grace Hopper’s comment has changed since you saw it/);
+      assert.match(html, /Other words\./);
+      assert.equal(cms.admin.getComment(id)?.status, 'pending');
+    }
+
+    const [now = ''] = seenIn(await (await agent.get(COMMENTS_PATH)).text());
+    await press(now, 'approve');
+    assert.equal(cms.admin.getComment(id)?.status, 'approved');
+    await press(before, 'spam');
+    assert.equal(cms.admin.getComment(id)?.status, 'spam');
   });
 
   it('files a comment as spam and takes it off the page', async () => {

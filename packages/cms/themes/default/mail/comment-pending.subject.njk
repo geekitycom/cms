@@ -1,2 +1,2 @@
 {# The subject of the message a comment waiting for a moderator sends. One line. #}
-{% if comment.source == 'webmention' %}New webmention{% else %}New comment{% endif %} on “{{ post.title }}”
+{% if comment.source == 'webmention' %}New webmention{% elif comment.onPage %}Edited comment{% else %}New comment{% endif %} on “{{ post.title }}”

@@ -72,6 +72,8 @@ export type {
   InteractionCount,
   LatestInteraction,
   NewInboxActivity,
+  ReplyDecision,
+  ReviewMark,
 } from './inbox.ts';
 export type { ActorProfile, StoredActorProfile } from './profiles.ts';
 export { RELAY_STATES } from './relays.ts';

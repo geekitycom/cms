@@ -25,7 +25,7 @@ import {
   heldComment,
   visibleReply,
 } from '../comments/conversation.ts';
-import { authorNaming, federatedInteraction, quotesOf } from './activity-folding.ts';
+import { authorNaming, federatedInteraction, approvedNotes, quotesOf } from './activity-folding.ts';
 import type { ConversationContext, Reading } from './conversation-context.ts';
 import { newestFirst } from './conversation-feed.ts';
 import { addressesOf, documentAuthor, gather } from './conversation-gather.ts';
@@ -387,10 +387,12 @@ function siteConversation(context: Reading, limit: number): SiteInteraction[] {
 
   // Every quote the site vouches for, rather than a page of them: there is one
   // approval per quote, and a site has few enough to read whole.
-  for (const approval of readAllQuoteAuthorizations(context.contentDir)) {
+  const approvals = readAllQuoteAuthorizations(context.contentDir);
+  const quoting = approvedNotes(context.admin, approvals);
+  for (const approval of approvals) {
     const post = posts.get(approval.post);
     if (!shown(post)) continue;
-    for (const quote of quotesOf(context.admin, [approval], [approval.post], naming)) {
+    for (const quote of quotesOf(quoting, [approval], [approval.post], naming)) {
       said.push({ ...quote, post });
     }
   }

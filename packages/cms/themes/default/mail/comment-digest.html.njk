@@ -17,6 +17,11 @@
     <span>{{ item.comment.submitted }}</span>
   </p>
 
+  {% if item.comment.onPage %}
+  <p>On the page now:</p>
+  <blockquote>{{ item.comment.onPage.html | safe }}</blockquote>
+  <p>Edited to:</p>
+  {% endif %}
   <blockquote>
     {% if item.comment.html %}{{ item.comment.html | safe }}{% else %}<p>(nothing was said &mdash; it is a {{ item.comment.kind }})</p>{% endif %}
   </blockquote>

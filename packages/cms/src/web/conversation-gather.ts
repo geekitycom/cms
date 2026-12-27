@@ -1,9 +1,9 @@
 import { citationText } from '../content/citation.ts';
 import { avatarHref } from '../avatars/avatars.ts';
-import { commentAnchor, commentNames, guidOf } from '../comments/conversation.ts';
+import { commentAnchor, commentNames, guidOf, heldComment } from '../comments/conversation.ts';
 import type { Interaction, InteractionAuthor } from '../comments/conversation.ts';
 import type { Document } from '../content/document.ts';
-import { commentPageHref } from '../content/guids.ts';
+import { commentPageHref, isKey } from '../content/guids.ts';
 import { activityStreamsId } from '../content/permalinks.ts';
 import { postTypeOf } from '../content/post-type.ts';
 import { RSVP_LABELS } from '../content/rsvp.ts';
@@ -98,6 +98,7 @@ function fromStored(
     let comment = interactionOf(record, document.permalink, context.baseUrl, users);
     const actor = liveActor(record);
     if (actor !== undefined) comment = { ...comment, author: naming(actor) };
+    comment = { ...comment, inReplyTo: storedParent(context, comment.inReplyTo) };
     if (record.status !== 'approved') {
       held.set(comment.id, comment);
       continue;
@@ -105,6 +106,15 @@ function fromStored(
     said.push([GROUP_OF[comment.kind], { ...comment, replies: [] }]);
   }
   return { said, held };
+}
+
+/**
+ * What a stored comment answers. A comment stored while its parent was shown
+ * from the log names it by note id, and the parent can be stored after that.
+ */
+function storedParent(context: Reading, inReplyTo: string | null): string | null {
+  if (inReplyTo === null || isKey(inReplyTo)) return inReplyTo;
+  return heldComment(context.admin, inReplyTo)?.id ?? inReplyTo;
 }
 
 function answersApart(part: Part): Part {

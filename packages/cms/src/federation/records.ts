@@ -7,13 +7,27 @@ import type {
   InboxActivity,
   NewFollower,
   NewInboxActivity,
+  ReviewMark,
 } from '../store/admin-store.ts';
 import { readFileIfPresentSync, withFileLock, writeFileAtomicallySync } from '../files/atomic.ts';
 import { messageOf } from '../util/errors.ts';
 import { nonEmptyStringOrNull } from '../util/forms.ts';
 import { isRecord } from '../util/guards.ts';
-import { activityObject, ownNoteOf, REPLY_ACTIVITY_TYPE, uriOf } from '../store/inbox-replies.ts';
+import { reviewMark } from '../store/inbox.ts';
+import {
+  activityObject,
+  editedNoteOf,
+  isPublicActivity,
+  ownNoteOf,
+  REPLY_ACTIVITY_TYPE,
+  reviewTargetOf,
+  uriOf,
+  withoutPrivateObjects,
+  withWords,
+} from '../store/inbox-replies.ts';
 import { recordFollowerChange } from './follower-history.ts';
+import { readRefusedNotes, refuseNote } from './refused-notes.ts';
+import type { RefusedNote, RefusedNotes } from './refused-notes.ts';
 
 /**
  * The two things an ActivityPub site cannot regenerate, as files it publishes.
@@ -272,7 +286,13 @@ export interface InboxLine {
    * nobody delivered. Absent from the file for everything delivered.
    */
   readonly fetched: boolean;
-  /** The activity as compacted JSON-LD, exactly as it arrived. */
+  /**
+   * What the review rule said about a reply or a quote. `null`, and absent
+   * from the file, for every other activity and for one logged before the log
+   * kept this.
+   */
+  readonly review: ReviewMark | null;
+  /** The activity as compacted JSON-LD. */
   readonly json: string;
 }
 
@@ -297,7 +317,9 @@ export function readInboxLog(contentDir: string): InboxLine[] {
  * `json` is the activity as compacted JSON-LD, which is what the handler has
  * and what the federation design keeps whole — nothing is picked out of it here
  * beyond the columns the index pages and counts by, because what a later phase
- * will want out of an activity is not knowable from here.
+ * will want out of an activity is not knowable from here. The exception is what
+ * is not addressed to the public, which {@link inboxRowFrom} leaves out: the
+ * content directory is published.
  *
  * An activity with no actor is dropped and nothing is written: Fedify has
  * already refused anything whose signature does not match its actor, so one
@@ -305,9 +327,15 @@ export function readInboxLog(contentDir: string): InboxLine[] {
  * a note which is not its sender's own, as {@link ownNoteOf} reads it, is
  * dropped too. A `Create` that names its note by id alone is kept as a record.
  *
- * A redelivery of an activity the month already holds replaces its line where
- * it stands, which is what the index's unique key on the activity id and its
- * actor does to the row. Two actors' activities under one id are two lines.
+ * A `Create` of a note a moderator deleted is dropped as well.
+ *
+ * An activity delivered again is not logged again: the line it has stays as it
+ * was, and that row comes back with `repeat` set. {@link earlierRow} says what
+ * counts as the same activity.
+ *
+ * A new reply or quote is written with what `options.review` says about it, asked while
+ * the log is locked, so replies that arrive together are decided one by one.
+ * Without it the reply waits.
  */
 export async function appendInboxActivity(
   records: FederationRecords,
@@ -316,43 +344,93 @@ export async function appendInboxActivity(
     recipient?: string | null | undefined;
     receivedAt?: string | undefined;
     fetched?: boolean | undefined;
+    review?: ((reply: NewInboxActivity) => ReviewMark | Promise<ReviewMark>) | undefined;
   } = {},
-): Promise<InboxActivity | undefined> {
+): Promise<LoggedActivity | undefined> {
   const { admin, contentDir } = records;
   const receivedAt = options.receivedAt ?? admin.now().toISOString();
   const fetched = options.fetched ?? false;
-  const line: InboxLine = { receivedAt, recipient: options.recipient ?? null, fetched, json };
+  const line: InboxLine = {
+    receivedAt,
+    recipient: options.recipient ?? null,
+    fetched,
+    review: null,
+    json: withoutLogWords(json),
+  };
   const row = inboxRowFrom(line);
   if (row === undefined || embedsUnownedNote(row)) return undefined;
 
-  const file = inboxFile(contentDir, receivedAt);
+  return await withLogLock(contentDir, async () => {
+    if (isRefused(row, readRefusedNotes(contentDir))) return undefined;
 
-  const logged = await withFileLock(file, () => {
-    const held = readInboxFile(file);
-    const key = activityKey(row);
-    const at = key === null ? -1 : held.findIndex((earlier) => lineKey(earlier) === key);
-    const next = at === -1 ? [...held, line] : held.with(at, line);
+    const earlier = earlierRow(admin, row);
+    if (earlier !== undefined && (fetched || !earlier.fetched)) return { ...earlier, repeat: true };
 
-    writeFileAtomicallySync(file, inboxJsonl(next));
-    return admin.logInboxActivity(row);
-  });
-
-  // A note the site read before its author delivered it is held once: the
-  // delivery is what it was told, so the copy it fetched goes.
-  const note =
-    fetched || logged.activityType !== REPLY_ACTIVITY_TYPE ? undefined : ownNoteOf(json)?.id;
-  if (note !== undefined) {
-    await removeInboxActivities(
-      records,
-      admin
-        .listActivitiesAbout([note])
-        .filter(
-          (activity) =>
-            activity.fetched && activity.objectId === note && activity.actorId === logged.actorId,
-        ),
+    const review = await reviewOf(row, earlier, options.review);
+    const file = inboxFile(contentDir, receivedAt);
+    writeFileAtomicallySync(
+      file,
+      inboxJsonl([...readInboxFile(file), { ...line, json: row.json, review }]),
     );
-  }
-  return logged;
+    const logged = admin.logInboxActivity({ ...row, review });
+    // A note the site read before its author delivered it is held once: the
+    // delivery is what it was told, so the copy it fetched goes.
+    if (earlier !== undefined) dropActivities(records, [earlier]);
+    return { ...logged, repeat: false };
+  });
+}
+
+/** The row an activity has in the log. */
+export interface LoggedActivity extends InboxActivity {
+  /** Whether the log already held the activity, so nothing was written. */
+  readonly repeat: boolean;
+}
+
+/**
+ * The row an activity already has. A note is created once, so for a `Create`
+ * that is the row its sender's note has, whatever the activity's id. For the
+ * rest, and for a `Create` with an id whose note has no row, it is the one
+ * {@link AdminStore.findInboxActivity} finds.
+ */
+function earlierRow(admin: AdminStore, row: NewInboxActivity): InboxActivity | undefined {
+  const note = row.activityType === REPLY_ACTIVITY_TYPE ? ownNoteOf(row.json) : undefined;
+  if (note === undefined) return admin.findInboxActivity(row);
+  const created = admin
+    .listActivitiesAbout([note.id])
+    .find((held) => isCreateOf(held, note.id, row.actorId) && ownNoteOf(held.json) !== undefined);
+  return created ?? (row.activityId === null ? undefined : admin.findInboxActivity(row));
+}
+
+/**
+ * The mark a new row is written with. A note shown from a fetched copy stays
+ * shown when it is delivered with the same words.
+ */
+async function reviewOf(
+  row: NewInboxActivity,
+  fetchedCopy: InboxActivity | undefined,
+  decide: ((reply: NewInboxActivity) => ReviewMark | Promise<ReviewMark>) | undefined,
+): Promise<ReviewMark | null> {
+  if (!isReviewed(row)) return null;
+  const sameWords = editedNoteOf(fetchedCopy?.json ?? '')?.html === editedNoteOf(row.json)?.html;
+  if (fetchedCopy !== undefined && fetchedCopy.review !== 'waiting' && sameWords) return 'shown';
+  return (await decide?.(row)) ?? 'waiting';
+}
+
+function isCreateOf(row: NewInboxActivity, noteId: string, actorId: string | undefined): boolean {
+  return (
+    row.activityType === REPLY_ACTIVITY_TYPE &&
+    row.objectId === noteId &&
+    (actorId === undefined || row.actorId === actorId)
+  );
+}
+
+/** Whether a row gets a mark: it is a reply or a quote. */
+function isReviewed(row: NewInboxActivity): boolean {
+  return row.activityType === REPLY_ACTIVITY_TYPE && reviewTargetOf(row.json) !== null;
+}
+
+function isRefused(row: NewInboxActivity, refused: RefusedNotes): boolean {
+  return row.activityType === REPLY_ACTIVITY_TYPE && refused.has(row.objectId, row.actorId);
 }
 
 function embedsUnownedNote(row: NewInboxActivity): boolean {
@@ -365,35 +443,154 @@ function embedsUnownedNote(row: NewInboxActivity): boolean {
 
 /**
  * Take logged activities out of the log and the index: what a fetched reply
- * the remote server no longer lists comes to. Each line goes from
- * the month file its row says it arrived in, under that file's lock.
+ * the remote server no longer lists comes to. Every line an activity has goes,
+ * in whichever month it is.
  */
 export async function removeInboxActivities(
   records: FederationRecords,
   activities: readonly InboxActivity[],
 ): Promise<void> {
-  const byFile = new Map<string, InboxActivity[]>();
-  for (const activity of activities) {
-    const file = inboxFile(records.contentDir, activity.receivedAt);
-    byFile.set(file, [...(byFile.get(file) ?? []), activity]);
-  }
+  if (activities.length === 0) return;
+  await withLogLock(records.contentDir, () => {
+    dropActivities(records, activities);
+  });
+}
 
-  for (const [file, gone] of byFile) {
-    await withFileLock(file, () => {
-      const keys = new Set(gone.map(activityKey));
-      const kept = readInboxFile(file).filter((line) => {
-        const key = lineKey(line);
-        return key === null || !keys.has(key);
-      });
-      writeFileAtomicallySync(file, inboxJsonl(kept));
-      for (const activity of gone) records.admin.deleteInboxActivity(activity.id);
-    });
+function dropActivities(records: FederationRecords, activities: readonly InboxActivity[]): void {
+  const gone = new Set(activities.map(identityOf));
+  rewriteLog(records.contentDir, (line, row) => (gone.has(identityOf(row)) ? undefined : line));
+  for (const activity of activities) records.admin.deleteInboxActivity(activity.id);
+}
+
+/**
+ * What makes two lines the same activity: the id and the actor, else what the
+ * actor did to what. {@link AdminStore.findInboxActivity} matches rows by the
+ * same rule.
+ */
+function identityOf(row: NewInboxActivity): string {
+  const { activityId, activityType, actorId, objectId, json } = row;
+  return JSON.stringify(
+    activityId !== null ? [activityId, actorId] : [activityType, actorId, objectId ?? { json }],
+  );
+}
+
+/**
+ * Take a note's `Create` lines out of the log and the index, whatever the ids
+ * of the activities, because its author no longer addresses it to the public.
+ */
+export async function removeNote(
+  records: FederationRecords,
+  note: { readonly id: string; readonly actor: string },
+): Promise<void> {
+  await removeInboxActivities(
+    records,
+    records.admin
+      .listActivitiesAbout([note.id])
+      .filter((row) => isCreateOf(row, note.id, note.actor)),
+  );
+}
+
+/**
+ * Put other words in an account's note, in its log line and in the index. With
+ * `review`, the note takes that mark with them.
+ */
+export async function rewordNote(
+  records: FederationRecords,
+  note: { readonly id: string; readonly actor: string },
+  html: string,
+  review?: ReviewMark,
+): Promise<void> {
+  const { admin, contentDir } = records;
+  const reworded = (row: NewInboxActivity): boolean =>
+    isCreateOf(row, note.id, note.actor) && ownNoteOf(row.json) !== undefined;
+  await withLogLock(contentDir, () => {
+    rewriteLog(contentDir, (line, row) =>
+      reworded(row)
+        ? { ...line, json: withWords(line.json, html), review: review ?? line.review }
+        : line,
+    );
+    for (const row of admin.listActivitiesAbout([note.id])) {
+      if (reworded(row)) {
+        admin.replaceActivityJson(row.id, withWords(row.json, html), review ?? row.review);
+      }
+    }
+  });
+}
+
+/** Record that replies and quotes which waited are shown: the lines first, then the index. */
+export async function showReplies(
+  records: FederationRecords,
+  replies: readonly { readonly id: string; readonly actorId: string }[],
+): Promise<void> {
+  if (replies.length === 0) return;
+  const shown = new Set(replies.map(({ id, actorId }) => `${id} ${actorId}`));
+  await withLogLock(records.contentDir, () => {
+    rewriteLog(records.contentDir, (line, row) =>
+      line.review === 'waiting' && isReviewed(row) && shown.has(`${row.objectId} ${row.actorId}`)
+        ? { ...line, review: 'shown' }
+        : line,
+    );
+    for (const { id, actorId } of replies) records.admin.markReplyShown(id, actorId);
+  });
+}
+
+/**
+ * Record that a moderator deleted a note, and take it out of the index. From
+ * here on nothing shows it from the log, whether or not
+ * {@link removeRefusedLines} gets to run.
+ */
+export async function refuseReply(records: FederationRecords, note: RefusedNote): Promise<void> {
+  const { admin, contentDir } = records;
+  await refuseNote(contentDir, note);
+  for (const row of admin.listActivitiesAbout([note.id])) {
+    if (isCreateOf(row, note.id, note.actor)) admin.deleteInboxActivity(row.id);
   }
+}
+
+/** Take the line of every refused note out of the log, words and all. */
+export async function removeRefusedLines({ contentDir }: FederationRecords): Promise<void> {
+  await withLogLock(contentDir, () => {
+    const refused = readRefusedNotes(contentDir);
+    rewriteLog(contentDir, (line, row) => (isRefused(row, refused) ? undefined : line));
+  });
+}
+
+/** One lock for every month, because an activity can have its line in any of them. */
+function withLogLock<T>(contentDir: string, task: () => T | Promise<T>): Promise<T> {
+  return withFileLock(inboxDirectory(contentDir), task);
+}
+
+/**
+ * Pass every line of the log that has a row through `change`, which keeps it,
+ * replaces it or, by returning `undefined`, removes it. A line
+ * {@link inboxRowFrom} makes no row of is kept. Every month is read before any
+ * is written, and a month nothing changed in is not written. Needs the log's
+ * lock.
+ */
+function rewriteLog(
+  contentDir: string,
+  change: (line: InboxLine, row: NewInboxActivity) => InboxLine | undefined,
+): void {
+  const changed: { file: string; lines: InboxLine[] }[] = [];
+  for (const file of inboxFiles(contentDir)) {
+    const before = readInboxFile(file);
+    const lines = before.flatMap((line) => {
+      const row = inboxRowFrom(line);
+      return (row === undefined ? line : change(line, row)) ?? [];
+    });
+    if (lines.length !== before.length || lines.some((line, at) => line !== before[at])) {
+      changed.push({ file, lines });
+    }
+  }
+  for (const { file, lines } of changed) writeFileAtomicallySync(file, inboxJsonl(lines));
 }
 
 /**
  * One line of the log as the index row it makes, or `undefined` when it is not
- * an activity the log keeps.
+ * an activity the log keeps: one with no actor, or a `Create` that is not
+ * addressed to the public. Any other activity is kept whoever it is addressed
+ * to, because a like or a follow says nothing about its audience, without the
+ * words of a private object it embeds.
  *
  * This is the only place a row is derived, and the live append and the boot
  * rebuild both go through it, so a row rebuilt from the log cannot say
@@ -413,16 +610,20 @@ export function inboxRowFrom(line: InboxLine): NewInboxActivity | undefined {
 
   const actorId = uriOf(parsed['actor']);
   if (actorId === null) return undefined;
+  const activityType = activityTypeOf(parsed['type']);
+  const isCreate = activityType === REPLY_ACTIVITY_TYPE;
+  if (isCreate && !isPublicActivity(line.json)) return undefined;
 
   return {
     activityId: uriOf(parsed['id']),
-    activityType: activityTypeOf(parsed['type']),
+    activityType,
     actorId,
     objectId: uriOf(parsed['object']),
     recipient: line.recipient,
     receivedAt: line.receivedAt,
     fetched: line.fetched,
-    json: line.json,
+    review: line.review,
+    json: isCreate ? line.json : JSON.stringify(withoutPrivateObjects(parsed)),
   };
 }
 
@@ -447,6 +648,8 @@ export interface FederationIndexReport {
  * synchronous because both callers are, and it reads before it writes: a file
  * that will not parse throws with the file named and leaves the index exactly
  * as it was, rather than emptying it and then failing.
+ *
+ * A note a moderator deleted is left out, should its line still be there.
  */
 export function rebuildFederationIndexes(records: FederationRecords): FederationIndexReport {
   const { admin, contentDir } = records;
@@ -454,10 +657,11 @@ export function rebuildFederationIndexes(records: FederationRecords): Federation
   const followers = federatedUsernames(contentDir).flatMap((username) =>
     readFollowers(contentDir, username),
   );
+  const refused = readRefusedNotes(contentDir);
   const activities: NewInboxActivity[] = [];
   for (const line of readInboxLog(contentDir)) {
     const row = inboxRowFrom(line);
-    if (row !== undefined) activities.push(row);
+    if (row !== undefined && !isRefused(row, refused)) activities.push(row);
   }
 
   admin.replaceFollowers(followers);
@@ -475,7 +679,8 @@ export function rebuildFederationIndexes(records: FederationRecords): Federation
  * because the log did not exist as a file at all before: a log that is already
  * there wins outright and is not touched, and rows are written out only where
  * there is none. The lines it writes name no recipient, because the site they
- * came from had one actor and it is gone.
+ * came from had one actor and it is gone. What {@link inboxRowFrom} leaves out
+ * of the log is not written.
  *
  * The site actor's followers are **not** migrated. The one site actor was
  * replaced with one actor per user, and there is no honest answer to which
@@ -500,10 +705,13 @@ export function migrateFederationToFiles(records: FederationRecords): void {
         receivedAt: activity.receivedAt,
         recipient: activity.recipient,
         fetched: activity.fetched,
+        review: activity.review,
         json: activity.json,
       };
+      const row = inboxRowFrom(line);
+      if (row === undefined) continue;
       const month = inboxFile(contentDir, activity.receivedAt);
-      byMonth.set(month, [...(byMonth.get(month) ?? []), line]);
+      byMonth.set(month, [...(byMonth.get(month) ?? []), { ...line, json: row.json }]);
     }
     for (const [month, lines] of byMonth) writeFileAtomicallySync(month, inboxJsonl(lines));
   }
@@ -627,14 +835,13 @@ function readInboxFile(file: string): InboxLine[] {
       throw new Error(`${file}: line ${String(index + 1)} is not an activity.`);
     }
 
-    // `receivedAt`, `recipient` and `fetched` are the log's own words and
-    // everything else is the activity, so taking them off leaves exactly what
-    // the peer delivered.
-    const { receivedAt, recipient, fetched, ...activity } = parsed;
+    // These are the log's own words. Everything else is the activity.
+    const { receivedAt, recipient, fetched, review, ...activity } = parsed;
     lines.push({
       receivedAt: typeof receivedAt === 'string' ? receivedAt : '',
       recipient: typeof recipient === 'string' && recipient !== '' ? recipient : null,
       fetched: fetched === true,
+      review: reviewMark(review),
       json: JSON.stringify(activity),
     });
   }
@@ -654,20 +861,25 @@ function inboxJsonl(lines: readonly InboxLine[]): string {
           // written since read the same.
           ...(line.recipient === null ? {} : { recipient: line.recipient }),
           ...(line.fetched ? { fetched: true } : {}),
+          ...(line.review === null ? {} : { review: line.review }),
           ...JSON.parse(line.json),
         })}\n`,
     )
     .join('');
 }
 
-/** What makes two deliveries one activity: its id and its actor. `null` without an id. */
-function activityKey(row: Pick<NewInboxActivity, 'activityId' | 'actorId'>): string | null {
-  return row.activityId === null ? null : `${row.actorId}\0${row.activityId}`;
-}
-
-function lineKey(line: InboxLine): string | null {
-  const row = inboxRowFrom(line);
-  return row === undefined ? null : activityKey(row);
+/** An activity without the names the log keeps for its own words, which a peer may not set. */
+function withoutLogWords(json: string): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return json;
+  }
+  if (!isRecord(parsed)) return json;
+  const { receivedAt, recipient, fetched, review, ...activity } = parsed;
+  const words = [receivedAt, recipient, fetched, review];
+  return words.every((word) => word === undefined) ? json : JSON.stringify(activity);
 }
 
 /**

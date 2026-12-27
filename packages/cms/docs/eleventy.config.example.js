@@ -63,6 +63,9 @@
  *   server to take a comment, so it writes no such page, and a comment's
  *   `url` is its `#comment-{id}` anchor on the post, which the default theme
  *   prints on every comment.
+ * - A fediverse quote the CMS shows without a moderator. This filter reads
+ *   replies, likes and boosts from the inbox log. A quote a moderator approved
+ *   is in the comment file, so it is built.
  * - Reply posts in a thread. The CMS threads the site's own posts that answer
  *   a post or a comment on it (TASK-300), out of its index of every post's
  *   `in-reply-to`. This filter reads the inbox log and the comment file only,
@@ -477,6 +480,20 @@ function listingEntry(item) {
   };
 }
 
+/** Whether an activity, or the object in it, is addressed to the Public collection. */
+function isPublic(activity) {
+  // `Public` alone is a relative URL, so it may be resolved against the id.
+  const publics = [
+    'https://www.w3.org/ns/activitystreams#Public',
+    'as:Public',
+    'Public',
+    URL.parse('Public', uriOf(activity.id))?.href,
+  ];
+  return [activity, activity.object]
+    .flatMap((said) => [said?.to, said?.cc].flat())
+    .some((address) => address && publics.includes(address.id ?? address));
+}
+
 /** Every activity in the log, oldest month first and in arrival order. */
 function activitiesIn(inbox) {
   const months = Object.keys(inbox ?? {}).sort();
@@ -525,6 +542,12 @@ function conversationIn(inbox, objectId, permalink) {
   const mentions = [];
   const reacted = new Set();
   const held = new Map();
+  const storedComments = storedCommentsFor(permalink);
+  // A fediverse reply that waited for review is a comment here, named by the
+  // note it came from. The comment's status decides, not the logged copy.
+  const byOrigin = new Map(
+    storedComments.filter(({ origin }) => origin).map(({ origin, id }) => [origin, id]),
+  );
 
   const author = (actorId) => {
     const handle = handleOf(actorId);
@@ -550,7 +573,11 @@ function conversationIn(inbox, objectId, permalink) {
       const note = activity.object;
       const id = uriOf(note.id);
       const inReplyTo = uriOf(note.inReplyTo);
-      if (id === undefined || inReplyTo === undefined) continue;
+      if (id === undefined || inReplyTo === undefined || byOrigin.has(id)) continue;
+      // Only a reply addressed to the public is shown.
+      if (!isPublic(activity)) continue;
+      // A log written before the CMS kept this word has none, and shows.
+      if ((activity.review ?? 'shown') !== 'shown') continue;
       notes.push({
         id,
         source: 'activitypub',
@@ -559,7 +586,7 @@ function conversationIn(inbox, objectId, permalink) {
         url: uriOf(note.url) ?? id,
         content: sanitizeComment(textOf(note.content) ?? ''),
         published: textOf(note.published) ?? activity.receivedAt ?? '',
-        inReplyTo,
+        inReplyTo: byOrigin.get(inReplyTo) ?? inReplyTo,
         status: 'published',
         replies: [],
       });
@@ -593,7 +620,7 @@ function conversationIn(inbox, objectId, permalink) {
   // came from, so its `url` is that page rather than an anchor here; a repost
   // is a boost by another name and joins them; and a mention is neither an
   // answer nor a reaction, so it gets a list of its own.
-  for (const stored of storedCommentsFor(permalink)) {
+  for (const stored of storedComments) {
     if (stored.status !== 'approved') {
       held.set(stored.id, stored.inReplyTo ?? root);
       continue;
