@@ -6,6 +6,7 @@ import {
   UrlError,
 } from '@fedify/fedify';
 import type {
+  AuthenticatedDocumentLoaderFactory,
   DocumentLoader,
   FederationOptions,
   HttpMessageSignaturesSpec,
@@ -24,6 +25,8 @@ type LoaderFactories = Required<
   >
 >;
 
+type SigningKey = Parameters<AuthenticatedDocumentLoaderFactory>[0]['privateKey'];
+
 const SPEC_PREFIX = ['_fedify', 'httpMessageSignaturesSpec'] as const;
 
 /**
@@ -34,8 +37,15 @@ const SPEC_PREFIX = ['_fedify', 'httpMessageSignaturesSpec'] as const;
  * Only the URL a loader is handed is checked this way: a redirect it follows
  * is checked by Fedify alone. JSON-LD contexts are never fetched; see
  * {@link heldContexts}.
+ *
+ * `publishedKeyId` gives the key id to sign with for a private key, in place of
+ * the one Fedify derives from the actor's path.
  */
-export function publicLoaders(lookup: HostLookup, kv: KvStore): LoaderFactories {
+export function publicLoaders(
+  lookup: HostLookup,
+  kv: KvStore,
+  publishedKeyId: (privateKey: SigningKey) => URL | undefined,
+): LoaderFactories {
   const guard =
     (loader: DocumentLoader): DocumentLoader =>
     async (url, options) => {
@@ -66,11 +76,10 @@ export function publicLoaders(lookup: HostLookup, kv: KvStore): LoaderFactories 
     contextLoaderFactory: () => heldContexts,
     authenticatedDocumentLoaderFactory: (identity, options) =>
       guard(
-        getAuthenticatedDocumentLoader(identity, {
-          ...options,
-          allowPrivateAddress: false,
-          specDeterminer,
-        }),
+        getAuthenticatedDocumentLoader(
+          { ...identity, keyId: publishedKeyId(identity.privateKey) ?? identity.keyId },
+          { ...options, allowPrivateAddress: false, specDeterminer },
+        ),
       ),
   };
 }

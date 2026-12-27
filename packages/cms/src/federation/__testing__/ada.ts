@@ -8,8 +8,8 @@ export const USER = 'blog';
 const ACTOR = `${BASE_URL}/author/${USER}/`;
 
 /** A public address, so the site reads it without asking a DNS server. */
-const ADA = 'https://93.184.216.34/users/ada';
-const ADA_KEY = `${ADA}#main-key`;
+export const ADA = 'https://93.184.216.34/users/ada';
+export const ADA_KEY = `${ADA}#main-key`;
 
 const keys = await testKeyPair(1);
 
