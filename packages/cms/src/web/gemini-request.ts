@@ -44,7 +44,7 @@ export function readRequestLine(
  * The search asks for its query with 10 and gets it back as the whole query
  * string, while its own pager links carry `q=` as HTTP's do.
  */
-export function routeRequest(line: string, host: string): GeminiRoute {
+export function routeRequest(line: string, host: string, basePath: string): GeminiRoute {
   if (line === '' || [...line].some(outsideUrl)) {
     return bad('A request is one absolute URL');
   }
@@ -62,7 +62,7 @@ export function routeRequest(line: string, host: string): GeminiRoute {
     return { header: { status: 53, meta: `This server answers only for gemini://${host}/` } };
   }
 
-  const pathname = url.pathname === '' ? '/' : url.pathname;
+  const pathname = withoutBasePath(url.pathname, basePath);
   const query = url.search.slice(1);
   if (SEARCH_PATHS.has(pathname)) {
     if (query === '') return { header: { status: 10, meta: SEARCH_PROMPT } };
@@ -81,6 +81,11 @@ export function routeRequest(line: string, host: string): GeminiRoute {
   return pathname.endsWith('/')
     ? { paths: [`${pathname}index.gmi${url.search}`, asked] }
     : { paths: [asked] };
+}
+
+function withoutBasePath(pathname: string, basePath: string): string {
+  const under = pathname === basePath || pathname.startsWith(`${basePath}/`);
+  return (under ? pathname.slice(basePath.length) : pathname) || '/';
 }
 
 function outsideUrl(char: string): boolean {

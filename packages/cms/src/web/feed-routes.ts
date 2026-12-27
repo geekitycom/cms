@@ -15,6 +15,7 @@ import {
 } from './feeds.ts';
 import type { CommentFeedSource, FeedComment, FeedFormat, FeedSource } from './feeds.ts';
 import { commentPageHref } from '../content/guids.ts';
+import { withBasePath } from '../util/url.ts';
 import { archiveOf } from './listing-subject.ts';
 import type { ListingSubject } from './listing-subject.ts';
 import { llmsTxtLinks } from './llms.ts';
@@ -169,7 +170,8 @@ export function commentPage(
   if (isGone(found.post, now)) return gone(c);
   if (!isServed(found.post, now)) return notFound(c);
 
-  const href = commentPageHref(found.comment.key);
+  const { baseUrl } = c.var.config;
+  const href = withBasePath(commentPageHref(found.comment.key), baseUrl);
   if (representation === undefined) return notAcceptableResponse(href, COMMENT_REPRESENTATIONS);
   const format = textFormatOf(representation);
   const body =
@@ -180,7 +182,7 @@ export function commentPage(
     href,
     available: COMMENT_REPRESENTATIONS,
     noindex: true,
-    links: llmsTxtLinks(c.var.siteAtRequestStart),
+    links: llmsTxtLinks(c.var.siteAtRequestStart, baseUrl),
     ...(format === undefined ? {} : { etag: representationEtag(representation, body) }),
     conditional: conditionalHeaders(c),
   });

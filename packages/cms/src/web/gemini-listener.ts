@@ -16,7 +16,7 @@ const HANDSHAKE_TIMEOUT_MS = 10_000;
 export interface GeminiListenerOptions {
   readonly port: number;
   readonly certificate: { readonly cert: string; readonly key: string };
-  site(): Promise<{ readonly host: string; readonly origin: string }>;
+  site(): Promise<{ readonly host: string; readonly origin: string; readonly basePath: string }>;
   fetch(request: Request): Promise<Response>;
   readonly log: { readonly write: (line: string) => void; readonly address: boolean } | undefined;
   readonly now: Clock;
@@ -73,7 +73,7 @@ export async function listenForGemini(options: GeminiListenerOptions): Promise<G
     }
     const site = await options.site();
     target = targetOf(read.line);
-    const route = routeRequest(read.line, site.host);
+    const route = routeRequest(read.line, site.host, site.basePath);
     if ('header' in route) {
       await respond(route.header);
       return;

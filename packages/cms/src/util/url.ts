@@ -8,16 +8,23 @@ export function withTrailingSlash(value: string): string {
   return `${withoutTrailingSlash(value)}/`;
 }
 
+/** `/blog`, or `''` for a site at the root of its host. */
+export function basePathOf(baseUrl: string): string {
+  return withoutTrailingSlash(new URL(withTrailingSlash(baseUrl)).pathname);
+}
+
+export function withBasePath(pathname: string, baseUrl: string): string {
+  return pathname.startsWith('/') ? `${basePathOf(baseUrl)}${pathname}` : pathname;
+}
+
 /**
  * A base URL carrying a path — a site served from a subdirectory — puts that
  * path in front of a root-relative one; `new URL('/x', 'https://h/blog/')`
  * would drop `/blog`.
  */
 export function absoluteUrl(pathname: string, baseUrl: string): string {
-  const base = new URL(withTrailingSlash(baseUrl));
-  const basePath = withoutTrailingSlash(base.pathname);
-  const resolved = pathname.startsWith('/') ? `${basePath}${pathname}` : pathname;
-  return URL.parse(resolved, base)?.toString() ?? pathname;
+  const resolved = withBasePath(pathname, baseUrl);
+  return URL.parse(resolved, withTrailingSlash(baseUrl))?.toString() ?? pathname;
 }
 
 /**

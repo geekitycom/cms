@@ -38,6 +38,7 @@ import type { Supervision } from '../supervisor/supervision.ts';
 import { SITE } from '../site/namespace.ts';
 import { messageOf } from '../util/errors.ts';
 import { isLocalAddress } from '../util/public-address.ts';
+import { basePathOf } from '../util/url.ts';
 import type { ReplyContextService, WebmentionService } from '../webmention/index.ts';
 import { syndicationTargetProblems } from '../webmention/syndication.ts';
 import { writeToStdout } from '../access-log.ts';
@@ -378,6 +379,7 @@ export function createCms(
         return {
           host: geminiHost(resolved, site),
           origin: new URL(effectiveBaseUrl(resolved, site)).origin,
+          basePath: basePathOf(resolved.baseUrl),
         };
       },
       fetch: async (request) => await app.fetch(request, GEMINI_LISTENER_ENV),

@@ -8,7 +8,7 @@ import { CONTACT_NOTICE_PARAM, contactNoticeFor } from '../contact/form.ts';
 import type { Document } from '../content/document.ts';
 import { isListed } from '../content/served.ts';
 import type { GeekityEnv } from './env.ts';
-import { absoluteUrl, encodePath } from '../util/url.ts';
+import { absoluteUrl, encodePath, withBasePath } from '../util/url.ts';
 import { pingbackEndpointFor } from '../webmention/pingback.ts';
 import { WEBMENTION_PATH } from '../webmention/endpoint.ts';
 import { llmsTxtLinks } from './llms.ts';
@@ -39,7 +39,7 @@ export function negotiateDocument(
   representation: Representation | undefined,
 ): Response {
   const path = servedPath(document, siteView(c).pages.home);
-  const href = encodePath(path);
+  const href = withBasePath(encodePath(path), c.var.config.baseUrl);
   if (representation === undefined) {
     return notAcceptableResponse(href, DOCUMENT_REPRESENTATIONS);
   }
@@ -85,7 +85,7 @@ export function negotiateDocument(
     // only a `<link>` because a sender is allowed to find the endpoint without
     // parsing the page, and because the JSON and Markdown representations of a
     // post have no head to put one in.
-    links: [...llmsTxtLinks(c.var.siteAtRequestStart), ...webmentionLinks(c)],
+    links: [...llmsTxtLinks(c.var.siteAtRequestStart, c.var.config.baseUrl), ...webmentionLinks(c)],
     ...(drawnForSomebody(c, representation) ? { private: true } : {}),
     ...validatorsFor(representation, document, page?.fingerprint ?? markdown),
     conditional: conditionalHeaders(c),
@@ -168,5 +168,5 @@ function contactNotice(c: Context<GeekityEnv>): Record<string, unknown> {
  */
 function webmentionLinks(c: Context<GeekityEnv>): string[] {
   if (!c.var.siteAtRequestStart.webmentions_receive) return [];
-  return [`<${WEBMENTION_PATH}>; rel="webmention"`];
+  return [`<${withBasePath(WEBMENTION_PATH, c.var.config.baseUrl)}>; rel="webmention"`];
 }

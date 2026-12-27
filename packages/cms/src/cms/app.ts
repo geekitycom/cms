@@ -29,6 +29,7 @@ import {
   mountPublicSite,
   mountWellKnown,
   redirectBy,
+  redirectsUnderBasePath,
 } from '../web/index.ts';
 import { challengeWidgetOf } from '../forms/challenge.ts';
 import { DEV_MODE } from '../settings/dev-mode.ts';
@@ -69,7 +70,7 @@ export function createApp(
   // about to get, the error pages and the 503 included.
   if (resolved.compression) app.use('*', compression());
 
-  const writes = createWriteGate();
+  const writes = createWriteGate({ baseUrl: resolved.baseUrl });
   app.use('*', writes.middleware);
 
   app.use('*', async (c, next) => {
@@ -132,6 +133,7 @@ export function createApp(
 
   // And one on every redirect, whichever part of the CMS sent it.
   app.use('*', redirectBy);
+  app.use('*', redirectsUnderBasePath);
 
   app.use('*', crossOriginReads);
 

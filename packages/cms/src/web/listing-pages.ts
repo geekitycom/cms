@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 
 import type { Document } from '../content/document.ts';
 import type { ListOptions } from '../content/store.ts';
+import { withBasePath } from '../util/url.ts';
 import type { GeekityEnv } from './env.ts';
 import { archiveOf } from './listing-subject.ts';
 import type { ListingRequest } from './listing-subject.ts';
@@ -64,7 +65,8 @@ function openPage(
   if (pageNumber >= pagination.totalPages) return notFound(c);
 
   const href = hrefForPage(pageNumber);
-  if (representation === undefined) return notAcceptableResponse(href, options.available);
+  if (representation === undefined)
+    return notAcceptableResponse(withBasePath(href, c.var.config.baseUrl), options.available);
   return {
     pagination,
     href,
@@ -97,9 +99,9 @@ function pagedResponse(
   return representationResponse({
     body: options.body,
     representation,
-    href,
+    href: withBasePath(href, c.var.config.baseUrl),
     available: options.available,
-    links: llmsTxtLinks(c.var.siteAtRequestStart),
+    links: llmsTxtLinks(c.var.siteAtRequestStart, c.var.config.baseUrl),
     ...(drawnForSomebody(c, representation) ? { private: true } : {}),
     ...(sendsValidators
       ? {
@@ -245,7 +247,8 @@ export function wikiIndex(
   const { renderer, config, store } = c.var;
   const href = wikiIndexHref(siteView(c).bases);
   const available = LISTING_REPRESENTATIONS;
-  if (representation === undefined) return notAcceptableResponse(href, available);
+  if (representation === undefined)
+    return notAcceptableResponse(withBasePath(href, config.baseUrl), available);
 
   const groups = wikiGroups(store.listWiki(), (document) => documentLabel(c, document));
   const documents = groups.flatMap((group) => group.pages);

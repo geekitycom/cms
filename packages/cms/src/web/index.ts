@@ -310,7 +310,7 @@ export type {
   ThemeSource,
 } from '../theme/themes.ts';
 export { createRedirectSource, REDIRECTS_FILE } from '../content/redirects.ts';
-export { redirectBy, REDIRECT_BY } from './redirects.ts';
+export { redirectBy, REDIRECT_BY, redirectsUnderBasePath } from './redirects.ts';
 export { maintenanceGate } from './maintenance.ts';
 export { mountWellKnown } from './well-known.ts';
 export type { RedirectSource } from '../content/redirects.ts';

@@ -38,8 +38,8 @@ describe('reading a request line', () => {
 });
 
 describe('routing a request', () => {
-  function route(text: string) {
-    return routeRequest(text, HOST);
+  function route(text: string, basePath = '') {
+    return routeRequest(text, HOST, basePath);
   }
 
   it('asks for a directory at its index.gmi and anything else as it is', () => {
@@ -51,6 +51,19 @@ describe('routing a request', () => {
     assert.deepEqual(route('gemini://shll.me/uploads/a.png'), { paths: ['/uploads/a.png'] });
     assert.deepEqual(route('gemini://SHLL.ME:1965/page/2/?x=1'), {
       paths: ['/page/2/index.gmi?x=1', '/page/2/?x=1'],
+    });
+  });
+
+  it('takes the base path off a path under it', () => {
+    assert.deepEqual(route('gemini://shll.me/blog/one/', '/blog'), {
+      paths: ['/one/index.gmi', '/one/'],
+    });
+    assert.deepEqual(route('gemini://shll.me/blog', '/blog'), { paths: ['/index.gmi', '/'] });
+    assert.deepEqual(route('gemini://shll.me/blogs/', '/blog'), {
+      paths: ['/blogs/index.gmi', '/blogs/'],
+    });
+    assert.deepEqual(route('gemini://shll.me/blog/search/', '/blog'), {
+      header: { status: 10, meta: 'Search this site' },
     });
   });
 
@@ -73,7 +86,7 @@ describe('routing a request', () => {
   });
 
   it('accepts a bracketed IPv6 host', () => {
-    assert.deepEqual(routeRequest('gemini://[::1]/', '::1'), { paths: ['/index.gmi', '/'] });
+    assert.deepEqual(routeRequest('gemini://[::1]/', '::1', ''), { paths: ['/index.gmi', '/'] });
   });
 
   it('asks for a search query with 10, and runs what comes back', () => {
