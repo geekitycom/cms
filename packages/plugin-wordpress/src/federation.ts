@@ -1,6 +1,6 @@
 import { createFederation } from '@fedify/fedify';
 import type { Context, Federation } from '@fedify/fedify';
-import { Activity, Create, Person } from '@fedify/vocab';
+import { Activity, Create, Person, Undo } from '@fedify/vocab';
 import type {
   JsonLdDocument,
   PluginFederationContext,
@@ -36,9 +36,9 @@ import type { WordPressRecords } from './records.ts';
  *
  * A Fedify federation of the plugin's own is how a second inbox path gets
  * signature verification at all: one federation has exactly one pair of inbox
- * listeners. It shares the site federation's KV store and is set to
- * `per-origin` idempotence, as the canonical inbox is, so one `Follow`
- * redelivered to `andrew`'s inbox and to `2`'s is handled once.
+ * listeners. It shares the site federation's KV store and the key an activity is
+ * remembered by, so one `Follow` redelivered to `andrew`'s inbox and to `2`'s is
+ * handled once.
  *
  * Every document crosses from the site as JSON-LD and is parsed here with
  * this plugin's own vocabulary, because a bundled plugin carries its own copy
@@ -186,8 +186,14 @@ function build(
   federation
     .setInboxListeners(WORDPRESS_INBOX_PATH, WORDPRESS_SHARED_INBOX_PATH)
     // The key the site's own inbox uses: they share a store, and an activity
-    // sent to both is handled once.
-    .withIdempotency(({ origin }, { id, actorId }) => [origin, id?.href, actorId?.href].join('\n'))
+    // sent to both is handled once. As there, an `Undo` has no key and is handled
+    // each time it arrives, because Misskey gives every `Undo` of one follow the
+    // same id. This federation has no queue that would remember the id as well.
+    .withIdempotency(({ origin }, activity) =>
+      activity instanceof Undo
+        ? null
+        : [origin, activity.id?.href, activity.actorId?.href].join('\n'),
+    )
     .on(Activity, async (context, activity) => {
       const wordpressNumber = context.recipient;
       const recipient =

@@ -65,7 +65,9 @@ directory sees the followers as `federation.{username}.followers` and the log as
 `federation.inbox`.
 
 - A `Follow` appends to `followers.json`.
-- An `Undo(Follow)`, or an actor's own `Delete`, removes the entry.
+- An `Undo(Follow)`, or an account's `Delete` of itself, removes the entry. An
+  `Undo` can carry the `Follow` or name it by id. It removes the sender's follow
+  of the one user the `Follow` named.
 - A like, a boost, or a reply of something here appends a line to the inbox log.
 
 ### What the inbox log keeps
@@ -82,19 +84,73 @@ They are answered 202 like the rest, and nothing is logged:
   this site's, or is addressed to or mentions somebody here. A `Create` that
   names its note by id alone is logged too.
 - An `Undo` of a like or a boost is logged when the like or the boost was, or
-  would be. An `Undo` that names it by id alone is always logged, and does
-  nothing when there is no such like.
-- An account's `Delete` of itself is logged when the account follows a user here
-  or has an activity in the log. Servers send these for every account that is
-  deleted, and most are about accounts the site never dealt with. The follow
-  ends in either case. A `Delete` of a note is always logged.
+  would be. An `Undo` that names it by id alone is always logged.
+- An account's `Delete` of itself is logged when the site has something of the
+  account: a follow, an activity in the log, a stored comment or an approved
+  quote. Servers send these for every account that is deleted, and most are
+  about accounts the site never dealt with. A `Delete` of a note is always
+  logged.
 - An `Update` is not logged. It changes the words of the note it is about, or
-  waits for review.
+  waits for review. The note's line in the log takes the date of the edit as its
+  `updated`, also when the edit waits or is refused, so its words can be older
+  than its date. A note that arrives with an `updated` in the future is logged with
+  the time of its arrival as its `updated`. See [Edits](comments.md#fediverse-replies-that-wait-for-review).
 - Every other activity the inbox handles is logged.
 
 A reply can arrive before the reply it answers, so a reply to something the site
 does not know is kept until that arrives. The site keeps 2,000 of these. When
 there are more, it drops the oldest 500 or so from the log.
+
+### Undo and Delete
+
+An `Undo` or a `Delete` counts whether it arrives before or after what it takes
+back. Only the account that sent an activity or wrote a note can take it back.
+
+When the `Undo` or the `Delete` arrives first, its line in the log is what the
+site remembers it by. The `Follow`, `QuoteRequest`, reply, quote, like or boost
+that arrives later is answered 202 and is not logged. No follower is added and no
+approval is given. This is also true after a restart, and when an activity that
+failed is tried again. Activities are matched by id, so a new `Follow` with an id
+of its own counts.
+
+Misskey and some others give every `Follow` of one account by another the same id.
+When such an id comes back more than a day after the last `Follow` with it, that is
+a new `Follow`. Its line takes the place of the old `Follow` and `Undo` lines. When
+the log has only the `Undo`, the day counts from that. Misskey also gives every
+`Undo` of such a `Follow` the same id, so the site handles an `Undo` each time it
+arrives.
+
+An `Undo` can carry a `Follow` that the log does not have. It then ends the sender's
+follow of that user, even if it is late and the sender has followed again since. The
+site cannot tell which came first, and must not go on sending posts to somebody who
+unfollowed. When the same `Undo` arrives again, the log has the first one, so a
+`Follow` that came after the first one stands.
+
+The site keeps 2,000 `Undo` and `Delete` lines that take back nothing in the log.
+When there are more, it drops the oldest 500 or so. It does this when an `Undo` or a
+`Delete` arrives, and at its start before it serves. A line that takes something
+back is never dropped, and an account's `Delete` of itself is not counted.
+
+When an account deletes itself, the site takes away everything it has from that
+account:
+
+- its follows
+- its lines in the inbox log, so its likes, boosts, replies and quotes
+- its comments and the edits that wait for review, approved and imported ones
+  included
+- the approvals of its quotes
+
+The account's `Delete` stays in the log as one line with the account's id and
+nothing else about it. The older lines stay in the git history. If the server
+stops before all of this is done, it finishes at its next start. A log from an
+earlier version that holds such a `Delete` has the account's older lines removed
+at the first start.
+
+An account can come back under the same id. What it sends after its `Delete` is
+kept. A post that arrives after the `Delete` but was published before it is not. The
+site does not remember the `Delete` of an account it has nothing of, so a post of
+that account that arrives later is kept, whatever its date. A comment imported after
+the `Delete` stays if its date is later than the `Delete`.
 
 An activity larger than 256 KiB as JSON is not logged whole. The site keeps the
 properties it reads: the ids, the types, the dates, what the note answers and
@@ -164,7 +220,8 @@ sender made public:
   activity embeds an object that is not public, the log keeps the object's id,
   type and actor and leaves out its words.
 - When an author edits a public reply and the edit is not public, the reply
-  leaves the page, the moderation queue and the log. When an author makes a
+  leaves the page, the moderation queue and the log, unless the site has a later
+  edit of it. When an author makes a
   private reply public, the reply shows only after its server delivers it again
   as a `Create`, or the reply backfill reads it.
 
@@ -203,7 +260,9 @@ One unverifiable delivery is accepted: an account's `Delete` of itself, when
 its server answered `410 Gone` for the key, and the key is in the account's own
 actor document. The key went with the account, so its signature cannot be
 checked, but nobody else can make that server say the account is gone. The
-site removes the account from the followers, answers 202, and logs nothing.
+site answers 202 and takes away what the account sent, as
+[Undo and Delete](#undo-and-delete) describes. The line in the log has no
+activity id, because nothing else in the delivery could be checked.
 
 To verify a signature, the site fetches the sender's key. The fetch is signed:
 by the inbox's owner at a personal inbox, and by the site's first account at
@@ -709,15 +768,17 @@ Approvals are files, like followers.
 that user's posts. Each approval is served unsigned, as ActivityStreams JSON, at
 `{baseUrl}/author/{username}/quotes/{id}/`, while the post is still published.
 An `Undo` of the `QuoteRequest`, or a `Delete` of the quoting post, removes the
-approval. Its URL then answers 404. A new approval sends the
+approval. Its URL then answers 404. An account's `Delete` of itself removes all of
+its approvals. A new approval sends the
 [Quotes notice](comments.md#being-told-about-one).
 
 A `quotes.json` that is not valid is read as holding no approvals, with a warning
 in the server's output that names the file. The quotes it approved are not shown
 until it is fixed. Pages, feeds, follows and the other users' quotes are not
 affected. The server never writes over the damaged file. A new quote of that
-user's posts is therefore not approved, and an `Undo` or a `Delete` that arrives
-in the meantime does not remove an approval from it.
+user's posts is therefore not approved. An `Undo` or a `Delete` that arrives in
+the meantime takes its approval out of the file at the first start after the file
+is fixed.
 
 Mastodon keeps the copy of a post it fetched first. A post federated before the
 quote policy existed cannot be quoted until its followers receive an `Update`.
@@ -760,12 +821,21 @@ Most servers list a note's replies in its `replies` collection. The site reads
 those collections to bring such replies in. The sweep starts when the site
 starts serving and runs every hour, within these limits:
 
-| Limit    | Value    | Meaning                                                                                               |
-| -------- | -------- | ----------------------------------------------------------------------------------------------------- |
-| Interval | 6 hours  | How long a thread is left alone after it was read.                                                    |
-| Age      | 30 days  | How old a post gets before its thread is no longer read, by the post's date.                          |
-| Depth    | 4 levels | How far below the post a fediverse reply may sit and still have its collection read.                  |
-| Pages    | 3        | How many pages of one collection are read. Mastodon's first page holds the author's own replies only. |
+| Limit      | Value     | Meaning                                                                                                                     |
+| ---------- | --------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Interval   | 6 hours   | How long a thread is left alone after it was read.                                                                          |
+| Age        | 30 days   | How old a post gets before its thread is no longer read, by the post's date.                                                |
+| Depth      | 4 levels  | How far below the post a fediverse reply may sit and still have its collection read.                                        |
+| Pages      | 3         | How many pages of one collection are read. Mastodon's first page holds the author's own replies only.                       |
+| Collection | 100 notes | How many of the notes one collection lists are read at a time.                                                              |
+| Thread     | 150 notes | How many notes of one thread are read in a sweep: the replies whose collection is read, and the notes the collections list. |
+| Sweep      | 200 notes | How many notes one sweep reads, in all threads.                                                                             |
+
+When a sweep meets one of the last three limits, it logs a warning. The next
+time the thread is read, 6 hours later, the site goes on from the note where it
+stopped, and begins from the first one again after the last. A restart also makes
+it begin from the first. Threads that a sweep did not get to are read by the next
+sweep, an hour later, before the threads that were read more recently.
 
 Every request is signed as the site's first account, like the actor profile
 fetches. The site keeps a reply only when all of these are true:
@@ -791,18 +861,47 @@ federation screen. Its author's `Delete` removes it.
 The site never logs a note twice. The sweep skips a note that the inbox already
 holds, that the site holds as a
 [migrated comment](comments.md#migrated-comments), or that a moderator deleted. When a note the sweep
-fetched first is later delivered, the delivery replaces the fetched line. The
+fetched first is later delivered, the delivery replaces the fetched line. If the
+fetched copy was edited later than the delivered one, its words stay. The
 site reads an imported fediverse reply's collection by its note id, its
 `origin`.
 
 The site removes a fetched reply, with the fetched replies under it, when:
 
-- its server answers 404 or 410 for it, or
-- a collection read to its end no longer lists it.
+- its server answers 410 for it, or
+- its server answers 404 for it twice, or
+- a collection read to its end no longer lists it, twice. A collection that lists
+  nothing counts when its `totalItems` is 0, or when it has pages and no
+  `totalItems`.
+
+A 404 or a missing entry can be a fault of the server that is soon repaired, so the
+first one changes nothing. The site removes the reply when the next answer, at least
+6 hours later, is the same. A read that fails is not an answer. The site remembers
+the first answer in memory only, so after a restart it needs two again.
+
+Each collection answers only for the notes that answer its own note. A collection can
+go on embedding a copy of a note whose own URL answers 404 or 410. The copy does not
+count as an answer from that URL, and the site does not take the note from it again
+until its next restart.
+
+The stored comment goes with it, whether it waits for review or was approved. A
+reply that waits is read again only while the collection it was found in lists it.
+The replies to a reply that waits are not read until it is shown.
+
+**Edits.** The sweep reads a fetched reply again while a collection lists it. When
+its author has edited it, the site takes the new words as if an `Update` had
+arrived, under the [review rule](comments.md#fediverse-replies-that-wait-for-review).
+A copy whose date is older than the edit the site has changes nothing. The date is
+the note's `updated`, or its `published` when it has no `updated`. A date in the
+future does not count as a date. When the date is the same, or there is none,
+different words count as an edit. This also undoes
+a change you make by hand to the words of a fetched reply. The sweep never
+changes the words of a delivered reply, because its server sends an `Update`.
 
 The site never removes a delivered reply this way. These change nothing: a
-note with no `replies` collection, a server that answers with any other error,
-and a collection cut off by the page limit. The thread keeps what it holds, and
+note with no `replies` collection, a server that answers with any other error, a
+collection that lists nothing but does not say it is empty, and a collection cut
+off by the page limit. The thread keeps what it holds, and
 the sweep moves to the next reply.
 
 The site reads `replies`, not the conversation a note names in `context`

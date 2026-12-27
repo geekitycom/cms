@@ -202,6 +202,15 @@ other words, which is decided again. The server matches arrivals as follows:
   reaction. The server matches the inbox line's actor against the stored
   comment's `actor`.
 
+When the author of an imported fediverse reply sends a `Delete` of it, the site
+deletes the stored comment. The sender must be the stored comment's `actor`. A
+comment with no `actor` stays. When the account itself is deleted, its imported
+likes and boosts go too.
+
+When the author edits an imported fediverse reply and the edit is not addressed to
+the public, the site deletes the stored comment. Any other edit changes nothing: the
+comment keeps the words it was imported with.
+
 An answer to an imported fediverse note threads under the imported comment. The
 backfill reads that note's `replies` collection by its `origin`.
 
@@ -348,7 +357,8 @@ moderated like any other comment:
   finishes the delete at its next start.
 - When its author sends an `Update` while it waits, the stored copy takes the
   new words and the moderators get a notice with them. When its author sends a
-  `Delete`, the stored copy goes.
+  `Delete` of the reply or of the account, the stored copy goes, also after it was
+  approved.
 
 **Quotes.** The site approves a request to quote a post at once, whatever the
 rule says, so other servers can show the quote (see
@@ -382,6 +392,17 @@ and the links in the earlier notice no longer work. An edit back to the words on
 the page takes the waiting edit away. When the author deletes the note, or a
 moderator deletes the reply, the edit goes with it. An edit that arrives after
 its author deleted the note is ignored.
+
+Edits can arrive in the wrong order. An edit older than one the site already
+received changes nothing, under any rule. This is also true when the later one
+waits, was refused, or was itself taken back. The date of an edit is the note's
+`updated`. An `Update` with no `updated` has no date, because some servers send
+`updated` with some edits only. When two edits have the same date, or one has none,
+the last to arrive counts. A date in the future counts as the time of arrival, so it
+does not keep later edits away. The site keeps the newest
+date in the reply's line in the inbox log, as the note's `updated`. An `Update`
+with no words changes nothing. An `Update` that arrives before the reply it is
+about is ignored.
 
 When a moderator deletes an edit, another `Update` with the same words changes
 nothing, under any rule. An edit with other words is taken as usual.
@@ -528,7 +549,7 @@ Across all of them:
 - Each activity is told once. A remote server that delivers the same like,
   follow or reply again sends nothing more.
 - An `Undo` of a like, boost, follow or quote request, or a `Delete` of the
-  quoting post, takes the item out of any digest not yet sent. A message
+  quoting post or of the account, takes the item out of any digest not yet sent. A message
   already sent as it arrived cannot be recalled.
 
 A user with no email address gets none of these. The

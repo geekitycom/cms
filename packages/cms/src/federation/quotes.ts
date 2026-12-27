@@ -48,6 +48,11 @@ export interface QuoteAuthorizationRecord {
 /** What a quote is asked for with: everything but the name the site gives it. */
 export type QuoteAsked = Omit<QuoteAuthorizationRecord, 'id' | 'authorizedAt'>;
 
+export interface QuoteApproval {
+  readonly record: QuoteAuthorizationRecord;
+  readonly created: boolean;
+}
+
 /** What a user's quote approvals file is called, inside their own directory. */
 export const QUOTES_FILE = 'quotes.json';
 
@@ -112,15 +117,34 @@ function isQuoteAuthorization(value: unknown): value is QuoteAuthorizationRecord
  * Approve one quote of one user's post, or hand back the approval it already
  * has. Keyed by the quote and the post, so a redelivered or repeated request
  * is one stamp rather than two.
+ *
+ * `stands` is called while the file is locked. When it returns false, nothing is
+ * approved. An `Undo` or a `Delete` is logged before it revokes the approval, so
+ * `stands` sees it or the revocation follows.
  */
+export function authorizeQuote(
+  contentDir: string,
+  username: string,
+  asked: QuoteAsked,
+  now: Date,
+): Promise<QuoteApproval>;
+export function authorizeQuote(
+  contentDir: string,
+  username: string,
+  asked: QuoteAsked,
+  now: Date,
+  stands: () => boolean,
+): Promise<QuoteApproval | undefined>;
 export async function authorizeQuote(
   contentDir: string,
   username: string,
   asked: QuoteAsked,
   now: Date,
-): Promise<{ record: QuoteAuthorizationRecord; created: boolean }> {
+  stands: () => boolean = () => true,
+): Promise<QuoteApproval | undefined> {
   const file = quotesFile(contentDir, username);
   return await withCrossProcessLock(file, () => {
+    if (!stands()) return undefined;
     const held = readQuoteAuthorizations(contentDir, username);
     const existing = held.find((entry) => entry.quote === asked.quote && entry.post === asked.post);
     if (existing !== undefined) return { record: existing, created: false };

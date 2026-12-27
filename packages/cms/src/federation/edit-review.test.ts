@@ -19,9 +19,11 @@ import {
   comments,
   deliver,
   edit,
+  editPrivately,
   get,
   logged,
   moderate,
+  note,
   noteId,
   outputs,
   page,
@@ -94,6 +96,13 @@ async function assertSays(box: Site, words: string, not: string): Promise<void> 
   for (const output of await outputs(box)) {
     assert.ok(output.includes(words), `an output has no "${words}": ${output}`);
     assert.ok(!output.includes(not), `an output has "${not}": ${output}`);
+  }
+}
+
+async function assertGone(box: Site): Promise<void> {
+  assert.deepEqual(logged(box, noteId(ADA, 1)), []);
+  for (const output of await outputs(box)) {
+    for (const words of [FIRST, 'In between.']) assert.ok(!output.includes(words), output);
   }
 }
 
@@ -230,6 +239,17 @@ describe('an edit', () => {
     await reply(box, ADA, 1, FIRST);
     await edit(box, ADA, 1, '', { content: undefined });
     await assertSays(box, FIRST, NEW);
+  });
+
+  it('with no words changes nothing in a stored reply either', async () => {
+    const box = await site('hold');
+    await reply(box, ADA, 1, FIRST);
+    await edit(box, ADA, 1, '', { content: undefined });
+    assert.deepEqual(waitingWords(box), [FIRST]);
+    await moderate(box, 'approve', FIRST);
+    await edit(box, ADA, 1, '', { content: undefined });
+    await assertSays(box, FIRST, NEW);
+    assert.deepEqual(waitingWords(box), []);
   });
 
   it('applies to a reply logged before replies were reviewed', async () => {
@@ -746,4 +766,194 @@ describe('the notice about words that changed while they waited', () => {
       assert.equal(box.provider.sent.length, 7);
     });
   }
+});
+
+describe('an edit older than one that came before it', () => {
+  const LATER = { updated: '2026-09-20T11:20:00Z' };
+  const EARLIER = { updated: '2026-09-20T11:10:00Z' };
+  const OLD = 'The older words.';
+
+  for (const restarted of [false, true]) {
+    const when = restarted ? ', also after a restart' : '';
+    const again = async (box: Site): Promise<Site> => (restarted ? await restart(box) : box);
+
+    it(`changes nothing in a reply shown from the log${when}`, async () => {
+      const box = await site('show');
+      await reply(box, ADA, 1, FIRST);
+      await edit(box, ADA, 1, NEW, LATER);
+      const after = await again(box);
+      await edit(after, ADA, 1, OLD, EARLIER);
+      await assertSays(after, NEW, OLD);
+    });
+
+    it(`changes nothing in a reply that waits${when}`, async () => {
+      const box = await site('hold');
+      await reply(box, ADA, 1, FIRST);
+      await edit(box, ADA, 1, NEW, LATER);
+      const after = await again(box);
+      const sent = after.provider.sent.length;
+      await edit(after, ADA, 1, OLD, EARLIER);
+      assert.deepEqual(waitingWords(after), [NEW]);
+      assert.equal(after.provider.sent.length, sent);
+    });
+
+    for (const [state, shown] of Object.entries(STATES)) {
+      it(`does not take the place of the edit that waits, ${state}${when}`, async () => {
+        const box = await shown(REPLY);
+        await edit(box, ADA, 1, NEW, LATER);
+        const after = await again(box);
+        await edit(after, ADA, 1, OLD, EARLIER);
+        assert.deepEqual(waitingWords(after), [NEW]);
+        await assertSays(after, FIRST, OLD);
+      });
+
+      it(`does not enter the queue once a moderator has decided, ${state}${when}`, async () => {
+        for (const action of ['approve', 'delete', 'spam']) {
+          const box = await shown(REPLY);
+          await edit(box, ADA, 1, NEW, LATER);
+          await moderate(box, action, NEW);
+          const after = await again(box);
+          await edit(after, ADA, 1, OLD, EARLIER);
+          assert.deepEqual(waitingWords(after), [], action);
+          await assertSays(after, action === 'approve' ? NEW : FIRST, OLD);
+        }
+      });
+
+      it(`does not enter the queue after its author took the later one back, ${state}${when}`, async () => {
+        const box = await shown(REPLY);
+        await edit(box, ADA, 1, FIRST, LATER);
+        const after = await again(box);
+        await edit(after, ADA, 1, OLD, EARLIER);
+        assert.deepEqual(waitingWords(after), []);
+      });
+    }
+  }
+
+  it('changes nothing when it is older than the reply as it arrived', async () => {
+    const box = await site('show');
+    await reply(box, ADA, 1, NEW, LATER);
+    await edit(box, ADA, 1, OLD, EARLIER);
+    await assertSays(box, NEW, OLD);
+  });
+
+  it('leaves the reply on the page when it was not public', async () => {
+    const box = await site('show');
+    await reply(box, ADA, 1, FIRST);
+    await edit(box, ADA, 1, NEW, LATER);
+    const said = { ...note(ADA, 1, OLD, EARLIER), to: [`${ADA.id}/followers`] };
+    await deliver(box, ADA, activity(ADA, 'Update', said, { to: [`${ADA.id}/followers`] }));
+    await assertSays(box, NEW, OLD);
+  });
+});
+
+describe('the newest edit to arrive', () => {
+  for (const [how, extra] of Object.entries({
+    'the edits have no date': { updated: undefined },
+    'nothing has a date': { updated: undefined, published: undefined },
+    'they have the same date': {},
+  })) {
+    it(`counts when ${how}`, async () => {
+      const box = await site('show');
+      await reply(box, ADA, 1, FIRST, 'published' in extra ? { published: undefined } : {});
+      await edit(box, ADA, 1, 'In between.', extra);
+      await edit(box, ADA, 1, NEW, extra);
+      await assertSays(box, NEW, FIRST);
+    });
+  }
+
+  for (const [how, dates] of Object.entries({
+    published: { published: '2099-01-01T00:00:00Z' },
+    updated: { updated: '2099-01-01T00:00:00Z' },
+  })) {
+    it(`counts when the reply arrived with a future "${how}"`, async () => {
+      const box = await site('show');
+      await reply(box, ADA, 1, FIRST, dates);
+      box.clock.at = new Date(box.clock.at.getTime() + 60_000);
+      const updated = box.clock.at.toISOString();
+      await edit(box, ADA, 1, NEW, { ...dates, updated });
+      await assertSays(box, NEW, FIRST);
+    });
+
+    it(`takes the reply away when it is not public and the reply had a future "${how}"`, async () => {
+      const box = await site('show');
+      await reply(box, ADA, 1, FIRST, dates);
+      box.clock.at = new Date(box.clock.at.getTime() + 60_000);
+      await editPrivately(box, ADA, 1, { updated: box.clock.at.toISOString() });
+      await assertGone(box);
+    });
+  }
+
+  it('counts when the date the reply arrived with has passed since', async () => {
+    const box = await site('show');
+    await reply(box, ADA, 1, FIRST, { published: '2026-09-20T13:00:00Z' });
+    box.clock.at = new Date('2026-09-20T14:00:00Z');
+    await edit(box, ADA, 1, NEW, { updated: '2026-09-20T12:30:00Z' });
+    await assertSays(box, NEW, FIRST);
+  });
+
+  for (const isPublic of [true, false]) {
+    it(`counts when the "updated" the reply arrived with has passed since and it is ${isPublic ? 'public' : 'not public'}`, async () => {
+      const first = await site('show');
+      await reply(first, ADA, 1, FIRST, { updated: '2026-09-20T12:04:30Z' });
+      first.clock.at = new Date('2026-09-20T12:05:00Z');
+      const box = await restart(first);
+      const updated = '2026-09-20T12:03:00Z';
+      if (isPublic) {
+        await edit(box, ADA, 1, NEW, { updated });
+        await assertSays(box, NEW, FIRST);
+      } else {
+        await editPrivately(box, ADA, 1, { updated });
+        await assertGone(box);
+      }
+    });
+  }
+
+  it('counts when an earlier version logged the reply with a future "updated"', async () => {
+    const first = await site('show');
+    await reply(first, ADA, 1, FIRST, { updated: '2026-09-20T11:00:00Z' });
+    first.clock.at = new Date('2026-09-20T12:05:00Z');
+    const box = await restart(first, async () => {
+      const file = inboxFile(first.contentDir, '2026-09-20');
+      const line = await readFile(file, 'utf8');
+      const future = line.replace(/"updated":"[^"]*"/, '"updated":"2099-01-01T00:00:00Z"');
+      assert.notEqual(future, line);
+      await writeFile(file, future);
+    });
+    await edit(box, ADA, 1, NEW, { updated: '2026-09-20T12:03:00Z' });
+    await assertSays(box, NEW, FIRST);
+  });
+
+  it('counts when it has no date and the one before it had', async () => {
+    const box = await site('show');
+    await reply(box, ADA, 1, FIRST);
+    await edit(box, ADA, 1, 'In between.');
+    await edit(box, ADA, 1, NEW, { updated: undefined });
+    await assertSays(box, NEW, 'In between.');
+  });
+
+  it('takes the reply away when it is not public, has no date, and the one before it had', async () => {
+    const box = await site('show');
+    await reply(box, ADA, 1, FIRST);
+    await edit(box, ADA, 1, 'In between.');
+    await editPrivately(box, ADA, 1);
+    await assertGone(box);
+  });
+
+  it('is not undone by one from before it that comes after it, long after the reply', async () => {
+    const box = await site('show');
+    await reply(box, ADA, 1, FIRST);
+    box.clock.at = new Date('2026-09-20T15:00:00Z');
+    await edit(box, ADA, 1, NEW, { updated: '2026-09-20T14:30:00Z' });
+    await edit(box, ADA, 1, 'In between.', { updated: '2026-09-20T14:00:00Z' });
+    await assertSays(box, NEW, 'In between.');
+  });
+
+  it('counts after one that was dated in the future', async () => {
+    const box = await site('show');
+    await reply(box, ADA, 1, FIRST);
+    await edit(box, ADA, 1, 'In between.', { updated: '2099-01-01T00:00:00Z' });
+    box.clock.at = new Date(box.clock.at.getTime() + 60_000);
+    await edit(box, ADA, 1, NEW, { updated: box.clock.at.toISOString() });
+    await assertSays(box, NEW, 'In between.');
+  });
 });

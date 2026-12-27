@@ -173,6 +173,7 @@ export function createServices({
   commentRecords,
   settings,
   refusedIn,
+  deletedWithLines,
 }: Booted): Services {
   const site = { admin, store, config: resolved, settings };
 
@@ -388,6 +389,7 @@ export function createServices({
     conversation,
     notices: notifications,
     refusedIn,
+    deletedWithLines,
   });
 
   const activityNotices = createActivityNotices({ mail, config: resolved });

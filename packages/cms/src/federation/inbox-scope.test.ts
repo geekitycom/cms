@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { describe, it } from 'node:test';
 
 import {
@@ -124,7 +124,8 @@ describe('the Delete of an account', () => {
     it(`is logged when the account sent something here before, named ${how}`, async () => {
       const box = await site();
       await deliver(box, EVE, activity(EVE, 'Like', POST));
-      assert.equal(await logs(box, EVE, activity(EVE, 'Delete', object)), true);
+      await deliver(box, EVE, activity(EVE, 'Delete', object));
+      assert.deepEqual(types(box), ['Delete'], 'in place of what the account sent');
     });
   }
 
@@ -132,11 +133,12 @@ describe('the Delete of an account', () => {
     const box = await site();
     await follow(box, EVE);
     const again = await restart(box, async () => {
-      await rm(inboxDirectory(box.contentDir), { recursive: true });
+      await writeFile(`${inboxDirectory(box.contentDir)}/2026-09.jsonl`, '');
     });
-    assert.equal(again.cms.admin.countFollowers(), 1);
+    assert.deepEqual([types(again), again.cms.admin.countFollowers()], [[], 1]);
 
-    assert.equal(await logs(again, EVE, activity(EVE, 'Delete', EVE.id)), true);
+    await deliver(again, EVE, activity(EVE, 'Delete', EVE.id));
+    assert.deepEqual(types(again), ['Delete']);
     assert.equal(again.cms.admin.countFollowers(), 0);
   });
 
@@ -257,6 +259,14 @@ describe('how much one host may deliver', () => {
     const forged = { id: ADA.id, key: EVE.key };
     for (let n = 0; n < 3; n += 1) assert.equal(await send(box, forged, like(ADA)), 401);
     assert.equal(await send(box, ADA, like(ADA)), 202);
+  });
+
+  it('covers an Undo that is delivered again', async () => {
+    const box = await site('known', undefined, { inboxActivitiesPerHost: 2 });
+    const undone = activity(ADA, 'Undo', like(ADA)['id']);
+    assert.equal(await send(box, ADA, undone), 202);
+    assert.equal(await send(box, ADA, undone), 202);
+    assert.equal(await send(box, ADA, undone), 429);
   });
 
   it('covers activities that have no id', async () => {

@@ -53,6 +53,7 @@ async function startReview(box: Site): Promise<void> {
     admin,
     config,
     refusedIn: [],
+    deletedWithLines: [],
     settings,
     conversation: { documentOf: () => store.getByPermalink(PERMALINK) },
     notices: notifications,

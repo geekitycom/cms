@@ -1,4 +1,4 @@
-import { Announce, Create, Delete, Like, Undo } from '@fedify/vocab';
+import { Announce, Create, Like, Undo } from '@fedify/vocab';
 import type { Activity } from '@fedify/vocab';
 
 import { listUsers } from '../site/users.ts';
@@ -7,6 +7,7 @@ import { isRecord } from '../util/guards.ts';
 import { postByObjectId } from './article.ts';
 import type { FederationContextData } from './federation.ts';
 import { readObjectIds } from './object-ids.ts';
+import { readAllQuoteAuthorizations } from './quotes.ts';
 
 /**
  * Whether the log keeps an activity: whether it has to do with this site.
@@ -14,9 +15,7 @@ import { readObjectIds } from './object-ids.ts';
  * A relay, or a server that sends its shared inboxes more than they asked for,
  * delivers likes, boosts and posts that are about somebody else's posts. They
  * are answered like the rest and not logged, and neither is an `Undo` of such a
- * like or boost. Servers also announce every account that is deleted to every
- * server they know, so an account's `Delete` of itself is kept only when the site
- * knows the account. Any other activity handed to this is always kept.
+ * like or boost. Any other activity handed to this is always kept.
  */
 export function concernsSite(
   data: FederationContextData,
@@ -28,11 +27,18 @@ export function concernsSite(
   }
   if (activity instanceof Undo) return undoesSomethingHere(data, json);
   if (activity instanceof Create) return createConcernsSite(data, json);
-  if (activity instanceof Delete && activity.actorId !== null) {
-    const { href } = activity.actorId;
-    return activity.objectId?.href !== href || data.admin.isKnownActor(href);
-  }
   return true;
+}
+
+/**
+ * Whether the site has anything from an account. Servers announce a deleted account
+ * to every server they know, so most announcements are about accounts unknown here.
+ */
+export function knowsAccount(data: FederationContextData, actorId: string): boolean {
+  return (
+    data.admin.isKnownActor(actorId) ||
+    readAllQuoteAuthorizations(data.config.contentDir).some(({ actor }) => actor === actorId)
+  );
 }
 
 /**

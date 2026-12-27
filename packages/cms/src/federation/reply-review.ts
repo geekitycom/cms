@@ -24,6 +24,7 @@ import type {
 } from '../store/admin-store.ts';
 import { ownerOf, ownersOf } from '../store/id-owners.ts';
 import {
+  editedAt,
   editedNoteOf,
   guessedName,
   isPublicActivity,
@@ -31,12 +32,14 @@ import {
   quoteFrom,
   replyFrom,
   reviewTargetOf,
+  revisedAt,
   uriOf,
 } from '../store/inbox-replies.ts';
 import type { Quote, Reply } from '../store/inbox-replies.ts';
 import { messageOf } from '../util/errors.ts';
 import { createSerialQueue } from '../util/queue.ts';
 import { absoluteUrl } from '../util/url.ts';
+import { dropCommentsOfDeleted, finishWithdrawals } from './deleted-accounts.ts';
 import { dropEdits, editKey, rewordUnapproved, setWords } from './note-edits.ts';
 import { objectIdsOf, readObjectIds } from './object-ids.ts';
 import { readAllQuoteAuthorizations } from './quotes.ts';
@@ -45,12 +48,14 @@ import {
   refuseReply,
   removeNote,
   removeRefusedLines,
-  rewordNote,
+  reviseNote,
+  saysAlready,
   showReplies,
 } from './records.ts';
 import type { FederationRecords, LoggedActivity } from './records.ts';
 import { readRefusedNotes, refuseNote } from './refused-notes.ts';
 import type { RefusedNote } from './refused-notes.ts';
+import { dropOldestUnmatched } from './unmatched-withdrawals.ts';
 
 /**
  * Whether a fediverse reply or quote shows at once or waits for a moderator.
@@ -79,20 +84,30 @@ export interface ReplyReview {
   received(activity: LoggedActivity): Promise<void>;
   /** Decide a quote the site has just approved, when its note is here. */
   quoteApproved(noteId: string): Promise<void>;
+  /**
+   * Drop the stored comment for an account's note, an imported one too, and the
+   * edits of that note.
+   */
   deleted(actorId: string, objectId: string): Promise<void>;
+  /**
+   * Drop the stored comments of an account that deleted itself. Call it after the
+   * `Delete` is logged.
+   */
+  accountDeleted(actorId: string): Promise<void>;
   /**
    * Take the new words of a reply or a quote. When the rule is that every reply
    * waits and the note is shown, the edit waits too and the page keeps its
    * words. An edit that is not addressed to the public takes the note off the
-   * site, its log line included.
+   * site, its log line included. An edit older than the newest one received changes
+   * nothing, whether or not the newer one was accepted. One with no date counts.
    */
   edited(actorId: string, json: string): Promise<void>;
   /** Decide the replies that arrived before this document did. */
   documentChanged(document: Document): Promise<void>;
   /**
-   * Finish the deletes a stop interrupted and drop the comments whose note is
-   * not addressed to the public, then decide what is undecided in the
-   * background.
+   * Finish the deletes a stop interrupted, a moderator's and an author's, and
+   * drop the comments whose note is not addressed to the public, then decide
+   * what is undecided in the background.
    */
   start(): Promise<void>;
   stop(): void;
@@ -107,6 +122,8 @@ export interface CreateReplyReviewOptions {
   readonly notices: Pick<CommentNotices, 'pending' | 'published'>;
   /** The month files the boot found a refused note in. */
   readonly refusedIn: readonly string[];
+  /** The accounts with log lines from before they deleted themselves, as the boot found them. */
+  readonly deletedWithLines: readonly string[];
 }
 
 export function createReplyReview(options: CreateReplyReviewOptions): ReplyReview {
@@ -164,9 +181,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
 
   function heldFrom(actorId: string, noteId: string): PostComment | undefined {
     const held = heldComment(admin, noteId);
-    return held !== undefined && held.migrated !== true && held.actor === actorId
-      ? held
-      : undefined;
+    return held?.actor === actorId ? held : undefined;
   }
 
   /**
@@ -342,10 +357,17 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     if (held !== undefined) await deleteComment(records, held.id);
   }
 
-  async function takeEdit(note: Note, content: CommentContent): Promise<void> {
+  async function takeEdit(
+    note: Note,
+    content: CommentContent,
+    updated: string | undefined,
+  ): Promise<void> {
     const words = wordsOf(admin, note.id, note.actor);
     if (words === undefined) return;
-    if (words.html === content.html) {
+    if (
+      words.html === content.html ||
+      (words.comment === undefined && saysAlready(admin, note, content.html))
+    ) {
       await dropEdits(records, note.id, note.actor);
       return;
     }
@@ -354,12 +376,12 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
 
     const holds = (await replyRule()) === 'hold';
     if (holds && words.shown) {
-      await queueEdit(note, words, content);
+      await queueEdit(note, words, content, updated);
       return;
     }
     await dropEdits(records, note.id, note.actor);
     if (words.comment === undefined || !holds) {
-      await setWords(records, note, content);
+      await setWords(records, note, content, updated);
       const reworded = heldFrom(note.actor, note.id);
       if (reworded?.status === 'pending') notices.pending(reworded);
       return;
@@ -368,7 +390,20 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     if (reworded?.status === 'pending') notices.pending(reworded);
     if (reworded !== undefined) return;
     const approved = wordsOf(admin, note.id, note.actor);
-    if (approved?.shown === true) await queueEdit(note, approved, content);
+    if (approved?.shown === true) await queueEdit(note, approved, content, updated);
+  }
+
+  /**
+   * The date of the newest edit received of a note, from its log line. `NaN` when
+   * no line has a date.
+   */
+  function newestRevision(note: Note): number {
+    const dates = admin
+      .listActivitiesAbout([note.id])
+      .filter(({ actorId, json }) => actorId === note.actor && ownNoteOf(json)?.id === note.id)
+      .map((row) => revisedAt(row, admin.now()))
+      .filter((at) => !Number.isNaN(at));
+    return dates.length === 0 ? NaN : Math.max(...dates);
   }
 
   /** Whether the site's approval of a quote stands. A reply needs none, and a stored quote had one. */
@@ -388,14 +423,19 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
    * there is nothing to put beside its new words. The note itself then takes
    * them, and is undecided until the post or the approval is here.
    */
-  async function queueEdit(note: Note, words: NoteWords, content: CommentContent): Promise<void> {
+  async function queueEdit(
+    note: Note,
+    words: NoteWords,
+    content: CommentContent,
+    updated: string | undefined,
+  ): Promise<void> {
     const id = editKey(note.id, content.html);
     if (admin.getComment(id) !== undefined) return;
     const permalink =
       words.comment?.permalink ?? conversation.documentOf(words.about ?? '')?.permalink;
     await dropEdits(records, note.id, note.actor);
     if (permalink === undefined || !isApproved(note, words)) {
-      await rewordNote(records, note, content.html, 'waiting');
+      await reviseNote(records, note, { html: content.html, review: 'waiting', updated });
       if (permalink === undefined && words.about !== undefined) withoutPost.add(words.about);
       return;
     }
@@ -523,6 +563,10 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     async start() {
       stopped = false;
       await queue.run(finishDeletes);
+      await queue.run(() => finishWithdrawals(records, options.deletedWithLines));
+      // After the withdrawals are finished, because one that names nothing in the
+      // log can still take back a stored comment.
+      await queue.run(() => dropOldestUnmatched(records));
       await queue.run(dropPrivateComments);
       void settleInBackground(() => settle(admin.listUndecidedTargets()));
       void settleInBackground(() => settleQuotes(() => true));
@@ -540,15 +584,26 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       });
     },
 
+    async accountDeleted(actorId) {
+      await queue.run(() => dropCommentsOfDeleted(records, actorId));
+    },
+
     async edited(actorId, json) {
       const note = editedNoteOf(json);
       if (note === undefined) return;
+      const own = { id: note.id, actor: actorId };
+      const at = editedAt(json, admin.now());
       await queue.run(async () => {
+        const newest = newestRevision(own);
+        if (at < newest) return;
         if (!isPublicActivity(json)) {
-          await removeNote(records, { id: note.id, actor: actorId });
+          await removeNote(records, own);
           await forget(actorId, note.id);
         } else if (note.html !== undefined) {
-          await takeEdit({ id: note.id, actor: actorId }, contentOf(note.html));
+          const updated =
+            Number.isNaN(at) || at === newest ? undefined : new Date(at).toISOString();
+          await takeEdit(own, contentOf(note.html), updated);
+          if (updated !== undefined) await reviseNote(records, own, { updated });
         }
       });
     },

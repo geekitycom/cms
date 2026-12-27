@@ -125,13 +125,69 @@ export function editedNoteOf(json: string): { id: string; html?: string } | unde
   return { id, ...(html === undefined ? {} : { html }) };
 }
 
-/** A logged activity with other words in the note it embeds. */
-export function withWords(json: string, html: string): string {
+/** A logged activity with other words, or another `updated`, in the note it embeds. */
+export function withRevision(
+  json: string,
+  { html, updated }: { readonly html?: string | undefined; readonly updated?: string | undefined },
+): string {
   const activity = parsedRecord(json);
   const object = activityObject(json);
   if (activity === undefined || object === undefined) return json;
-  const { contentMap: _contentMap, ...note } = object;
-  return JSON.stringify({ ...activity, object: { ...note, content: html } });
+  const { contentMap: _contentMap, ...wordless } = object;
+  const note = html === undefined ? object : { ...wordless, content: html };
+  return JSON.stringify({
+    ...activity,
+    object: updated === undefined ? note : { ...note, updated },
+  });
+}
+
+/**
+ * A `Create` whose note has an `updated` later than its arrival, with the arrival as
+ * its `updated`. Any other activity is returned as it is.
+ */
+export function withArrivalDate(json: string, receivedAt: string): string {
+  const isCreate = parsedRecord(json)?.['type'] === REPLY_ACTIVITY_TYPE;
+  return isCreate && noteDates(json).updated > Date.parse(receivedAt)
+    ? withRevision(json, { updated: receivedAt })
+    : json;
+}
+
+/**
+ * When a logged note was last edited: its `updated`, else its `published`. `NaN`
+ * when it has neither, so any comparison with it is false.
+ *
+ * A `published` later than `receivedAt` counts as `receivedAt`. An `updated` later
+ * than that is the date of an edit the site took. A line from an earlier version can
+ * hold a future `updated` that the note arrived with, which counts as `receivedAt`.
+ */
+export function revisedAt(
+  { json, receivedAt }: Pick<InboxActivity, 'json' | 'receivedAt'>,
+  now: Date,
+): number {
+  const { updated, published } = noteDates(json);
+  const received = Date.parse(receivedAt);
+  if (Number.isNaN(updated)) return Math.min(published, received);
+  return updated > now.getTime() ? received : updated;
+}
+
+/**
+ * When an edit that arrives now was made, or `NaN` when it does not say.
+ *
+ * An `Update` with no `updated` does not say: some servers send that property with
+ * some edits only. A copy the site fetched falls back to `published`, and a future
+ * date in one is no date, because the same copy is read again on the next sweep.
+ */
+export function editedAt(json: string, now: Date): number {
+  const { updated, published } = noteDates(json);
+  if (parsedRecord(json)?.['type'] === 'Update') return Math.min(updated, now.getTime());
+  const at = Number.isNaN(updated) ? published : updated;
+  return at > now.getTime() ? NaN : at;
+}
+
+function noteDates(json: string): { updated: number; published: number } {
+  const note = activityObject(json);
+  const dateOf = (property: string): number => Date.parse(textOf(note?.[property]) ?? '');
+  return { updated: dateOf('updated'), published: dateOf('published') };
 }
 
 /**
@@ -317,6 +373,20 @@ export function replyIdOf(activity: Pick<InboxActivity, 'activityType' | 'json'>
 export function activityObject(json: string): Record<string, unknown> | undefined {
   const object = parsedRecord(json)?.['object'];
   return isRecord(object) ? object : undefined;
+}
+
+/**
+ * The `published` date of the object an activity embeds, else of the activity.
+ * `NaN` when neither has one.
+ */
+export function publishedAt(json: string): number {
+  const said = activityObject(json)?.['published'] ?? parsedRecord(json)?.['published'];
+  return Date.parse(textOf(said) ?? '');
+}
+
+/** The id of an activity's `instrument`. In a `QuoteRequest` that is the quoting post. */
+export function instrumentOf(json: string): string | null {
+  return uriOf(parsedRecord(json)?.['instrument']);
 }
 
 function parsedRecord(json: string): Record<string, unknown> | undefined {

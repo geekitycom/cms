@@ -24,17 +24,21 @@ import {
 import { messageOf } from '../util/errors.ts';
 import { nonEmptyStringOrNull } from '../util/forms.ts';
 import { isRecord } from '../util/guards.ts';
-import { reviewMark } from '../store/inbox.ts';
+import { isAccountDelete, reviewMark } from '../store/inbox.ts';
 import {
   activityObject,
   editedNoteOf,
+  instrumentOf,
   isPublicActivity,
   ownNoteOf,
+  publishedAt,
   REPLY_ACTIVITY_TYPE,
   reviewTargetOf,
+  revisedAt,
   uriOf,
+  withArrivalDate,
   withoutPrivateObjects,
-  withWords,
+  withRevision,
 } from '../store/inbox-replies.ts';
 import { fitToLog } from './activity-size.ts';
 import { recordFollowerChange } from './follower-history.ts';
@@ -189,18 +193,35 @@ export function readFollowers(contentDir: string, username: string): Follower[] 
  * as the index is, and an actor already in it keeps its place and its original
  * follow time — a repeated or redelivered `Follow` refreshes the name and the
  * avatar and nothing else.
+ *
+ * `stands` is called while the file is locked. When it returns false, nothing is
+ * recorded. An `Undo` is logged before it removes the follower, so `stands` sees it
+ * or the removal follows.
  */
+export function addFollower(
+  records: FederationRecords,
+  username: string,
+  follower: Omit<NewFollower, 'username'>,
+): Promise<Follower>;
+export function addFollower(
+  records: FederationRecords,
+  username: string,
+  follower: Omit<NewFollower, 'username'>,
+  stands: () => boolean,
+): Promise<Follower | undefined>;
 export async function addFollower(
   records: FederationRecords,
   username: string,
   follower: Omit<NewFollower, 'username'>,
-): Promise<Follower> {
+  stands: () => boolean = () => true,
+): Promise<Follower | undefined> {
   const { admin, contentDir, dataDir } = records;
   const file = followersFile(contentDir, username);
   const unreadable = unreadableId(follower);
   if (unreadable !== undefined) throw new Error(`Not followed: ${unreadable}`);
 
   return await withCrossProcessLock(file, async () => {
+    if (!stands()) return undefined;
     const held = readFollowers(contentDir, username);
     const existing = held.find((entry) => entry.actorId === follower.actorId);
     const stored: Follower = {
@@ -243,16 +264,21 @@ export async function addFollower(
  * Returns whether anything was there to forget. The index is emptied of the
  * actor whether or not the file held it, so a row left over from a file that
  * was edited by hand cannot go on being delivered to.
+ *
+ * `follows` is called while the file is locked. When it returns true, the follower
+ * stays.
  */
 export async function removeFollower(
   records: FederationRecords,
   username: string,
   actorId: string,
+  follows: () => boolean = () => false,
 ): Promise<boolean> {
   const { admin, contentDir, dataDir } = records;
   const file = followersFile(contentDir, username);
 
   return await withCrossProcessLock(file, async () => {
+    if (follows()) return false;
     const held = readFollowers(contentDir, username);
     const next = held.filter((entry) => entry.actorId !== actorId);
     const unfollowed = next.length !== held.length;
@@ -344,10 +370,11 @@ export function* inboxLines(contentDir: string): Generator<InboxLine, void, unde
  * `json` is the activity as compacted JSON-LD, which is what the handler has
  * and what the federation design keeps whole — nothing is picked out of it here
  * beyond the columns the index pages and counts by, because what a later phase
- * will want out of an activity is not knowable from here. There are two
+ * will want out of an activity is not knowable from here. There are three
  * exceptions. What is not addressed to the public is left out by
  * {@link inboxRowFrom}, because the content directory is published. An activity
- * larger than the log takes is cut down by {@link fitToLog}.
+ * larger than the log takes is cut down by {@link fitToLog}. A note's future
+ * `updated` is replaced by {@link withArrivalDate}.
  *
  * An activity with no actor is dropped and nothing is written: Fedify has
  * already refused anything whose signature does not match its actor, so one
@@ -355,7 +382,9 @@ export function* inboxLines(contentDir: string): Generator<InboxLine, void, unde
  * a note which is not its sender's own, as {@link ownNoteOf} reads it, is
  * dropped too. A `Create` that names its note by id alone is kept as a record.
  *
- * A `Create` of a note a moderator deleted is dropped as well.
+ * A `Create` of a note a moderator deleted is dropped as well, and so is an
+ * activity that {@link isWithdrawn} says its sender took back. A `Follow` that
+ * {@link replacedByFollow} finds rows for is logged in their place.
  *
  * An activity delivered again is not logged again: the line it has stays as it
  * was, and that row comes back with `repeat` set. {@link earlierRow} says what
@@ -378,7 +407,7 @@ export async function appendInboxActivity(
   const { admin, contentDir } = records;
   const receivedAt = options.receivedAt ?? admin.now().toISOString();
   const fetched = options.fetched ?? false;
-  const fitted = fitToLog(withoutLogWords(json));
+  const fitted = fitToLog(withArrivalDate(withoutLogWords(json), receivedAt));
   if (fitted === undefined) return undefined;
   const line: InboxLine = {
     receivedAt,
@@ -392,16 +421,17 @@ export async function appendInboxActivity(
 
   return await withLogLock(contentDir, async () => {
     if (isRefused(row, readRefusedNotes(contentDir))) return undefined;
+    const replaced = replacedByFollow(admin, row);
+    if (replaced.length === 0 && isWithdrawn(admin, row)) return undefined;
+    dropActivities(records, replaced);
 
     const earlier = earlierRow(admin, row);
     if (earlier !== undefined && (fetched || !earlier.fetched)) return { ...earlier, repeat: true };
 
-    const review = await reviewOf(row, earlier, options.review);
-    appendJsonLineSync(
-      inboxFile(contentDir, receivedAt),
-      inboxJson({ ...line, json: row.json, review }),
-    );
-    const logged = admin.logInboxActivity({ ...row, review });
+    const json = earlier === undefined ? row.json : withNewerWords(line, earlier, admin.now());
+    const review = await reviewOf({ ...row, json }, earlier, options.review);
+    appendJsonLineSync(inboxFile(contentDir, receivedAt), inboxJson({ ...line, json, review }));
+    const logged = admin.logInboxActivity({ ...row, json, review });
     // A note the site read before its author delivered it is held once: the
     // delivery is what it was told, so the copy it fetched goes.
     if (earlier !== undefined) dropActivities(records, [earlier]);
@@ -428,6 +458,18 @@ function earlierRow(admin: AdminStore, row: NewInboxActivity): InboxActivity | u
     .listActivitiesAbout([note.id])
     .find((held) => isCreateOf(held, note.id, row.actorId) && ownNoteOf(held.json) !== undefined);
   return created ?? (row.activityId === null ? undefined : admin.findInboxActivity(row));
+}
+
+/**
+ * The delivered `Create`, with the words of the fetched copy it replaces when the
+ * copy has the later date.
+ */
+function withNewerWords(delivered: InboxLine, fetchedCopy: InboxActivity, now: Date): string {
+  const { json } = delivered;
+  const at = revisedAt(fetchedCopy, now);
+  const html = editedNoteOf(fetchedCopy.json)?.html;
+  if (html === undefined || !(at > revisedAt(delivered, now))) return json;
+  return revised(json, { html, updated: new Date(at).toISOString() });
 }
 
 /**
@@ -462,6 +504,53 @@ function isRefused(row: NewInboxActivity, refused: RefusedNotes): boolean {
   return row.activityType === REPLY_ACTIVITY_TYPE && refused.has(row.objectId, row.actorId);
 }
 
+/**
+ * Whether the sender already took this activity back. It did when it undid or
+ * deleted the activity, the note it creates or the quote it asks approval for. An
+ * `Undo` or a `Delete` is never taken back.
+ *
+ * An activity published before its account deleted itself counts as taken back too.
+ * A fetched note is exempt, because its author's server still serves it.
+ */
+function isWithdrawn(admin: AdminStore, row: NewInboxActivity): boolean {
+  if (WITHDRAWALS.has(row.activityType)) return false;
+  const deletedAt = row.fetched === true ? undefined : admin.accountDeletedAt(row.actorId);
+  if (deletedAt !== undefined && publishedAt(row.json) <= Date.parse(deletedAt)) return true;
+  const said = row.activityType === REPLY_ACTIVITY_TYPE ? row.objectId : quoteAskedFor(row);
+  const ids = [row.activityId, said].filter((id) => id !== null);
+  return ids.length > 0 && admin.isTakenBack(ids, row.actorId);
+}
+
+/**
+ * How long after the last `Follow` with its id a repeated `Follow` still counts as
+ * the undone one. Without that row, the time runs from the last `Undo`. Fedify
+ * drops a repeated activity id for the same length of time.
+ */
+const FOLLOW_REPEAT_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The rows a new `Follow` replaces: the logged `Follow` with the same id and every
+ * `Undo` of it. Empty for any other activity, for a `Follow` nobody undid and
+ * within {@link FOLLOW_REPEAT_MS}. Misskey builds the id from the two accounts, so
+ * following again sends the id that was undone.
+ */
+function replacedByFollow(admin: AdminStore, row: NewInboxActivity): readonly InboxActivity[] {
+  if (row.activityType !== 'Follow' || row.activityId === null) return [];
+  const undone = admin
+    .listActivitiesAbout([row.activityId])
+    .filter((one) => one.actorId === row.actorId && WITHDRAWALS.has(one.activityType));
+  const last = admin.getActivity(row.activityId, row.actorId) ?? undone.at(-1);
+  if (undone.length === 0 || last === undefined) return [];
+  if (admin.now().getTime() - Date.parse(last.receivedAt) < FOLLOW_REPEAT_MS) return [];
+  return last.activityType === 'Follow' ? [last, ...undone] : undone;
+}
+
+const WITHDRAWALS: ReadonlySet<string> = new Set(['Undo', 'Delete']);
+
+function quoteAskedFor(row: NewInboxActivity): string | null {
+  return row.activityType === 'QuoteRequest' ? instrumentOf(row.json) : null;
+}
+
 function embedsUnownedNote(row: NewInboxActivity): boolean {
   return (
     row.activityType === REPLY_ACTIVITY_TYPE &&
@@ -471,9 +560,8 @@ function embedsUnownedNote(row: NewInboxActivity): boolean {
 }
 
 /**
- * Take logged activities out of the log and the index: what a fetched reply
- * the remote server no longer lists comes to. Every line an activity has goes,
- * in whichever month it is.
+ * Take logged activities out of the log and the index. Every line an activity has
+ * goes, in whichever month it is.
  */
 export async function removeInboxActivities(
   records: FederationRecords,
@@ -490,7 +578,7 @@ function dropActivities(records: FederationRecords, activities: readonly LoggedR
   rewriteLog(filesOf(records.contentDir, activities), (line, row) =>
     gone.has(identityOf(row)) ? undefined : line,
   );
-  for (const activity of activities) records.admin.deleteInboxActivity(activity.id);
+  records.admin.deleteInboxActivities(activities.map(({ id }) => id));
 }
 
 /**
@@ -547,27 +635,65 @@ export async function removeNote(
   );
 }
 
+/** What {@link reviseNote} changes in a note's line. What is absent stays. */
+export interface NoteRevision {
+  readonly html?: string;
+  readonly review?: ReviewMark;
+  /** The date of the newest edit received, whether or not the site shows that edit. */
+  readonly updated?: string | undefined;
+}
+
+function revised(json: string, { html, updated }: Omit<NoteRevision, 'review'>): string {
+  return fitToLog(withRevision(json, { html, updated })) ?? json;
+}
+
+function linesOf(
+  admin: AdminStore,
+  note: { readonly id: string; readonly actor: string },
+): InboxActivity[] {
+  return admin.listActivitiesAbout([note.id]).filter((row) => isLineOf(row, note));
+}
+
+function isLineOf(
+  row: NewInboxActivity,
+  note: { readonly id: string; readonly actor: string },
+): boolean {
+  return isCreateOf(row, note.id, note.actor) && ownNoteOf(row.json) !== undefined;
+}
+
 /**
- * Put other words in an account's note, in its log line and in the index. With
- * `review`, the note takes that mark with them.
+ * Whether the note's line already says these words. Words that {@link fitToLog} cut
+ * when they were written count as the same.
  */
-export async function rewordNote(
-  records: FederationRecords,
+export function saysAlready(
+  admin: AdminStore,
   note: { readonly id: string; readonly actor: string },
   html: string,
-  review?: ReviewMark,
+): boolean {
+  const rows = linesOf(admin, note);
+  return rows.length > 0 && rows.every(({ json }) => revised(json, { html }) === json);
+}
+
+/** Change a note's line. A revision that changes nothing does not write the log. */
+export async function reviseNote(
+  records: FederationRecords,
+  note: { readonly id: string; readonly actor: string },
+  revision: NoteRevision,
 ): Promise<void> {
   const { admin, contentDir } = records;
-  const reworded = (row: NewInboxActivity): boolean =>
-    isCreateOf(row, note.id, note.actor) && ownNoteOf(row.json) !== undefined;
+  const { review } = revision;
   await withLogLock(contentDir, () => {
-    const rows = admin.listActivitiesAbout([note.id]).filter(reworded);
-    const next = (json: string): string => fitToLog(withWords(json, html)) ?? json;
+    const rows = linesOf(admin, note);
+    const isSame = (row: InboxActivity): boolean =>
+      revised(row.json, revision) === row.json && (review ?? row.review) === row.review;
+    if (rows.every(isSame)) return;
     rewriteLog(filesOf(contentDir, rows), (line, row) =>
-      reworded(row) ? { ...line, json: next(line.json), review: review ?? line.review } : line,
+      isLineOf(row, note)
+        ? { ...line, json: revised(line.json, revision), review: review ?? line.review }
+        : line,
     );
     for (const row of rows) {
-      admin.replaceActivityJson(row.id, next(row.json), review ?? row.review);
+      admin.replaceActivityJson(row.id, revised(row.json, revision), review ?? row.review);
     }
   });
 }
@@ -622,26 +748,106 @@ export async function removeRefusedLines(
   });
 }
 
+/**
+ * Log that an account deleted itself, which removes everything it sent before from
+ * the index. Returns the removed rows. `repeat` is true when the log already ends
+ * with this account's `Delete`, and then no line is written.
+ *
+ * The line holds the account and the activity's id, and nothing else the activity
+ * carried. {@link removeLinesOfDeleted} removes the account's older lines.
+ */
+export async function logAccountDelete(
+  { admin, contentDir }: FederationRecords,
+  account: { readonly actorId: string; readonly activityId: string | null },
+  recipient: string | null,
+): Promise<{ readonly earlier: readonly InboxActivity[]; readonly repeat: boolean }> {
+  const { actorId, activityId } = account;
+  const line: InboxLine = {
+    receivedAt: admin.now().toISOString(),
+    recipient,
+    fetched: false,
+    review: null,
+    json: JSON.stringify({
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      ...(activityId === null ? {} : { id: activityId }),
+      type: 'Delete',
+      actor: actorId,
+      object: actorId,
+    }),
+  };
+  return await withLogLock(contentDir, () => {
+    const earlier = admin.listActivitiesBy(actorId);
+    if (earlier.length === 1 && earlier.every(isAccountDelete)) {
+      return { earlier: [], repeat: true };
+    }
+    appendJsonLineSync(inboxFile(contentDir, line.receivedAt), inboxJson(line));
+    const row = inboxRowFrom(line);
+    if (row !== undefined) admin.logInboxActivity(row);
+    return { earlier, repeat: false };
+  });
+}
+
+/**
+ * Remove the log lines these accounts sent before their `Delete`. The index no
+ * longer has those rows. A line is removed when the index has no row for it with
+ * the same `receivedAt`, or when {@link inboxRowFrom} makes no row of it.
+ *
+ * `earlier` is the rows the index had. With it, only the months those rows can be
+ * in are read, so a line that never had a row stays until the next start.
+ */
+export async function removeLinesOfDeleted(
+  { admin, contentDir }: FederationRecords,
+  actorIds: readonly string[],
+  earlier?: readonly InboxActivity[],
+): Promise<void> {
+  if (actorIds.length === 0) return;
+  const deleted = new Set(actorIds);
+  await withLogLock(contentDir, () => {
+    const files = earlier === undefined ? inboxFiles(contentDir) : filesOf(contentDir, earlier);
+    rewriteLines(files, (line) => {
+      const actorId = senderOf(line);
+      if (actorId === null || !deleted.has(actorId)) return line;
+      const row = inboxRowFrom(line);
+      const held = row === undefined ? undefined : admin.findInboxActivity(row);
+      return held !== undefined && held.receivedAt === line.receivedAt ? line : undefined;
+    });
+  });
+}
+
+function senderOf(line: InboxLine): string | null {
+  const activity: unknown = JSON.parse(line.json);
+  return isRecord(activity) ? uriOf(activity['actor']) : null;
+}
+
 /** One lock for every month, because an activity can have its line in any of them. */
 function withLogLock<T>(contentDir: string, task: () => T | Promise<T>): Promise<T> {
   return withCrossProcessLock(inboxDirectory(contentDir), task);
 }
 
 /**
- * Pass every line of these month files that has a row through `change`, which
- * keeps it, replaces it or, by returning `undefined`, removes it. A line
- * {@link inboxRowFrom} makes no row of is kept. Every file is read before any is
- * written, and one nothing changed in is not written. A line that is kept keeps
- * its bytes. Needs the log's lock.
+ * {@link rewriteLines} for the lines that {@link inboxRowFrom} makes a row of. Any
+ * other line is kept.
  */
 function rewriteLog(
   files: readonly string[],
   change: (line: InboxLine, row: NewInboxActivity) => InboxLine | undefined,
 ): void {
-  const next = (line: InboxLine): InboxLine | undefined => {
+  rewriteLines(files, (line) => {
     const row = inboxRowFrom(line);
     return row === undefined ? line : change(line, row);
-  };
+  });
+}
+
+/**
+ * Pass every line of these month files through `next`, which keeps it, replaces it
+ * or, by returning `undefined`, removes it. Every file is read before any is
+ * written, and a file without changes is not written. A kept line keeps its bytes.
+ * The caller holds the log's lock.
+ */
+function rewriteLines(
+  files: readonly string[],
+  next: (line: InboxLine) => InboxLine | undefined,
+): void {
   const changed = files.filter((file) => {
     let differs = false;
     for (const { line } of readInboxFile(file)) differs = next(line) !== line || differs;
@@ -710,6 +916,11 @@ export interface FederationIndexReport {
   activities: number;
   /** The month files that still hold a note a moderator deleted, for {@link removeRefusedLines}. */
   refusedIn: readonly string[];
+  /**
+   * The accounts with log lines from before they deleted themselves, for
+   * {@link removeLinesOfDeleted}.
+   */
+  deletedWithLines: readonly string[];
 }
 
 /**
@@ -727,7 +938,8 @@ export interface FederationIndexReport {
  * parse throws with the file named and leaves the index exactly as it was,
  * rather than emptying it and then failing.
  *
- * A note a moderator deleted is left out, should its line still be there.
+ * A note a moderator deleted is left out when its line is still in the log. So is
+ * everything an account sent before it deleted itself.
  */
 export function rebuildFederationIndexes(records: FederationRecords): FederationIndexReport {
   const { admin, contentDir } = records;
@@ -737,17 +949,22 @@ export function rebuildFederationIndexes(records: FederationRecords): Federation
   );
   const refused = readRefusedNotes(contentDir);
   const refusedIn = new Set<string>();
-  let activities = 0;
+  const senders = new Set<string>();
+  const deletedWithLines = new Set<string>();
   function* rows(): Generator<NewInboxActivity, void, undefined> {
     for (const file of inboxFiles(contentDir)) {
       for (const { line } of readInboxFile(file)) {
         const row = inboxRowFrom(line);
+        const sender = row?.actorId ?? senderOf(line);
+        if (row !== undefined && isAccountDelete(row) && senders.has(row.actorId)) {
+          deletedWithLines.add(row.actorId);
+        }
+        if (sender !== null) senders.add(sender);
         if (row === undefined) continue;
         if (isRefused(row, refused)) {
           refusedIn.add(file);
           continue;
         }
-        activities += 1;
         yield row;
       }
     }
@@ -756,7 +973,12 @@ export function rebuildFederationIndexes(records: FederationRecords): Federation
   admin.replaceInboxActivities(rows());
   admin.replaceFollowers(followers);
 
-  return { followers: followers.length, activities, refusedIn: [...refusedIn] };
+  return {
+    followers: followers.length,
+    activities: admin.countInboxActivities(),
+    refusedIn: [...refusedIn],
+    deletedWithLines: [...deletedWithLines],
+  };
 }
 
 /**

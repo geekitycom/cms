@@ -433,6 +433,23 @@ describe('new followers', () => {
     assert.equal(await digest(box), undefined);
   });
 
+  it('leave the digest with the likes and the quotes when the account deletes itself', async () => {
+    const box = await site();
+    await choose(box, 'reactions', 'daily');
+    await deliver(box, ADA, follow());
+    await deliver(box, ADA, like(1));
+    await deliver(box, ADA, quoteRequest());
+    await deliver(box, ADA, {
+      '@context': 'https://www.w3.org/ns/activitystreams',
+      id: `${ADA.id}#delete`,
+      type: 'Delete',
+      actor: ADA.id,
+      object: ADA.id,
+    });
+
+    assert.equal(await digest(box), undefined);
+  });
+
   it('do not count a relay the site subscribes to', async () => {
     const box = await site();
     await choose(box, 'followers', 'immediately');

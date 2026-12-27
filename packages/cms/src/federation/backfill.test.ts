@@ -10,11 +10,12 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, afterEach, before, describe, it } from 'node:test';
 
 import { sandbox } from '../admin/__testing__/harness.ts';
+import { changeSiteSettings } from '../__testing__/site-settings.ts';
 import { nextEvent } from '../__testing__/wait.ts';
 import { writeUsers } from '../admin/__testing__/users.ts';
 import { discardDatabase } from '../cache.ts';
@@ -24,13 +25,17 @@ import { createConversation } from '../web/conversation.ts';
 import type { ThreadReply } from '../comments/conversation.ts';
 import type { HostLookup } from '../util/public-address.ts';
 import {
+  BACKFILL_COLLECTION_NOTES,
   BACKFILL_DEPTH,
   BACKFILL_INTERVAL_MS,
   BACKFILL_MAX_AGE_MS,
   BACKFILL_PAGES,
+  BACKFILL_SWEEP_NOTES,
+  BACKFILL_THREAD_NOTES,
   createReplyBackfill,
 } from './backfill.ts';
-import { appendInboxActivity } from './records.ts';
+import { updateComment } from '../comments/records.ts';
+import { appendInboxActivity, inboxFile, removeInboxActivities } from './records.ts';
 import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
 
 const box = sandbox();
@@ -546,10 +551,162 @@ describe('a reply held once and dropped when the remote drops it (AC #3)', () =>
     assert.deepEqual(tree(cms, contentDir), [{ [A]: [B] }]);
 
     serveNote(note(A, POST, 'Ada says hello.'), []);
+    for (const thread of [[{ [A]: [B] }], [A]]) {
+      clock.at = new Date(clock.at.getTime() + BACKFILL_INTERVAL_MS);
+      await cms.replyBackfill.sweep();
+      assert.deepEqual(tree(cms, contentDir), thread);
+    }
+  });
+
+  for (const [how, away] of [
+    [
+      'its server answers 404 for it',
+      () => {
+        serveNote(note(A, POST, 'Ada says hello.'), [B]);
+        web[B] = () => new Response('', { status: 404 });
+      },
+    ],
+    [
+      'the collection leaves it out',
+      () => serveNote(note(A, POST, 'Ada says hello.'), [`${BOB}/statuses/77`]),
+    ],
+    ['the collection is empty', () => serveNote(note(A, POST, 'Ada says hello.'), [])],
+  ] as const) {
+    it(`stays, approved as it was, when ${how} once, and once more later`, async () => {
+      const back = (): void => {
+        serveNote(note(A, POST, 'Ada says hello.'), [B]);
+        serveNote(note(B, A, 'Bob answers Ada.'), []);
+      };
+      back();
+      const box_ = await site(undefined, undefined, HOLD);
+      const { admin } = box_.cms;
+      await box_.cms.replyBackfill.sweep();
+      const [held] = admin.listComments({ status: 'pending' });
+      assert.ok(held);
+      await updateComment({ admin, ...box_ }, held.id, { status: 'approved' });
+
+      for (const change of [away, back, away, back]) {
+        change();
+        await sweepAgain(box_);
+        assert.deepEqual(
+          admin.listComments({}).map(({ id, status }) => [id, status]),
+          [[held.id, 'approved']],
+        );
+      }
+
+      away();
+      await sweepAgain(box_);
+      for (const id of [A, B]) web[id] = () => new Response('busy', { status: 503 });
+      await sweepAgain(box_);
+      assert.equal(admin.listComments({}).length, 1, 'a failed read confirms nothing');
+      away();
+      await sweepAgain(box_);
+      assert.deepEqual(admin.listComments({}), [], 'and does not withdraw the first answer');
+    });
+  }
+
+  it('is removed when its collection no longer lists it and another reply’s still does', async () => {
+    const other = `${CAROL}/statuses/5`;
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(note(B, A, 'Bob answers Ada.'), []);
+    serveNote(note(other, POST, 'Carol says hello.'), [B]);
+    const box_ = await site(deliveredLine(A, ADA, POST) + deliveredLine(other, CAROL, POST));
+    await box_.cms.replyBackfill.sweep();
+    assert.equal(creates(box_.cms, B).length, 1);
+
+    serveNote(note(A, POST, 'Ada says hello.'), []);
+    await sweepAgain(box_);
+    assert.equal(creates(box_.cms, B).length, 1);
+    await sweepAgain(box_);
+    assert.equal(creates(box_.cms, B).length, 0);
+  });
+
+  // Carol's server is Ada's, so the copy in the collection is taken without a read.
+  for (const [status, sweeps] of [
+    [404, 2],
+    [410, 1],
+  ] as const) {
+    it(`is removed and stays away when its server answers ${String(status)} and the collection still embeds it`, async () => {
+      const embedded = note(C, A, 'Carol answers Ada.');
+      serveNote(note(A, POST, 'Ada says hello.'), [embedded]);
+      serveNote(embedded, []);
+      const box_ = await site();
+      await box_.cms.replyBackfill.sweep();
+      assert.deepEqual(tree(box_.cms, box_.contentDir), [{ [A]: [C] }]);
+
+      web[C] = () => new Response('', { status });
+      for (let sweep = 1; sweep < sweeps; sweep += 1) {
+        await sweepAgain(box_);
+        assert.deepEqual(tree(box_.cms, box_.contentDir), [{ [A]: [C] }]);
+      }
+      await sweepAgain(box_);
+      assert.deepEqual(tree(box_.cms, box_.contentDir), [A]);
+
+      await changeSiteSettings(box_.contentDir, { fediverse_replies: 'hold' });
+      await sweepAgain(box_);
+      assert.deepEqual(waitingWords(box_.cms), [], 'the copy is not taken again');
+      assert.equal(creates(box_.cms, C).length, 0);
+    });
+  }
+
+  it('is not removed by one 404 that a sweep meets twice', async () => {
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(note(B, A, 'Bob answers Ada.'), [C]);
+    serveNote(note(C, B, 'Carol answers Bob.'), []);
+    const box_ = await site();
+    await box_.cms.replyBackfill.sweep();
+    web[B] = () => new Response('missing', { status: 404 });
+    await sweepAgain(box_);
+    assert.ok(requested.filter((url) => url === B).length >= 2);
+    assert.deepEqual(tree(box_.cms, box_.contentDir), [{ [A]: [{ [B]: [C] }] }]);
+    await sweepAgain(box_);
+    assert.deepEqual(tree(box_.cms, box_.contentDir), [A]);
+  });
+
+  for (const how of ['no longer lists it', 'says it is gone'] as const) {
+    for (const status of ['pending', 'approved', 'its log line gone'] as const) {
+      it(`leaves the comments when its server ${how}: ${status}`, async () => {
+        serveNote(note(A, POST, 'Ada says hello.'), [B]);
+        serveNote(note(B, A, 'Bob answers Ada.'), []);
+        const { cms, contentDir, dataDir, clock } = await site(undefined, undefined, {
+          '_data/site.json': JSON.stringify({
+            title: 'A Site',
+            baseUrl: BASE_URL,
+            author: LOCAL_USER,
+          }),
+        });
+        const records = { admin: cms.admin, contentDir, dataDir };
+        await cms.replyBackfill.sweep();
+        const [held] = cms.admin.listComments({ status: 'pending' });
+        assert.equal(held?.origin, B);
+        if (status !== 'pending') await updateComment(records, held.id, { status: 'approved' });
+        if (status === 'its log line gone') await removeInboxActivities(records, creates(cms, B));
+
+        if (how === 'no longer lists it') serveNote(note(A, POST, 'Ada says hello.'), []);
+        else web[B] = () => new Response('gone', { status: 410 });
+        for (const _turn of how === 'no longer lists it' ? [1, 2] : [1]) {
+          clock.at = new Date(clock.at.getTime() + BACKFILL_INTERVAL_MS);
+          await cms.replyBackfill.sweep();
+        }
+
+        assert.deepEqual(cms.admin.listComments({}), []);
+        assert.equal(creates(cms, B).length, 0);
+        assert.doesNotMatch(await (await cms.app.request(PERMALINK)).text(), /Bob answers Ada\./);
+      });
+    }
+  }
+
+  it('stays in the queue when its server fails for now', async () => {
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(note(B, A, 'Bob answers Ada.'), []);
+    const { cms, clock } = await site(undefined, undefined, {
+      '_data/site.json': JSON.stringify({ title: 'A Site', baseUrl: BASE_URL, author: LOCAL_USER }),
+    });
+    await cms.replyBackfill.sweep();
+    web[B] = () => new Response('busy', { status: 503 });
     clock.at = new Date(clock.at.getTime() + BACKFILL_INTERVAL_MS);
     await cms.replyBackfill.sweep();
-
-    assert.deepEqual(tree(cms, contentDir), [A]);
+    assert.equal(cms.admin.listComments({ status: 'pending' }).length, 1);
   });
 
   it('leaves a delivered reply alone whatever its server says', async () => {
@@ -641,7 +798,15 @@ describe('a server that publishes nothing or fails (AC #4)', () => {
         asked.push(noteId);
         return noteId === A
           ? Promise.reject(new Error('the server fell over'))
-          : Promise.resolve({ kind: 'read', listed: new Set(), notes: [], complete: true });
+          : Promise.resolve({
+              kind: 'read',
+              listed: new Set(),
+              gone: new Set(),
+              notFound: new Set(),
+              asked: 0,
+              notes: [],
+              complete: true,
+            });
       },
       logger: { warn: (message) => warnings.push(message) },
     });
@@ -873,4 +1038,333 @@ describe('stopping the sweep', () => {
     );
     assert.deepEqual(asked, [A]);
   });
+});
+
+const HOLD = {
+  '_data/site.json': JSON.stringify({
+    title: 'A Site',
+    baseUrl: BASE_URL,
+    author: LOCAL_USER,
+    fediverseReplies: 'hold',
+  }),
+};
+
+async function sweepAgain({ cms, clock }: Site): Promise<void> {
+  clock.at = new Date(clock.at.getTime() + BACKFILL_INTERVAL_MS);
+  await cms.replyBackfill.sweep();
+}
+
+async function pageText(cms: Cms): Promise<string> {
+  return await (await cms.app.request(PERMALINK)).text();
+}
+
+const waitingWords = (cms: Cms): string[] =>
+  cms.admin.listComments({ status: 'pending' }).map(({ content }) => content.markdown);
+
+describe('a fetched reply that its author edits', () => {
+  for (const [dated, extra] of [
+    ['', { updated: '2026-09-29T13:00:00Z' }],
+    [', on a server that gives no date of the edit', {}],
+  ] as const) {
+    it(`has its new words after the next sweep${dated}`, async () => {
+      serveNote(note(A, POST, 'Ada says hello.'), [B]);
+      serveNote(note(B, A, 'Bob answers Ada.'), []);
+      const box_ = await site();
+      await box_.cms.replyBackfill.sweep();
+
+      serveNote(note(B, A, 'Bob thought again.', extra), []);
+      await sweepAgain(box_);
+
+      const html = await pageText(box_.cms);
+      assert.match(html, /Bob thought again\./);
+      assert.doesNotMatch(html, /Bob answers Ada\./);
+      assert.equal(creates(box_.cms, B).length, 1);
+    });
+
+    it(`waits once when every reply waits${dated}`, async () => {
+      serveNote(note(A, POST, 'Ada says hello.'), [B]);
+      serveNote(note(B, A, 'Bob answers Ada.'), []);
+      const box_ = await site(undefined, undefined, HOLD);
+      const records = { admin: box_.cms.admin, ...box_ };
+      await box_.cms.replyBackfill.sweep();
+      const [held] = box_.cms.admin.listComments({ status: 'pending' });
+      assert.ok(held);
+      await updateComment(records, held.id, { status: 'approved' });
+
+      serveNote(note(B, A, 'Bob thought again.', extra), []);
+      await sweepAgain(box_);
+      const [edit] = box_.cms.admin.listComments({ status: 'pending' });
+      assert.equal(edit?.edits, B);
+      assert.match(await pageText(box_.cms), /Bob answers Ada\./);
+
+      await sweepAgain(box_);
+      assert.deepEqual(box_.cms.admin.listComments({ status: 'pending' }), [edit]);
+      await updateComment(records, edit.id, { status: 'spam' });
+      await sweepAgain(box_);
+      assert.deepEqual(waitingWords(box_.cms), []);
+    });
+  }
+
+  it('takes its new words while it waits', async () => {
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(note(B, A, 'Bob answers Ada.'), []);
+    const box_ = await site(undefined, undefined, HOLD);
+    await box_.cms.replyBackfill.sweep();
+    serveNote(note(B, A, 'Bob thought again.'), []);
+    await sweepAgain(box_);
+    assert.deepEqual(waitingWords(box_.cms), ['Bob thought again.']);
+  });
+
+  it('keeps its words when the copy on its server is older', async () => {
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(note(B, A, 'Bob thought again.', { updated: '2026-09-29T11:00:00Z' }), []);
+    const box_ = await site();
+    await box_.cms.replyBackfill.sweep();
+    serveNote(note(B, A, 'Bob answers Ada.'), []);
+    await sweepAgain(box_);
+    assert.match(await pageText(box_.cms), /Bob thought again\./);
+  });
+
+  it('keeps its newer words when its first version is delivered later', async () => {
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(note(B, A, 'Bob thought again.', { updated: '2026-09-29T11:00:00Z' }), []);
+    const { cms, contentDir, dataDir } = await site();
+    await cms.replyBackfill.sweep();
+
+    const { receivedAt: _receivedAt, ...delivered } = JSON.parse(
+      deliveredLine(B, BOB, A),
+    ) as Record<string, unknown>;
+    await appendInboxActivity({ admin: cms.admin, contentDir, dataDir }, JSON.stringify(delivered));
+
+    assert.deepEqual(
+      creates(cms, B).map(({ fetched }) => fetched),
+      [false],
+    );
+    assert.match(await pageText(cms), /Bob thought again\./);
+  });
+
+  for (const [what, text, extra] of [
+    ['is too long for the log', 'b'.repeat(300_000), { updated: '2026-09-29T13:00:00Z' }],
+    ['is dated in the future', 'Bob thought again.', { updated: '2099-01-01T00:00:00Z' }],
+  ] as const) {
+    it(`is written to the log once when the edit ${what}`, async () => {
+      serveNote(note(A, POST, 'Ada says hello.'), [B]);
+      serveNote(note(B, A, 'Bob answers Ada.'), []);
+      const box_ = await site();
+      await box_.cms.replyBackfill.sweep();
+      const [before] = creates(box_.cms, B);
+
+      serveNote(note(B, A, text, extra), []);
+      await sweepAgain(box_);
+      const [edited] = creates(box_.cms, B);
+      assert.notEqual(edited?.json, before?.json);
+
+      const log = inboxFile(box_.contentDir, '2026-09-29');
+      const written = await stat(log);
+      await sweepAgain(box_);
+      await sweepAgain(box_);
+      assert.equal((await stat(log)).ino, written.ino, 'the log file is not replaced');
+
+      await changeSiteSettings(box_.contentDir, { fediverse_replies: 'hold' });
+      await sweepAgain(box_);
+      assert.deepEqual(waitingWords(box_.cms), [], 'the words it has are not an edit');
+    });
+  }
+
+  it('is not written again when it had a future date from the start, and still takes an edit', async () => {
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(note(B, A, 'Bob answers Ada.', { updated: '2099-01-01T00:00:00Z' }), []);
+    const box_ = await site();
+    await box_.cms.replyBackfill.sweep();
+    const log = inboxFile(box_.contentDir, '2026-09-29');
+    const written = await stat(log);
+    await sweepAgain(box_);
+    assert.equal((await stat(log)).ino, written.ino, 'the log file is not replaced');
+
+    serveNote(note(B, A, 'Bob thought again.', { updated: '2026-09-29T19:00:00Z' }), []);
+    await sweepAgain(box_);
+    assert.match(await pageText(box_.cms), /Bob thought again\./);
+  });
+
+  it('is written to the log at most once more when the future date it had from the start passes', async () => {
+    const copy = note(B, A, 'Bob answers Ada.', { updated: '2026-09-29T17:00:00Z' });
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(copy, []);
+    const box_ = await site();
+    await box_.cms.replyBackfill.sweep();
+    await sweepAgain(box_);
+    const log = inboxFile(box_.contentDir, '2026-09-29');
+    const written = await stat(log);
+    await sweepAgain(box_);
+    await sweepAgain(box_);
+    assert.equal((await stat(log)).ino, written.ino, 'the log file is not replaced');
+    await changeSiteSettings(box_.contentDir, { fediverse_replies: 'hold' });
+    await sweepAgain(box_);
+    assert.deepEqual(waitingWords(box_.cms), [], 'the words it has are not an edit');
+  });
+
+  it('is left alone when it was delivered', async () => {
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(note(B, A, 'Another copy.'), []);
+    const { cms } = await site(deliveredLine(A, ADA, POST) + deliveredLine(B, BOB, A));
+    await cms.replyBackfill.sweep();
+    assert.doesNotMatch(await pageText(cms), /Another copy\./);
+  });
+});
+
+describe('how many notes a sweep reads', () => {
+  const answer = (parent: string, n: number): string => `${parent}0${String(n)}`;
+
+  function serveCrowd(parent: string, about: string, count: number): void {
+    const ids = Array.from({ length: count }, (_unused, n) => answer(parent, n));
+    serveNote(note(parent, about, 'A busy one.'), ids);
+    for (const id of ids)
+      web[id] = () => json(note(id, parent, 'Another.', { replies: undefined }));
+  }
+
+  const fetched = (cms: Cms): number =>
+    cms.admin.listInboxActivities().filter((activity) => activity.fetched).length;
+
+  function postFile(n: number): Record<string, string> {
+    const text = `---\ntitle: Post ${String(n)}\ndate: '2026-09-1${String(n)}T09:00:00Z'\npermalink: /post-${String(n)}/\n---\n\nWords.\n`;
+    return { [`posts/post-${String(n)}.md`]: text };
+  }
+  const postUrl = (n: number): string => `${BASE_URL}/post-${String(n)}/`;
+
+  async function warningsOf(task: () => Promise<void>): Promise<string[]> {
+    const said: string[] = [];
+    const { warn } = console;
+    console.warn = (message: string) => said.push(message);
+    try {
+      await task();
+    } finally {
+      console.warn = warn;
+    }
+    return said;
+  }
+
+  it('stops at the limit for one collection, says so, and goes on from there next time', async () => {
+    const count = BACKFILL_COLLECTION_NOTES + 30;
+    serveCrowd(A, POST, count);
+    const box_ = await site();
+
+    const said = await warningsOf(() => box_.cms.replyBackfill.sweep());
+    assert.equal(fetched(box_.cms), BACKFILL_COLLECTION_NOTES);
+    assert.ok(said.some((line) => line.includes(A) && line.includes(String(count))));
+
+    await sweepAgain(box_);
+    assert.equal(fetched(box_.cms), count, 'the rest is logged and none of the first is gone');
+  });
+
+  it('counts the notes that cannot be read', async () => {
+    const ids = Array.from({ length: 500 }, (_unused, n) => answer(A, n));
+    serveNote(note(A, POST, 'A busy one.'), ids);
+    const { cms } = await site();
+    await cms.replyBackfill.sweep();
+    assert.equal(
+      new Set(requested.filter((url) => url.startsWith(`${A}0`))).size,
+      BACKFILL_COLLECTION_NOTES,
+    );
+  });
+
+  it('reads a note once that is listed many times', async () => {
+    const missing = answer(A, 1);
+    const twice = answer(A, 2);
+    serveNote(note(A, POST, 'A busy one.'), [missing, twice, missing, twice, missing]);
+    web[twice] = () => json(note(twice, A, 'Another.', { replies: undefined }));
+    const { cms } = await site();
+    await cms.replyBackfill.sweep();
+    const times = (id: string): number => requested.filter((url) => url === id).length;
+    // Fedify repeats a signed request with its other signature format after an
+    // error, a 404 included.
+    assert.ok(times(missing) <= 2, `asked ${String(times(missing))} times`);
+    assert.equal(creates(cms, twice).length, 1);
+  });
+
+  it('stops at the limit for one thread, still reads the next, and gets to all in the end', async () => {
+    const parents = [1, 2, 3, 4, 5].map((n) => `${ADA}/statuses/${String(n)}`);
+    for (const id of parents) serveCrowd(id, POST, 50);
+    const next = `${CAROL}/statuses/9`;
+    serveCrowd(next, postUrl(1), 5);
+    const log = parents.map((id) => deliveredLine(id, ADA, POST)).join('');
+    const box_ = await site(log + deliveredLine(next, CAROL, postUrl(1)), undefined, postFile(1));
+
+    const said = await warningsOf(() => box_.cms.replyBackfill.sweep());
+    assert.ok(creates(box_.cms, answer(next, 4)).length === 1, 'the next thread was read');
+    assert.ok(fetched(box_.cms) - 5 <= BACKFILL_THREAD_NOTES);
+    assert.ok(said.some((line) => line.includes(PERMALINK)));
+
+    for (let turn = 0; turn < 6; turn += 1) await sweepAgain(box_);
+    assert.equal(fetched(box_.cms), 5 * 50 + 5);
+  });
+
+  it('stops at the limit for one sweep, and the next sweep reads the thread it did not get to', async () => {
+    const threads = [1, 2, 3];
+    const parents = threads.map((n) => `${ADA}/statuses/${String(n)}`);
+    const log = threads.map((n, at) => {
+      serveCrowd(parents[at] ?? '', postUrl(n), BACKFILL_COLLECTION_NOTES);
+      return deliveredLine(parents[at] ?? '', ADA, postUrl(n));
+    });
+    const box_ = await site(
+      log.join(''),
+      undefined,
+      Object.assign({}, ...threads.map(postFile)) as Record<string, string>,
+    );
+    const [last = ''] = parents;
+
+    const said = await warningsOf(() => box_.cms.replyBackfill.sweep());
+    assert.ok(fetched(box_.cms) <= BACKFILL_SWEEP_NOTES);
+    assert.ok(!requested.includes(last));
+    assert.ok(said.some((line) => line.includes('for one sweep')));
+
+    requested.length = 0;
+    box_.clock.at = new Date(box_.clock.at.getTime() + 60 * 60 * 1000);
+    await box_.cms.replyBackfill.sweep();
+    assert.ok(requested.includes(last), 'the thread that was left');
+    assert.ok(!requested.includes(parents[2] ?? ''), 'and not one that was read an hour ago');
+  });
+});
+
+describe('the replies to a fetched reply', () => {
+  it('are not read while it waits, and are once it is shown', async () => {
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(note(B, A, 'Bob answers Ada.'), [C]);
+    serveNote(note(C, B, 'Carol answers Bob.'), []);
+    const box_ = await site(undefined, undefined, HOLD);
+
+    await box_.cms.replyBackfill.sweep();
+    await sweepAgain(box_);
+    assert.ok(!requested.includes(`${B}/replies`));
+    assert.equal(creates(box_.cms, C).length, 0);
+
+    const [held] = box_.cms.admin.listComments({ status: 'pending' });
+    assert.equal(held?.origin, B);
+    await updateComment({ admin: box_.cms.admin, ...box_ }, held.id, { status: 'approved' });
+    await sweepAgain(box_);
+    assert.equal(creates(box_.cms, C).length, 1);
+  });
+});
+
+describe('a collection that lists nothing', () => {
+  const EMPTY_PAGE = { id: `${A}/replies?page=1`, type: 'CollectionPage', items: [] };
+
+  for (const [what, collection, stays] of [
+    ['counts replies', { totalItems: 1 }, true],
+    ['counts replies on an empty page', { totalItems: 1, first: EMPTY_PAGE }, true],
+    ['says nothing about its items', {}, true],
+    ['counts none', { totalItems: 0 }, false],
+    ['has an empty page and no count', { first: EMPTY_PAGE }, false],
+  ] as const) {
+    it(`${stays ? 'keeps' : 'removes'} the fetched reply when it ${what}`, async () => {
+      serveNote(note(A, POST, 'Ada says hello.'), [B]);
+      serveNote(note(B, A, 'Bob answers Ada.'), []);
+      const box_ = await site();
+      await box_.cms.replyBackfill.sweep();
+      web[`${A}/replies`] = () =>
+        json({ '@context': AS, id: `${A}/replies`, type: 'Collection', ...collection });
+      await sweepAgain(box_);
+      await sweepAgain(box_);
+      assert.deepEqual(tree(box_.cms, box_.contentDir), stays ? [{ [A]: [B] }] : [A]);
+    });
+  }
 });
