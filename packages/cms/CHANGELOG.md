@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.78.1](https://github.com/geekitycom/cms/compare/v0.78.0...v0.78.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **cms:** accept a create only when its note belongs to its sender ([f5e82e5](https://github.com/geekitycom/cms/commit/f5e82e54dd99092e8322f7dafdc7c9f829380262))
+* **cms:** accept a create only when its note belongs to its sender ([f8772ef](https://github.com/geekitycom/cms/commit/f8772ef54320fb5e6292d6d644354fa6d406e671))
+* **cms:** approve a comment only for the words the moderator saw ([d64121f](https://github.com/geekitycom/cms/commit/d64121f911d949f4574186be44b31b6373975e28))
+* **cms:** bound the fediverse inbox log and append to it ([dac639e](https://github.com/geekitycom/cms/commit/dac639ea4eaac14eb51bbd821c8788cff2522528))
+* **cms:** bound the fediverse inbox log and write it durably ([e19196d](https://github.com/geekitycom/cms/commit/e19196de5e6e9ce558222ae80e17fe3e35fbb255))
+* **cms:** check quotes, read notes named by id and keep every inbox month ([2280bb6](https://github.com/geekitycom/cms/commit/2280bb6ddec39b02cd64504330abd8e183471578))
+* **cms:** honour a fediverse undo or delete in any order ([ae98eed](https://github.com/geekitycom/cms/commit/ae98eed5fca93441a25c21c4d90be373e56e6efb))
+* **cms:** honour fediverse withdrawals and edits in any order ([9571c7d](https://github.com/geekitycom/cms/commit/9571c7d078031cb006f0636064170445bda86683))
+* **cms:** keep a federation message until its handler finishes ([3af4db8](https://github.com/geekitycom/cms/commit/3af4db8810bcd4f2779480f0134e66582e16d23a))
+* **cms:** keep a federation message until its handler finishes ([468f1b0](https://github.com/geekitycom/cms/commit/468f1b0179e3875f3991c1d8d61f4e0e47da60a6))
+* **cms:** keep a newer follow and the order of replies' edits ([7d8e60d](https://github.com/geekitycom/cms/commit/7d8e60dd1aa711046aeee78a6cf5688e34b6b3aa))
+* **cms:** keep each inbox refusal to one short log line ([340ecea](https://github.com/geekitycom/cms/commit/340ecead76463b2cc1fb949225bc9d2b2fabd0dc))
+* **cms:** keep fediverse replies at their newest words and limit the backfill ([f362f97](https://github.com/geekitycom/cms/commit/f362f9720558d4de60841676124ace68ac4ca42e))
+* **cms:** keep hand edits and leave strangers' account deletes out of the inbox log ([ec7d7a0](https://github.com/geekitycom/cms/commit/ec7d7a08557c59d907ff996c6311ad9e839d9955))
+* **cms:** keep other quotes, later likes and unwritten inbox months ([80c25b9](https://github.com/geekitycom/cms/commit/80c25b9b8a93b15c0811040be75d57cf07318f7e))
+* **cms:** keep replies through short faults and take every later edit and undo ([1b4ac38](https://github.com/geekitycom/cms/commit/1b4ac389dcd0c83f797d27ba797f2c644bac78a9))
+* **cms:** keep the activities of two accounts with one id apart ([1fa45fb](https://github.com/geekitycom/cms/commit/1fa45fbdcb0c8d5d67ef471234abd78bf72572e2))
+* **cms:** limit an inbox delivery to 1 MiB and hold its contexts ([7708695](https://github.com/geekitycom/cms/commit/77086956357a71cb37ca466a59ae5a9a92a5ffc5))
+* **cms:** limit what one inbox delivery can cost ([fdadb0d](https://github.com/geekitycom/cms/commit/fdadb0dde8de6a4790a8735fffeb615b17ed33a3))
+* **cms:** list an activity about an address that does not decode ([6b48839](https://github.com/geekitycom/cms/commit/6b48839ebf65623830b61bcc543bcedffb62891f))
+* **cms:** log and show only fediverse notes addressed to the public ([2fd4e40](https://github.com/geekitycom/cms/commit/2fd4e402f6f3062b306b3feab28347b83dcadbbc))
+* **cms:** record a decision for every fediverse reply ([5d7945a](https://github.com/geekitycom/cms/commit/5d7945a5d0a2b9b0cbc2e159a9df0de9f9ebe9d3))
+* **cms:** refresh followers and tidy what remote accounts send ([be104bc](https://github.com/geekitycom/cms/commit/be104bc71f9e299b804aba01efa0d859ea6e23b4))
+* **cms:** refresh followers, check quotes and read replies named by id ([50c6e7f](https://github.com/geekitycom/cms/commit/50c6e7f707430b8ad10c811c8b676888f9ee57b2))
+* **cms:** refuse inbox as a username ([3e0cf9c](https://github.com/geekitycom/cms/commit/3e0cf9cae39e712e51df9410d96757616022a4c4))
+* **cms:** review fediverse quotes and edits by the rule for replies ([1e50baf](https://github.com/geekitycom/cms/commit/1e50baf99ba2f7a82431587c3dd7898e078ba944))
+* **cms:** review quotes and later edits by the fediverse reply rule ([75228ac](https://github.com/geekitycom/cms/commit/75228acdcd55edaada7ff3b6848616e004571d46))
+* **cms:** serve a post with more than 16,000 reactions ([617b289](https://github.com/geekitycom/cms/commit/617b289fe5c9518e332c2d70e24c72b9a01d48db))
+* **cms:** serve posts and unfollow while a quotes.json is damaged ([52b63e7](https://github.com/geekitycom/cms/commit/52b63e7b34d5fc9eac482ffad4750e9b14c95aa4))
+* **cms:** settle waiting replies once, whatever order they come in ([8ce25d9](https://github.com/geekitycom/cms/commit/8ce25d901173f7dbc719af603a62f6cabcc9483d))
+* **cms:** start an excerpt at the first real paragraph ([beb4587](https://github.com/geekitycom/cms/commit/beb45877de33a03ae5872b53125dc8dd597d2baf))
+* **cms:** take a follow again under an id that was undone ([9a6cd73](https://github.com/geekitycom/cms/commit/9a6cd73cefb618e9db6c5644419db06983ec7c9e))
+* **cms:** use an actor document only when it is the sender's own ([fa6688a](https://github.com/geekitycom/cms/commit/fa6688aba38aeb9df0ead1a68702583746343082))
+* **cms:** write federation files durably and under the shared lock ([346c814](https://github.com/geekitycom/cms/commit/346c814b0b8693ece4aad3402dbbe2dba036d029))
+
 ## [0.78.0](https://github.com/geekitycom/cms/compare/v0.77.1...v0.78.0) (2026-12-26)
 
 
