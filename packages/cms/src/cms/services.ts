@@ -49,8 +49,16 @@ import type {
 import { markForgottenDeliveries } from '../federation/forgotten-deliveries.ts';
 import { observeOutbox } from '../federation/outbox-observer.ts';
 import { createFederationQueue } from '../federation/queue.ts';
+import {
+  createInboxLimit,
+  DEFAULT_INBOX_ACTIVITIES_PER_HOST,
+  DOMAIN_FACTOR,
+  INBOX_LIMIT_WINDOW_SECONDS,
+} from '../federation/inbox-limit.ts';
+import type { InboxLimit } from '../federation/inbox-limit.ts';
 import { createInboxRefusals } from '../federation/refusals.ts';
 import type { InboxRefusals } from '../federation/refusals.ts';
+import { createRequestLimit } from '../web/throttle.ts';
 import { systemClock } from '../util/clock.ts';
 import { settleImageVariants } from '../images/variants.ts';
 import { stripMetadataJob } from '../content/metadata/strip-job.ts';
@@ -128,6 +136,7 @@ export interface Services {
   readonly federation: SiteFederation;
   readonly federationKv: KvStore;
   readonly inboxRefusals: InboxRefusals;
+  readonly inboxLimit: InboxLimit;
   readonly delivery: DeliveryService;
   readonly relays: RelayService;
   readonly webmentions: WebmentionService;
@@ -163,6 +172,7 @@ export function createServices({
   admin,
   commentRecords,
   settings,
+  refusedIn,
 }: Booted): Services {
   const site = { admin, store, config: resolved, settings };
 
@@ -333,12 +343,17 @@ export function createServices({
       console.warn(line);
     },
   });
+  const perHost = resolved.federation.inboxActivitiesPerHost ?? DEFAULT_INBOX_ACTIVITIES_PER_HOST;
+  const deliveries = (requests: number) =>
+    createRequestLimit({ requests, windowSeconds: INBOX_LIMIT_WINDOW_SECONDS, now: resolved.now });
+  const inboxLimit = createInboxLimit(deliveries(perHost), deliveries(perHost * DOMAIN_FACTOR));
   const federation = createSiteFederation({
     baseUrl: resolved.baseUrl,
     ...resolved.federation,
     queue: federationQueue ?? null,
     kv: federationKv,
     refusals: inboxRefusals,
+    inboxLimit,
     hostLookup: resolved.hostLookup,
     federationOptions: {
       manuallyStartQueue: true,
@@ -372,6 +387,7 @@ export function createServices({
     settings,
     conversation,
     notices: notifications,
+    refusedIn,
   });
 
   const activityNotices = createActivityNotices({ mail, config: resolved });
@@ -381,6 +397,7 @@ export function createServices({
     actorProfiles,
     cited: citedWith,
     replies: replyReview,
+    conversation,
     notices: activityNotices,
   };
   const federationData = async () => {
@@ -719,6 +736,7 @@ export function createServices({
     federation,
     federationKv,
     inboxRefusals,
+    inboxLimit,
     delivery,
     relays,
     webmentions,

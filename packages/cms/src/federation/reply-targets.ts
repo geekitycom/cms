@@ -1,7 +1,7 @@
-import { statSync } from 'node:fs';
 import path from 'node:path';
 
 import { readFileIfPresentSync, withFileLock, writeFileAtomicallySync } from '../files/atomic.ts';
+import { createCachedFile } from '../files/cached-file.ts';
 import { lockFileFor, withLockFile } from '../files/lock-file.ts';
 import { messageOf } from '../util/errors.ts';
 import { isRecord } from '../util/guards.ts';
@@ -20,19 +20,14 @@ export type ReplyTargets = Readonly<Record<string, string | null>>;
 
 const REPLY_TARGETS_FILE = `${FEDERATION_DATA_DIRECTORY}/replyTargets.json`;
 
-interface Cached {
-  readonly version: string;
-  readonly targets: ReplyTargets;
-}
-
-const cache = new Map<string, Cached>();
+const cache = createCachedFile(parseReplyTargets, 'Reading it as empty until it is fixed.');
 
 function replyTargetsFile(contentDir: string): string {
   return path.join(contentDir, ...REPLY_TARGETS_FILE.split('/'));
 }
 
 export function resolvedTarget(contentDir: string, url: string): string | null | undefined {
-  return readCached(replyTargetsFile(contentDir))[url];
+  return cache.read(replyTargetsFile(contentDir))?.[url];
 }
 
 export async function recordResolvedTarget(
@@ -52,7 +47,6 @@ export async function recordResolvedTarget(
         file,
         `${JSON.stringify({ ...targets, [url]: objectId }, null, 2)}\n`,
       );
-      cache.delete(file);
       return Promise.resolve();
     });
   });
@@ -65,28 +59,6 @@ function readTargets(file: string): ReplyTargets | undefined {
     console.warn(`${messageOf(error)} Writing nothing to it until it is fixed.`);
     return undefined;
   }
-}
-
-function readCached(file: string): ReplyTargets {
-  const version = versionOf(file);
-  const cached = cache.get(file);
-  if (cached?.version === version) return cached.targets;
-
-  let targets: ReplyTargets = {};
-  try {
-    targets = parseReplyTargets(file);
-  } catch (error) {
-    console.warn(`${messageOf(error)} Reading it as empty until it is fixed.`);
-  }
-  cache.set(file, { version, targets });
-  return targets;
-}
-
-function versionOf(file: string): string {
-  const stats = statSync(file, { throwIfNoEntry: false });
-  return stats === undefined
-    ? ''
-    : `${String(stats.ino)}:${String(stats.size)}:${String(stats.mtimeMs)}`;
 }
 
 function parseReplyTargets(file: string): ReplyTargets {

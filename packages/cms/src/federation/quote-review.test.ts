@@ -52,6 +52,7 @@ async function startReview(box: Site): Promise<void> {
   const review = createReplyReview({
     admin,
     config,
+    refusedIn: [],
     settings,
     conversation: { documentOf: () => store.getByPermalink(PERMALINK) },
     notices: notifications,

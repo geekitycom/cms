@@ -107,7 +107,8 @@ export function refuseWritesUnder(directories: readonly string[]): () => void {
   };
 }
 
-function assertWritable(file: string): void {
+/** Throws {@link WritesRefusedError} for a file under a directory that is refused for now. */
+export function assertWritable(file: string): void {
   const resolved = path.resolve(file);
   for (const directory of refused.keys()) {
     if (resolved === directory || resolved.startsWith(directory + path.sep)) {
@@ -138,10 +139,10 @@ export function writeFileAtomically(
  * step nothing else writing that file can get between.
  *
  * The read-modify-write is the shape almost every file in this CMS is changed
- * by: `site.json` keeps the keys the settings form does not manage,
- * `followers.json` gains or loses one entry, a month's inbox log gains a line.
- * A queue around the write alone would not be enough for any of them, because
- * two writers could both read the old file first.
+ * by: `site.json` keeps the keys the settings form does not manage, and
+ * `quotes.json` gains or loses one approval. A queue around the write alone would
+ * not be enough for either, because two writers could both read the old file
+ * first.
  */
 export function updateFileAtomically(
   file: string,
@@ -185,6 +186,12 @@ export function withFileLock<T>(file: string, task: () => T | Promise<T>): Promi
  * {@link withFileLock}, held against other processes too by the lock file
  * beside the path. A task that needs two takes them in the order of their
  * paths, or two tasks can each wait for the other.
+ *
+ * The federation files need one at a time: the followers, the quotes, the inbox
+ * log, the refused notes and the comments are each let go before the next is
+ * taken, and a task that holds the log only reads the others. The one exception
+ * is a follow or an unfollow, which adds to `data/follower-history.jsonl` while
+ * it holds `followers.json`. Nothing that holds the history takes another lock.
  */
 export function withCrossProcessLock<T>(file: string, task: () => T | Promise<T>): Promise<T> {
   return withFileLock(file, async () => {
@@ -207,21 +214,35 @@ export function writeFileAtomicallySync(
   contents: FileContents,
   options: WriteFileAtomicallyOptions = {},
 ): void {
+  replaceFileSync(
+    file,
+    (fd) => {
+      writeFileSync(fd, contents);
+    },
+    options,
+  );
+}
+
+/**
+ * {@link writeFileAtomicallySync} for contents that are written piece by piece:
+ * `fill` writes them to the open file it is handed.
+ */
+export function replaceFileSync(
+  file: string,
+  fill: (fd: number) => void,
+  options: WriteFileAtomicallyOptions = {},
+): void {
   assertWritable(file);
   mkdirSync(path.dirname(file), { recursive: true });
   const temporary = temporaryName(file);
 
   try {
-    if (options.durable === true) {
-      const fd = openSync(temporary, 'w', options.mode);
-      try {
-        writeFileSync(fd, contents);
-        fsyncSync(fd);
-      } finally {
-        closeSync(fd);
-      }
-    } else {
-      writeFileSync(temporary, contents, options.mode === undefined ? {} : { mode: options.mode });
+    const fd = openSync(temporary, 'w', options.mode);
+    try {
+      fill(fd);
+      if (options.durable === true) fsyncSync(fd);
+    } finally {
+      closeSync(fd);
     }
     renameSync(temporary, file);
     if (options.durable === true) syncDirectorySync(path.dirname(file));
@@ -335,7 +356,8 @@ async function syncDirectory(directory: string): Promise<void> {
   }
 }
 
-function syncDirectorySync(directory: string): void {
+/** Flush a directory, so a file just created or renamed in it survives a power cut. */
+export function syncDirectorySync(directory: string): void {
   if (!DIRECTORIES_FLUSH) return;
   const fd = openSync(directory, 'r');
   try {

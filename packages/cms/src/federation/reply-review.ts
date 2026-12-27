@@ -105,6 +105,8 @@ export interface CreateReplyReviewOptions {
   readonly settings: Pick<SettingsRegistry, 'values'>;
   readonly conversation: Pick<ConversationReader, 'documentOf'>;
   readonly notices: Pick<CommentNotices, 'pending' | 'published'>;
+  /** The month files the boot found a refused note in. */
+  readonly refusedIn: readonly string[];
 }
 
 export function createReplyReview(options: CreateReplyReviewOptions): ReplyReview {
@@ -432,7 +434,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       }
       await dropEdits(records, id, actor);
     }
-    await removeRefusedLines(records);
+    await removeRefusedLines(records, options.refusedIn);
   }
 
   /**

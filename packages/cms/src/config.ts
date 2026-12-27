@@ -83,6 +83,11 @@ export interface FederationOverrides {
    * Defaults to {@link DEFAULT_CITED_READ_WAIT_MS}.
    */
   citedReadWaitMs?: number | undefined;
+  /**
+   * How many activities one host may deliver in ten minutes before it is
+   * answered 429. Defaults to {@link DEFAULT_INBOX_ACTIVITIES_PER_HOST}.
+   */
+  inboxActivitiesPerHost?: number | undefined;
 }
 
 /** How long a delivery POST is waited for when the config names no limit. */

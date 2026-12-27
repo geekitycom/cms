@@ -1,19 +1,22 @@
 import assert from 'node:assert/strict';
+import fs, { readFileSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { after, describe, it } from 'node:test';
+import { after, describe, it, mock } from 'node:test';
 
 import { writeUsers } from '../admin/__testing__/users.ts';
 import type { Browser } from '../admin/__testing__/harness.ts';
 import { openAdminStore } from '../store/admin-store.ts';
 import type { AdminStore, NewFollower } from '../store/admin-store.ts';
 import { createCms } from '../index.ts';
-import type { Cms } from '../index.ts';
+import type { Cms, Document } from '../index.ts';
 import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
 import { writeSiteSettings } from '../__testing__/site-settings.ts';
 import { deliveryTargets } from './delivery.ts';
 import { readFileIfPresentSync } from '../files/atomic.ts';
+import { dropOldestUnplaced, MAX_UNPLACED_REPLIES } from './unplaced-replies.ts';
 import { readFollowerChanges } from './follower-history.ts';
 import { signedInAs } from './__testing__/session.ts';
 import {
@@ -27,6 +30,7 @@ import {
   removeInboxActivities,
   rebuildFederationIndexes,
   removeFollower,
+  showReplies,
 } from './records.ts';
 
 const temporaryDirs: string[] = [];
@@ -236,6 +240,16 @@ function likeJson(overrides: Record<string, unknown> = {}): string {
   });
 }
 
+function replyNote(): Record<string, unknown> {
+  return {
+    id: 'https://remote.example/notes/1',
+    type: 'Note',
+    attributedTo: ADA,
+    content: '<p>Good post.</p>',
+    inReplyTo: 'https://blog.example/ap/posts/hello',
+  };
+}
+
 /** One reply: a `Create` of a `Note` that answers a post of this site's. */
 function replyJson(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
@@ -244,13 +258,7 @@ function replyJson(overrides: Record<string, unknown> = {}): string {
     type: 'Create',
     actor: ADA,
     to: ['https://www.w3.org/ns/activitystreams#Public'],
-    object: {
-      id: 'https://remote.example/notes/1',
-      type: 'Note',
-      attributedTo: ADA,
-      content: '<p>Good post.</p>',
-      inReplyTo: 'https://blog.example/ap/posts/hello',
-    },
+    object: replyNote(),
     ...overrides,
   });
 }
@@ -534,6 +542,232 @@ describe('the inbox log', () => {
   });
 });
 
+const SEPTEMBER = '2026-09-03T10:00:00.000Z';
+
+/** Write a month's log by hand, one line per activity. */
+async function writeLog(
+  contentDir: string,
+  lines: readonly string[],
+  receivedAt = SEPTEMBER,
+): Promise<string> {
+  const file = inboxFile(contentDir, receivedAt);
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, lines.join(''), 'utf8');
+  return file;
+}
+
+function likeLine(n: number, receivedAt = SEPTEMBER): string {
+  const id = `https://remote.example/likes/${String(n)}`;
+  return `${JSON.stringify({ receivedAt, ...(JSON.parse(likeJson({ id })) as object) })}\n`;
+}
+
+/**
+ * How often each file is opened while `task` runs, by its name, or by `whole`
+ * and its name when it is read in one piece.
+ */
+async function opensDuring(task: () => unknown): Promise<Map<string, number>> {
+  const opens = new Map<string, number>();
+  const count = (file: unknown): void => {
+    const name = path.basename(String(file));
+    opens.set(name, (opens.get(name) ?? 0) + 1);
+  };
+  const { openSync, readFileSync: read } = fs;
+  const spies = [
+    mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
+      count(args[0]);
+      return openSync(...args);
+    }),
+    mock.method(fs, 'readFileSync', (...args: Parameters<typeof read>) => {
+      count(`whole ${path.basename(String(args[0]))}`);
+      return read(...args);
+    }),
+  ];
+  syncBuiltinESMExports();
+  try {
+    await task();
+  } finally {
+    for (const spy of spies) spy.mock.restore();
+    syncBuiltinESMExports();
+  }
+  return opens;
+}
+
+describe('a month that holds very many activities', () => {
+  it('is indexed at boot, and never read as one piece', async () => {
+    const site = await records();
+    await writeLog(
+      site.contentDir,
+      Array.from({ length: 150_000 }, (_, n) => likeLine(n)),
+    );
+
+    const opens = await opensDuring(() => rebuildFederationIndexes(site));
+
+    assert.equal(site.admin.countInboxActivities(), 150_000);
+    assert.equal(opens.get('2026-09.jsonl'), 1);
+    assert.equal(opens.get('whole 2026-09.jsonl'), undefined);
+  });
+
+  it('keeps every byte it holds when an activity is added', async () => {
+    const site = await records();
+    // Not how the site itself would write it, so a line written again shows.
+    const spaced = '{ "receivedAt": "2026-09-03T10:00:00.000Z", "type": "Like" }\n';
+    const file = await writeLog(site.contentDir, [spaced, likeLine(1)]);
+    const { ino } = statSync(file);
+    rebuildFederationIndexes(site);
+
+    await appendInboxActivity(site, likeJson({ id: 'https://remote.example/likes/2' }), {
+      receivedAt: SEPTEMBER,
+    });
+
+    assert.equal(readFileSync(file, 'utf8'), `${spaced}${likeLine(1)}${likeLine(2)}`);
+    assert.equal(statSync(file).ino, ino);
+  });
+
+  it('keeps the bytes of the lines around one that is removed', async () => {
+    const site = await records();
+    const spaced = '{ "receivedAt": "2026-09-03T10:00:00.000Z", "type": "Like" }\n';
+    const file = await writeLog(site.contentDir, [spaced, likeLine(1), likeLine(2)]);
+    rebuildFederationIndexes(site);
+
+    await removeInboxActivities(
+      site,
+      site.admin.listInboxActivities().filter((row) => row.activityId?.endsWith('/1')),
+    );
+
+    assert.equal(readFileSync(file, 'utf8'), `${spaced}${likeLine(2)}`);
+  });
+});
+
+describe('a log whose last line was cut short', () => {
+  const cut = '{"receivedAt":"2026-09-03T10:00:00.000Z","type":"Li';
+
+  it('is read without that line, with a warning, and takes the next activity', async (t) => {
+    const warn = t.mock.method(console, 'warn', () => undefined);
+    const site = await records();
+    const file = await writeLog(site.contentDir, [likeLine(1), cut]);
+
+    rebuildFederationIndexes(site);
+    assert.equal(site.admin.countInboxActivities(), 1);
+    assert.match(String(warn.mock.calls[0]?.arguments[0]), /2026-09\.jsonl: line 2/);
+
+    await appendInboxActivity(site, likeJson({ id: 'https://remote.example/likes/2' }), {
+      receivedAt: SEPTEMBER,
+    });
+    assert.equal(readFileSync(file, 'utf8'), `${likeLine(1)}${likeLine(2)}`);
+  });
+
+  it('stops the boot when another line follows it, naming the file and the line', async () => {
+    const site = await records();
+    await appendInboxActivity(site, likeJson(), { receivedAt: SEPTEMBER });
+    await writeLog(site.contentDir, [likeLine(1), `${cut}\n`, likeLine(2)]);
+
+    assert.throws(() => rebuildFederationIndexes(site), /2026-09\.jsonl: line 2 is not JSON/);
+    assert.equal(site.admin.countInboxActivities(), 1, 'the index is as it was');
+  });
+
+  it('is not one whose last line holds a whole activity and a slip, which stops the boot', async () => {
+    for (const last of [`${likeLine(2).trim()},`, likeLine(2).trim() + likeLine(3).trim()]) {
+      const site = await records();
+      const file = await writeLog(site.contentDir, [likeLine(1), last]);
+      assert.throws(() => rebuildFederationIndexes(site), /2026-09\.jsonl: line 2 is not JSON/);
+
+      await appendInboxActivity(site, likeJson(), { receivedAt: SEPTEMBER });
+      assert.ok(readFileSync(file, 'utf8').startsWith(`${likeLine(1)}${last}\n`));
+      assert.throws(() => rebuildFederationIndexes(site), /2026-09\.jsonl: line 2 is not JSON/);
+    }
+
+    const site = await records();
+    await writeLog(site.contentDir, [`\ufeff${likeLine(1).trim()}`]);
+    assert.throws(() => rebuildFederationIndexes(site), /2026-09\.jsonl: line 1 is not JSON/);
+  });
+});
+
+describe('replies with no stored comment', () => {
+  const create = (n: number, inReplyTo: string): string => {
+    const id = `https://remote.example/notes/${String(n)}`;
+    const object = { id, type: 'Note', attributedTo: ADA, inReplyTo, content: 'Hi.' };
+    const to = 'https://www.w3.org/ns/activitystreams#Public';
+    const line = { id: `${id}/create`, type: 'Create', actor: ADA, to, object };
+    return `${JSON.stringify({ receivedAt: SEPTEMBER, review: 'waiting', ...line })}\n`;
+  };
+  const undo = (n: number): string => {
+    const id = `https://remote.example/notes/${String(n)}`;
+    const line = { id: `${id}/delete`, type: 'Delete', actor: ADA, object: id };
+    return `${JSON.stringify({ receivedAt: SEPTEMBER, ...line })}\n`;
+  };
+
+  it('are dropped past the limit, but not while the site knows what they answer', async () => {
+    const site = await records();
+    const elsewhere = 'https://third.example/notes/1';
+    const known = 'https://blog.example/2026/09/hello/';
+    const more = Array.from({ length: MAX_UNPLACED_REPLIES }, (_, n) => create(n + 10, elsewhere));
+    await writeLog(site.contentDir, [create(1, known), create(2, known), undo(2), ...more]);
+    rebuildFederationIndexes(site);
+    const has = (n: number) =>
+      site.admin
+        .listActivitiesAbout([`https://remote.example/notes/${String(n)}`])
+        .some(({ activityType }) => activityType === 'Create');
+
+    const document = {} as Document;
+    await dropOldestUnplaced(site, { documentOf: (id) => (id === known ? document : undefined) });
+
+    assert.deepEqual([1, 2, 10, 1000].map(has), [true, false, false, true]);
+  });
+});
+
+describe('which months a change to the log reads', () => {
+  const AUGUST = '2026-08-03T10:00:00.000Z';
+
+  async function twoMonths() {
+    const site = await records();
+    await appendInboxActivity(site, likeJson(), { receivedAt: AUGUST });
+    await appendInboxActivity(site, replyJson(), { receivedAt: SEPTEMBER });
+    return site;
+  }
+
+  it('is the month a shown reply arrived in', async () => {
+    const site = await twoMonths();
+    const opens = await opensDuring(() =>
+      showReplies(site, [{ id: 'https://remote.example/notes/1', actorId: ADA }]),
+    );
+    assert.equal(opens.get('2026-08.jsonl'), undefined);
+    assert.deepEqual(
+      readInboxLog(site.contentDir).map((line) => line.review),
+      [null, 'shown'],
+    );
+  });
+
+  it('is the month of the fetched copy a delivery replaces', async () => {
+    const site = await twoMonths();
+    const id = 'https://remote.example/notes/2';
+    const fetched = replyJson({ id: `${id}#fetched`, object: { ...replyNote(), id } });
+    await appendInboxActivity(site, fetched, { receivedAt: SEPTEMBER, fetched: true });
+
+    const opens = await opensDuring(() =>
+      appendInboxActivity(site, replyJson({ id: `${id}/create`, object: { ...replyNote(), id } }), {
+        receivedAt: SEPTEMBER,
+      }),
+    );
+
+    assert.equal(opens.get('2026-08.jsonl'), undefined);
+    assert.equal(readInboxLog(site.contentDir).filter((line) => line.json.includes(id)).length, 1);
+  });
+
+  it('is every month for a delivered activity, which an older log can hold in two', async () => {
+    const site = await records();
+    await writeLog(site.contentDir, [likeLine(1, AUGUST)], AUGUST);
+    await writeLog(site.contentDir, [likeLine(1), likeLine(2)]);
+    rebuildFederationIndexes(site);
+
+    await removeInboxActivities(
+      site,
+      site.admin.listInboxActivities().filter((row) => row.activityId?.endsWith('/1')),
+    );
+
+    assert.equal(readInboxLog(site.contentDir).length, 1);
+  });
+});
+
 describe('rebuilding the indexes from the files', () => {
   it('puts the followers and the log into an empty database, and says what it indexed', async () => {
     const site = await records();
@@ -551,7 +785,7 @@ describe('rebuilding the indexes from the files', () => {
     openStores.push(empty);
     const report = rebuildFederationIndexes({ ...site, admin: empty });
 
-    assert.deepEqual(report, { followers: 1, activities: 2 });
+    assert.deepEqual(report, { followers: 1, activities: 2, refusedIn: [] });
     assert.deepEqual(empty.listFollowers(), before.followers);
     assert.deepEqual(empty.listInboxActivities(), before.inbox);
   });

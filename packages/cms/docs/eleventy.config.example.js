@@ -82,7 +82,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 
 /** The content subdirectory that holds dated posts; everything else is a page. */
 const POSTS_DIRECTORY = 'posts';
@@ -1196,14 +1196,30 @@ export default function (eleventyConfig) {
   //     {% for follower in federation.ada.followers %}{{ follower.handle }}{% endfor %}
   //     {% for month, activities in federation.inbox %}…{% endfor %}
   //
-  // A blank line is skipped; a line that will not parse fails the build, which
-  // is the same thing the CMS does with it.
-  eleventyConfig.addDataExtension('jsonl', (contents) =>
-    contents
-      .split('\n')
-      .filter((line) => line.trim() !== '')
-      .map((line) => JSON.parse(line)),
-  );
+  // The file is read in pieces and parsed line by line, because a busy month can
+  // be larger than one string can be. Only a newline ends a line: a reply can
+  // hold U+2028, which Node's readline takes for a line end too. A blank line is
+  // skipped, and so is a last line that was cut short when it was written: one
+  // with no newline that does not end in `}`, white space and commas aside. Any
+  // other line that will not parse fails the build. The CMS does the same with
+  // each when it starts.
+  eleventyConfig.addDataExtension('jsonl', {
+    read: false,
+    parser: async (file) => {
+      const activities = [];
+      const add = (line) => {
+        if (line.trim() !== '') activities.push(JSON.parse(line));
+      };
+      let rest = '';
+      for await (const chunk of createReadStream(file, { encoding: 'utf8' })) {
+        const lines = (rest + chunk).split('\n');
+        rest = lines.pop();
+        lines.forEach(add);
+      }
+      if (/\}[\s,]*$/.test(rest)) add(rest);
+      return activities;
+    },
+  });
 
   // `draft: true` is the CMS's only status flag. Set BUILD_DRAFTS=1 to preview
   // them locally.

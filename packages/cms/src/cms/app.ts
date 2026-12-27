@@ -171,6 +171,7 @@ export function createApp(
       canonical: federation,
       kv: services.federationKv,
       refusals: services.inboxRefusals,
+      inboxLimit: services.inboxLimit,
       allowPrivateAddress: resolved.federation.allowPrivateAddress ?? false,
     }),
   });

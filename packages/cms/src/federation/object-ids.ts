@@ -1,7 +1,7 @@
-import { statSync } from 'node:fs';
 import path from 'node:path';
 
 import { readFileIfPresentSync, withFileLock, writeFileAtomicallySync } from '../files/atomic.ts';
+import { createCachedFile } from '../files/cached-file.ts';
 import { lockFileFor, withLockFile } from '../files/lock-file.ts';
 import { messageOf } from '../util/errors.ts';
 import { FEDERATION_DATA_DIRECTORY } from './records.ts';
@@ -41,13 +41,10 @@ function objectIdsFile(contentDir: string): string {
   return path.join(contentDir, ...OBJECT_IDS_FILE.split('/'));
 }
 
-interface Cached {
-  readonly version: string;
-  /** `undefined` for a damaged file. */
-  readonly record: ObjectIdRecord | undefined;
-}
-
-const cache = new Map<string, Cached>();
+const cache = createCachedFile(
+  parseObjectIds,
+  'Reading it as empty, and writing nothing to it, until it is fixed.',
+);
 
 /**
  * The record, parsed once per version of the file rather than on every read:
@@ -59,24 +56,7 @@ const cache = new Map<string, Cached>();
  * it, so nothing it held is lost.
  */
 export function readObjectIds(contentDir: string): ObjectIdRecord {
-  return readCached(objectIdsFile(contentDir)) ?? EMPTY;
-}
-
-function readCached(file: string): ObjectIdRecord | undefined {
-  const version = versionOf(file);
-  const cached = cache.get(file);
-  if (cached?.version === version) return cached.record;
-
-  let record: ObjectIdRecord | undefined;
-  try {
-    record = parseObjectIds(file);
-  } catch (error) {
-    console.warn(
-      `${messageOf(error)} Reading it as empty, and writing nothing to it, until it is fixed.`,
-    );
-  }
-  cache.set(file, { version, record });
-  return record;
+  return cache.read(objectIdsFile(contentDir)) ?? EMPTY;
 }
 
 export function currentObjectId(record: ObjectIdRecord, naturalId: string): string {
@@ -115,7 +95,7 @@ export async function recordDeleted(contentDir: string, objectId: string): Promi
  */
 export function backfillDeleted(contentDir: string, deletedIds: readonly string[]): void {
   const file = objectIdsFile(contentDir);
-  const record = readCached(file);
+  const record = cache.read(file);
   if (record === undefined) return;
   const missing = [...new Set(deletedIds)].filter((id) => !record.deleted.includes(id));
   if (missing.length === 0) return;
@@ -160,13 +140,6 @@ function withRevision(naturalId: string, revision: number): string {
   return `${naturalId}${naturalId.includes('?') ? '&' : '?'}v=${String(revision)}`;
 }
 
-function versionOf(file: string): string {
-  const stats = statSync(file, { throwIfNoEntry: false });
-  return stats === undefined
-    ? ''
-    : `${String(stats.ino)}:${String(stats.size)}:${String(stats.mtimeMs)}`;
-}
-
 function parseObjectIds(file: string): ObjectIdRecord {
   const source = readFileIfPresentSync(file);
   if (source === undefined) return EMPTY;
@@ -185,7 +158,7 @@ function parseObjectIds(file: string): ObjectIdRecord {
 
 function write(file: string, record: ObjectIdRecord): void {
   writeFileAtomicallySync(file, `${JSON.stringify(record, null, 2)}\n`);
-  cache.set(file, { version: versionOf(file), record });
+  cache.put(file, record);
 }
 
 function isObjectIdRecord(value: unknown): value is ObjectIdRecord {

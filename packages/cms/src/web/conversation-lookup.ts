@@ -36,6 +36,8 @@ export function documentNamed(
   if (comment !== undefined) return context.store.getByPermalink(comment.permalink);
 
   for (const activity of context.admin.listActivitiesAbout([named.href])) {
+    // Most of them answer this object rather than being it.
+    if (activity.objectId !== named.href) continue;
     const reply = replyFrom(activity);
     if (reply?.id !== named.href) continue;
     return documentNamed(context, reply.inReplyTo, depth + 1);

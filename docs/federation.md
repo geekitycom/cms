@@ -18,13 +18,14 @@ post's followers are that user's followers.
 Fedify's stores have defaults for a single process. Set `federation` to
 replace them when a site outgrows them:
 
-| Field                 | Default                                     | Meaning                                                                                                                                                                                                           |
-| --------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kv`                  | `MemoryKvStore`                             | Fedify's cache and idempotence store. Nothing that has to survive a restart lives in it.                                                                                                                          |
-| `queue`               | `SqliteMessageQueue` in `data/queue.sqlite` | The delivery and inbox queue. `null` means no queue: activities are handled and delivered inside the request that carried them, with no retry. See [The message queue](#the-message-queue).                       |
-| `allowPrivateAddress` | `false`                                     | Whether Fedify may fetch private and loopback addresses. Leave it off: turning it on removes an SSRF guard. It exists for tests.                                                                                  |
-| `deliveryTimeoutMs`   | `30000`                                     | How long one delivery POST is waited for before it is recorded as `failed`.                                                                                                                                       |
-| `citedReadWaitMs`     | `30000`                                     | How long a new post's `Create` waits for a page it cites that is still being read, so it goes out with the page's name. After that it goes out with the host form, and an `Update` follows once the page is read. |
+| Field                    | Default                                     | Meaning                                                                                                                                                                                                           |
+| ------------------------ | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kv`                     | `MemoryKvStore`                             | Fedify's cache and idempotence store. Nothing that has to survive a restart lives in it.                                                                                                                          |
+| `queue`                  | `SqliteMessageQueue` in `data/queue.sqlite` | The delivery and inbox queue. `null` means no queue: activities are handled and delivered inside the request that carried them, with no retry. See [The message queue](#the-message-queue).                       |
+| `allowPrivateAddress`    | `false`                                     | Whether Fedify may fetch private and loopback addresses. Leave it off: turning it on removes an SSRF guard. It exists for tests.                                                                                  |
+| `deliveryTimeoutMs`      | `30000`                                     | How long one delivery POST is waited for before it is recorded as `failed`.                                                                                                                                       |
+| `citedReadWaitMs`        | `30000`                                     | How long a new post's `Create` waits for a page it cites that is still being read, so it goes out with the page's name. After that it goes out with the host form, and an `Update` follows once the page is read. |
+| `inboxActivitiesPerHost` | `1000`                                      | How many activities one host may deliver in ten minutes. See [How much another server may deliver](#how-much-another-server-may-deliver).                                                                         |
 
 The CMS owns the followers, the inbox log and the refused notes. They are files
 the site publishes (decision-9):
@@ -46,13 +47,89 @@ same when they have the same id and the same actor. Two with no id are the same
 when they have the same type, actor and object. A note has one `Create` from its
 author, whatever the ids of the activities.
 
+A new activity is added at the end of the month's file and flushed to the disk
+before the site goes on. The rest of the file is not read or written, so the
+cost does not grow with the month. The site reads the log line by line, so a
+month can be of any size.
+
+A crash or a full disk can cut the last line short. A last line that has no
+newline after it and does not end in `}` is left out when the site starts, and
+the next activity of that month takes its place. White space and commas at the
+end do not count. The warning names the file and shows the start of the line.
+Any other line that is not JSON, such as a last line with a comma after the
+activity, stops the boot with an error that names the file and the line. The
+site never removes such a line.
+
 The files are in git beside the posts. An Eleventy build of the same content
 directory sees the followers as `federation.{username}.followers` and the log as
 `federation.inbox`.
 
 - A `Follow` appends to `followers.json`.
 - An `Undo(Follow)`, or an actor's own `Delete`, removes the entry.
-- A like, a boost, or a reply appends a line to the inbox log.
+- A like, a boost, or a reply of something here appends a line to the inbox log.
+
+### What the inbox log keeps
+
+The log keeps what has to do with this site. A relay, or a server that sends
+more than it was asked for, can deliver activities about other people's posts.
+They are answered 202 like the rest, and nothing is logged:
+
+- A `Like` or an `Announce` is logged when its object is this site's. That is
+  any URL at the site's own host, so a post that is unpublished or deleted
+  counts too. It is also a post that kept an id from another site, any id the
+  site has sent a `Delete` for, and a reply or a comment in a conversation here.
+- A `Create` is logged when its note answers something, quotes something of
+  this site's, or is addressed to or mentions somebody here. A `Create` that
+  names its note by id alone is logged too.
+- An `Undo` of a like or a boost is logged when the like or the boost was, or
+  would be. An `Undo` that names it by id alone is always logged, and does
+  nothing when there is no such like.
+- An account's `Delete` of itself is logged when the account follows a user here
+  or has an activity in the log. Servers send these for every account that is
+  deleted, and most are about accounts the site never dealt with. The follow
+  ends in either case. A `Delete` of a note is always logged.
+- An `Update` is not logged. It changes the words of the note it is about, or
+  waits for review.
+- Every other activity the inbox handles is logged.
+
+A reply can arrive before the reply it answers, so a reply to something the site
+does not know is kept until that arrives. The site keeps 2,000 of these. When
+there are more, it drops the oldest 500 or so from the log.
+
+An activity larger than 256 KiB as JSON is not logged whole. The site keeps the
+properties it reads: the ids, the types, the dates, what the note answers and
+quotes, the first ten addressees, and the note's URL, name and content. The limit
+is 262,144 bytes and covers the whole activity. A character takes one byte in
+English and three in most Asian scripts. When it is still too large, the content
+is cut short and ends in an ellipsis. The page and the comments feeds show the
+shortened reply, with the link to the original. A long article that answers a
+post here is therefore still a reply here. An activity whose ids alone are over
+the limit is not logged.
+
+### How much another server may deliver
+
+One host may deliver 1,000 activities in ten minutes. After that the site
+answers 429 with a `Retry-After` header until the ten minutes are over. Mastodon
+sends the activity again later, so a burst from it is delayed and not lost. Some
+servers do not try again after a 429, and an activity they send past the limit is
+lost. Set `inboxActivitiesPerHost` in the `federation` config to change the
+number.
+
+- The host is the one in the id of the account that sent the activity. An
+  activity counts after its signature is verified, so no server can use up what
+  another may send. A delivery that fails verification is refused with a 401 and
+  does not count.
+- The hosts under one domain, such as `a.example.com` and `b.example.com`, may
+  together deliver five times as many. The domain is the last two parts of the
+  name.
+- The personal inboxes, the shared inbox and a plugin's inboxes count together.
+  An activity delivered twice can count twice.
+- An activity with no `id` is answered before it is counted. Past the limit it
+  is dropped.
+- The counts are in memory, for at most 4,096 hosts, and start again when the
+  site does. The admin and the command line are not counted.
+
+### Whose activity it is
 
 After a delivery is verified, the site reads the sender's actor document for
 its inbox, name and picture. It uses the document only when its `id` is the
@@ -111,6 +188,8 @@ before it shows, and so may an edit. See
 Likes, boosts, quotes and new followers can each send users an email; see
 [Being told about one](comments.md#being-told-about-one).
 
+### Deliveries that are refused
+
 A delivery whose HTTP signature does not verify is answered 401 and is not
 logged in the inbox log. The server writes one warning for it instead. This
 applies to the personal inbox, the shared inbox, and a plugin's inbox, such as
@@ -145,8 +224,14 @@ signs its `Delete` with a key that is gone, so the key fetch returns 410. The
 server logs only the first refusal from a keyId in five minutes. After that
 window, one line gives the number of refusals it did not log.
 
+### The index and the keys
+
 Each write updates the SQLite index in the same step, behind a lock on the
-file, so the file and the index always agree. The `followers` and `ap_inbox`
+file, so the file and the index always agree. A command such as `geekity resend`
+is a process of its own, so the lock is a file beside the one it protects, such
+as `followers.json.lock`, and both processes keep to it. The followers, the
+quote approvals and the inbox log are flushed to the disk before a change
+counts, so a power cut leaves the old file or the new one. The `followers` and `ap_inbox`
 tables are only an index. Every boot empties them and reads them back from the
 files. You can therefore edit `followers.json` by hand and restart, and
 deleting the database loses nothing. A follower whose `actorId` or `inboxId` is
@@ -626,6 +711,13 @@ that user's posts. Each approval is served unsigned, as ActivityStreams JSON, at
 An `Undo` of the `QuoteRequest`, or a `Delete` of the quoting post, removes the
 approval. Its URL then answers 404. A new approval sends the
 [Quotes notice](comments.md#being-told-about-one).
+
+A `quotes.json` that is not valid is read as holding no approvals, with a warning
+in the server's output that names the file. The quotes it approved are not shown
+until it is fixed. Pages, feeds, follows and the other users' quotes are not
+affected. The server never writes over the damaged file. A new quote of that
+user's posts is therefore not approved, and an `Undo` or a `Delete` that arrives
+in the meantime does not remove an approval from it.
 
 Mastodon keeps the copy of a post it fetched first. A post federated before the
 quote policy existed cannot be quoted until its followers receive an `Update`.
