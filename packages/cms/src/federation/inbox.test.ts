@@ -741,6 +741,21 @@ describe('a delivery refused for its signature (TASK-427)', () => {
     ]);
   });
 
+  it('logs one line for an activity whose id has line breaks', async (t) => {
+    const instance = await site();
+    const sent = {
+      toJsonLd: async () => ({
+        ...((await follow().toJsonLd()) as object),
+        id: `${REMOTE_ACTOR}#a\nb`,
+      }),
+    };
+
+    const lines = await warnings(t, () => deliver(instance, sent, { unsigned: true }));
+
+    assert.equal(lines.length, 1);
+    assert.ok(lines[0]?.endsWith(` id=${REMOTE_ACTOR}#ab`), lines[0]);
+  });
+
   it('logs a key that 404s at the shared inbox', async (t) => {
     const instance = await site();
     const keyId = `${REMOTE_ORIGIN}/keys/gone#main-key`;

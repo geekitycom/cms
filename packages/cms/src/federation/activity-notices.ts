@@ -2,6 +2,7 @@ import type { Context } from '@fedify/fedify';
 import { Announce, Link, Object as APObject } from '@fedify/vocab';
 import type { Actor, Like, QuoteRequest } from '@fedify/vocab';
 
+import { firstWebUrl } from '../content/enclosure.ts';
 import { postLabel } from '../content/post-type.ts';
 import { sanitizeCommentHtml } from '../content/sanitize.ts';
 import { htmlToText } from '../content/search.ts';
@@ -100,7 +101,7 @@ export async function noticeQuote(
     action: 'quoted',
     post: quoted,
     text: words === '' ? undefined : words,
-    url: quote instanceof APObject ? (hrefOf(quote.url) ?? record.quote) : record.quote,
+    url: firstWebUrl(quote instanceof APObject ? hrefOf(quote.url) : undefined, record.quote),
   });
 }
 

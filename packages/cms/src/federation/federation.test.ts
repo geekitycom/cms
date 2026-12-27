@@ -925,7 +925,17 @@ describe('fetching remote documents', () => {
       privateKey,
     });
     await assert.rejects(signed(`https://${OWN_ADDRESS}/users/ada`), refused);
-    await assert.rejects(context.contextLoader(`https://${OWN_ADDRESS}/context`), refused);
+    assert.deepEqual(fetched, []);
+  });
+
+  it('answers a context it does not hold as the security one, without asking for it', async (t) => {
+    t.after(() => mock.restoreAll());
+    const { context, fetched } = loaders();
+
+    const { document } = await context.contextLoader(`https://${OTHER_ADDRESS}/context`);
+
+    const security = await context.contextLoader('https://w3id.org/security/v1');
+    assert.deepEqual(document, security.document);
     assert.deepEqual(fetched, []);
   });
 

@@ -120,6 +120,25 @@ describe('the inspect tools', () => {
     assert.deepEqual(withJson?.['activity'], { type: 'Like', actor: ALICE, object: POST_ID });
   });
 
+  it('list an activity about an address on this site with an invalid escape, with no post', async () => {
+    const site = await fixtureSite(box);
+    const about = `${BASE}/2026/03/%E0%A4%A/`;
+    site.admin.logInboxActivity({
+      activityId: 'https://mastodon.example/likes/2',
+      activityType: 'Like',
+      actorId: ALICE,
+      objectId: about,
+      json: JSON.stringify({ type: 'Like', actor: ALICE, object: about }),
+    });
+
+    const answer = await call(site, await inspectToken(site), 'inbox_search', { object: about });
+
+    assert.equal(answer.isError, false, answer.text);
+    const [row] = rows(answer, 'activities');
+    assert.equal(row?.['objectId'], about);
+    assert.equal(row['post'], null);
+  });
+
   it('show a post’s object as peers see it, every activity sent, and each delivery with its error', async () => {
     const answer = await call(cms, token, 'post_federation', { post: 'hello' });
     const { structured } = answer;

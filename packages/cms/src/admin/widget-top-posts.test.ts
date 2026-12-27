@@ -157,6 +157,16 @@ describe('the top posts widget (TASK-448)', () => {
     assert.match(html, /<a class="link" href="\/admin\/posts\/[^"]+">Echo<\/a>/);
   });
 
+  it('counts nothing for a like of an address on this site with an invalid escape', async () => {
+    const { cms, agent } = await site();
+    likes(cms, 'Alpha', 1);
+    cms.admin.logInboxActivity(
+      activity('Like', 'Bravo', { objectId: `${BASE}/2026/10/%E0%A4%A/` }),
+    );
+
+    assert.deepEqual(rows(await card(agent)), ['Alpha 1 1 like']);
+  });
+
   it('counts the dashboard’s period: 7 days by default, 30 days when asked (AC #1)', async () => {
     const { cms, agent } = await site();
     likes(cms, 'Alpha', 1);

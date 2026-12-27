@@ -15,6 +15,7 @@ import type {
 
 import { publicHost } from '../util/public-address.ts';
 import type { HostLookup } from '../util/public-address.ts';
+import { heldContexts } from './contexts.ts';
 
 type LoaderFactories = Required<
   Pick<
@@ -26,12 +27,13 @@ type LoaderFactories = Required<
 const SPEC_PREFIX = ['_fedify', 'httpMessageSignaturesSpec'] as const;
 
 /**
- * Fedify's own loaders, as it builds them by default, with each URL's host
+ * Fedify's own document loaders, as it builds them by default, with each URL's host
  * first checked by {@link publicHost} through `lookup`, so the addresses an
  * operator denied are refused as well as the private ones Fedify knows.
  *
  * Only the URL a loader is handed is checked this way: a redirect it follows
- * is checked by Fedify alone.
+ * is checked by Fedify alone. JSON-LD contexts are never fetched; see
+ * {@link heldContexts}.
  */
 export function publicLoaders(lookup: HostLookup, kv: KvStore): LoaderFactories {
   const guard =
@@ -54,18 +56,14 @@ export function publicLoaders(lookup: HostLookup, kv: KvStore): LoaderFactories 
     },
   };
 
-  const cached =
-    (kind: 'object' | 'context'): LoaderFactories['documentLoaderFactory'] =>
-    (options) =>
+  return {
+    documentLoaderFactory: (options) =>
       kvCache({
         loader: guard(getDocumentLoader({ ...options, allowPrivateAddress: false })),
         kv,
-        kind,
-      });
-
-  return {
-    documentLoaderFactory: cached('object'),
-    contextLoaderFactory: cached('context'),
+        kind: 'object',
+      }),
+    contextLoaderFactory: () => heldContexts,
     authenticatedDocumentLoaderFactory: (identity, options) =>
       guard(
         getAuthenticatedDocumentLoader(identity, {

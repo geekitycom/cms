@@ -482,6 +482,65 @@ describe('recent inbox activity', () => {
     assert.doesNotMatch(html, />delivered</, 'no delivered label');
     assert.doesNotMatch(html, />fetched</, 'no fetched label');
   });
+
+  for (const type of ['Like', 'Announce', 'Create'] as const) {
+    it(`lists a ${type} about an address on this site with an invalid escape`, async () => {
+      const cms = await federatedSite();
+      const agent = await signedIn(cms);
+      const note = `${REMOTE_ORIGIN}/notes/1`;
+      const about = `${BASE_URL}/2026/10/%E0%A4%A/`;
+      cms.admin.logInboxActivity({
+        activityId: `${REMOTE_ORIGIN}/activities/1`,
+        activityType: type,
+        actorId: REMOTE_ACTOR,
+        objectId: type === 'Create' ? note : about,
+        json: JSON.stringify({
+          type,
+          object: type === 'Create' ? { id: note, type: 'Note', inReplyTo: about } : about,
+        }),
+      });
+
+      const row = rowAbout(await federationScreen(agent), REMOTE_ACTOR);
+
+      assert.match(row, /something of ours/, 'the row names no post');
+    });
+  }
+
+  for (const { name, note, link } of [
+    {
+      name: 'a url of another scheme by its id',
+      note: { id: `${REMOTE_ORIGIN}/notes/1`, url: 'example-app:open' },
+      link: `${REMOTE_ORIGIN}/notes/1`,
+    },
+    {
+      name: 'neither a web url nor a web id to nothing',
+      note: { id: 'example-app:note', url: 'example-app:open' },
+      link: null,
+    },
+  ]) {
+    it(`links a reply with ${name}`, async () => {
+      const cms = await federatedSite();
+      const agent = await signedIn(cms);
+      cms.admin.logInboxActivity({
+        activityId: `${REMOTE_ORIGIN}/activities/1`,
+        activityType: 'Create',
+        actorId: REMOTE_ACTOR,
+        objectId: note.id,
+        json: JSON.stringify({
+          type: 'Create',
+          object: { ...note, type: 'Note', inReplyTo: HELLO_WORLD },
+        }),
+      });
+
+      const row = rowAbout(await federationScreen(agent), REMOTE_ACTOR);
+
+      assert.match(row, /replied/);
+      assert.deepEqual(
+        [...row.matchAll(/href="([^"]*)"/g)].map(([, href]) => href),
+        link === null ? [REMOTE_ACTOR] : [REMOTE_ACTOR, link],
+      );
+    });
+  }
 });
 
 describe('per-post delivery status', () => {
@@ -1156,6 +1215,17 @@ describe('the post a logged id names (TASK-417)', () => {
     assert.equal(post(`${MIGRATED}&v=2`)?.slug, 'old-news');
     assert.equal(post(MIGRATED)?.slug, 'old-news');
     assert.equal(post(`${MIGRATED}&v=3`), null);
+  });
+
+  it('answers none for an address on this site with an invalid escape', async () => {
+    const post = localPosts(
+      await posts(),
+      BASE_URL,
+      { deleted: [], reissued: {} },
+      () => undefined,
+    );
+
+    assert.equal(post(`${BASE_URL}/2026/10/%E0%A4%A/`), null);
   });
 });
 

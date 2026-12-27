@@ -495,7 +495,12 @@ export function openInboxStore(
       ORDER BY received_at DESC, id DESC
       LIMIT ? OFFSET ?
     `),
-
+    activitiesAbout: db.prepare(`
+      SELECT * FROM ap_inbox
+      WHERE object_id IN (SELECT value FROM json_each(:objectIds))
+        OR in_reply_to IN (SELECT value FROM json_each(:objectIds))
+      ORDER BY id ASC
+    `),
     repliesByKey: db.prepare(`
       SELECT * FROM ap_inbox WHERE ${IS_REPLY} AND reply_key = ? ORDER BY received_at, id
     `),
@@ -724,22 +729,9 @@ export function openInboxStore(
 
     listActivitiesAbout(objectIds) {
       if (objectIds.length === 0) return [];
-
-      // Prepared here rather than beside the others because the number of
-      // placeholders is the number of ids: a conversation asks about the post,
-      // then about the notes that answered it, and neither count is known when
-      // the statements are built.
-      const placeholders = objectIds.map(() => '?').join(', ');
-      return allRows(
-        db.prepare(
-          `SELECT * FROM ap_inbox
-           WHERE object_id IN (${placeholders}) OR in_reply_to IN (${placeholders})
-           ORDER BY id ASC`,
-        ),
-        toInboxActivity,
-        ...objectIds,
-        ...objectIds,
-      );
+      return statements.activitiesAbout
+        .all({ objectIds: JSON.stringify(objectIds) })
+        .map(toInboxActivity);
     },
 
     listRepliesByKey(key) {

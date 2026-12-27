@@ -139,6 +139,12 @@ export function isWebUrl(value: string): boolean {
   }
 }
 
+export function firstWebUrl(
+  ...candidates: readonly (string | null | undefined)[]
+): string | undefined {
+  return candidates.find((value): value is string => typeof value === 'string' && isWebUrl(value));
+}
+
 /** Whether a value is a site-relative URL under `/uploads/` that cannot climb out of it. */
 export function isUploadUrl(value: string): boolean {
   return (

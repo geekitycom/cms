@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import type { InboxRefusalReason } from '../plugin.ts';
-import { createInboxRefusals, REFUSAL_LOG_WINDOW_MS } from './refusals.ts';
+import { createInboxRefusals, REFUSAL_LOG_MAX_SENDERS, REFUSAL_LOG_WINDOW_MS } from './refusals.ts';
 
 const NOW = new Date('2026-10-19T12:00:00.000Z');
 const KEY = 'https://remote.example/users/ada#main-key';
@@ -130,5 +130,116 @@ describe('a burst of refusals from one keyId', () => {
     refusals.refused(inboxPost(), DELETE, { type: 'invalidSignature', keyId: new URL(`${KEY}2`) });
 
     assert.equal(lines.length, 2);
+  });
+});
+
+describe('the values of a refused activity', () => {
+  // eslint-disable-next-line no-control-regex -- matching control characters is the point
+  const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202e]/;
+  const unsigned: InboxRefusalReason = { type: 'noSignature' };
+
+  for (const field of ['id', 'type', 'actor']) {
+    it(`gives one line when the ${field} has line breaks and escapes`, () => {
+      const { lines, refusals } = harness();
+
+      refusals.refused(
+        inboxPost(),
+        { ...DELETE, [field]: 'before\r\nafter\u001b[0m\u2028\u202eend' },
+        unsigned,
+      );
+
+      assert.equal(lines.length, 1);
+      assert.doesNotMatch(lines[0] ?? '', UNPRINTABLE);
+      assert.match(lines[0] ?? '', new RegExp(`${field}=beforeafter\\[0mend`));
+    });
+  }
+
+  it('cuts every long value', () => {
+    const long = 'a'.repeat(50_000);
+    const { lines, refusals } = harness();
+
+    refusals.refused(
+      new Request(`https://blog.example/${long}/inbox/`, { method: 'POST' }),
+      { id: long, type: long, actor: long },
+      {
+        type: 'keyFetchError',
+        keyId: new URL(`https://remote.example/${long}`),
+        result: { error: new TypeError(`${long}\n${long}`) },
+      },
+    );
+
+    assert.equal(lines.length, 1);
+    assert.doesNotMatch(lines[0] ?? '', UNPRINTABLE);
+    assert.ok((lines[0] ?? '').length < 2000, `${String(lines[0]?.length)} characters`);
+  });
+
+  it('gives a created time no date can hold as it was sent', () => {
+    const { lines, refusals } = harness();
+
+    refusals.refused(
+      new Request('https://blog.example/inbox/', {
+        method: 'POST',
+        headers: { 'signature-input': 'sig1=("@method");created=99999999999999999' },
+      }),
+      DELETE,
+      invalid,
+    );
+
+    assert.match(lines[0] ?? '', /: date out of range \(created 99999999999999999\);/);
+  });
+});
+
+describe('refusals from many senders in one window', () => {
+  it('logs a bounded number of lines, and counts the senders past the limit', (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: NOW });
+    const lines: string[] = [];
+    const refusals = createInboxRefusals({
+      now: () => new Date(),
+      warn: (line) => lines.push(line),
+    });
+
+    for (let index = 0; index < REFUSAL_LOG_MAX_SENDERS + 500; index += 1) {
+      const actor = `https://remote.example/users/${String(index)}`;
+      refusals.refused(inboxPost(), { ...DELETE, actor }, { type: 'noSignature' });
+    }
+    assert.equal(lines.length, REFUSAL_LOG_MAX_SENDERS + 1);
+    assert.match(lines.at(-1) ?? '', /^Refused inbox POSTs from more than 1000 senders/);
+
+    t.mock.timers.tick(REFUSAL_LOG_WINDOW_MS);
+    assert.deepEqual(lines.slice(REFUSAL_LOG_MAX_SENDERS + 1), [
+      `Suppressed 500 more inbox refusals for other senders after the one logged at ${NOW.toISOString()}`,
+    ]);
+
+    refusals.refused(inboxPost(), DELETE, { type: 'noSignature' });
+    assert.match(lines.at(-1) ?? '', /^Refused an inbox POST/);
+  });
+});
+
+describe('a window that ends with no later refusal', () => {
+  it('logs each count when its own window is over', (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: NOW });
+    const lines: string[] = [];
+    const refusals = createInboxRefusals({
+      now: () => new Date(),
+      warn: (line) => lines.push(line),
+    });
+    const other: InboxRefusalReason = { type: 'invalidSignature', keyId: new URL(`${KEY}2`) };
+
+    refusals.refused(inboxPost(), DELETE, invalid);
+    refusals.refused(inboxPost(), DELETE, invalid);
+    t.mock.timers.tick(60_000);
+    refusals.refused(inboxPost(), DELETE, other);
+    refusals.refused(inboxPost(), DELETE, other);
+    refusals.refused(inboxPost(), DELETE, other);
+    assert.equal(lines.length, 2);
+
+    t.mock.timers.tick(REFUSAL_LOG_WINDOW_MS - 60_000);
+    assert.deepEqual(lines.slice(2), [
+      `Suppressed 1 more inbox refusals for keyId=${KEY} after the one logged at ${NOW.toISOString()}`,
+    ]);
+
+    t.mock.timers.tick(60_000);
+    assert.match(lines[3] ?? '', /^Suppressed 2 more inbox refusals for keyId=.*main-key2 /);
+    assert.equal(lines.length, 4);
   });
 });
