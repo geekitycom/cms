@@ -71,6 +71,9 @@ let heardHanging: (() => void) | undefined;
 const hangingReleases = new Map<string, (response: Response) => void>();
 
 const original = globalThis.fetch;
+/** The signals of the fetches that hang. */
+const held = new Set<AbortSignal>();
+
 before(() => {
   globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
     const request = new Request(input, init);
@@ -80,9 +83,10 @@ before(() => {
       heardHanging?.();
       return new Promise<Response>((resolve, reject) => {
         hangingReleases.set(request.url, resolve);
-        request.signal.addEventListener('abort', () => reject(new Error('aborted')), {
-          once: true,
-        });
+        // A request's own signal can be garbage-collected before it aborts.
+        const signal = init?.signal ?? request.signal;
+        held.add(signal);
+        signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
       });
     }
     return Promise.resolve(web[request.url]?.() ?? new Response('missing', { status: 404 }));
@@ -99,6 +103,7 @@ afterEach(() => {
   web = {};
   hanging = new Set();
   hangingReleases.clear();
+  held.clear();
 });
 
 /** A picture of one colour, `width` by `height`, in `format`. */
@@ -527,8 +532,7 @@ describe('a sweep that is still running', () => {
     const file = path.join(dataFolder(dataDir, AVATARS), cachedFileFor(fresh));
     assert.ok(existsSync(file));
 
-    for (const release of hangingReleases.values())
-      release(new Response('missing', { status: 404 }));
+    releaseAll();
     await sweeping;
     await cms.avatars.settled();
 
@@ -590,7 +594,9 @@ function whenHanging(): Promise<void> {
   });
 }
 
+/** Answer the fetches that hang, and let the ones that follow be answered at once. */
 function releaseAll(): void {
+  hanging = new Set();
   for (const release of hangingReleases.values()) release(new Response('missing', { status: 404 }));
   hangingReleases.clear();
 }
