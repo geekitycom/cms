@@ -137,6 +137,30 @@ describe('a reply logged before the site can decide about it', () => {
   });
 });
 
+describe('a reply decided while its post is deleted for good', () => {
+  it('is not stored, and waits for a post at that address', async (t) => {
+    const box = await site('hold');
+    const { admin, store } = box.cms;
+    const post = store.getByPermalink(PERMALINK);
+    assert.ok(post !== undefined);
+    const undecided = admin.listUndecidedRepliesTo.bind(admin);
+    // Asked once the post of the reply is known and before the reply is stored.
+    t.mock.method(admin, 'listUndecidedRepliesTo', (targets: readonly string[]) => {
+      store.removeForGood(post);
+      return undecided(targets);
+    });
+    await reply(box, EVE, 1, 'Too late.');
+    assert.deepEqual(comments(box), []);
+    await assert.rejects(readFile(commentsFile(box.contentDir, PERMALINK)), { code: 'ENOENT' });
+
+    t.mock.restoreAll();
+    store.upsert(post);
+    await addPost(box.contentDir, 'one-more.md', postFile('One more', NOT_YET));
+    await box.cms.sync();
+    assert.deepEqual(pending(box), ['Too late.']);
+  });
+});
+
 describe('replies that arrive together', () => {
   it('all wait when a stranger sends them', async () => {
     const box = await site();
@@ -352,6 +376,7 @@ describe('what a decision costs', () => {
       const box = await withLines(earlier, {});
       const review = createReplyReview({
         admin: box.cms.admin,
+        store: box.cms.store,
         config: box.cms.config,
         settings: box.cms.settings,
         conversation: { documentOf: () => box.cms.store.getByPermalink(PERMALINK) },
@@ -435,6 +460,7 @@ describe('what a decision costs', () => {
     const { admin, config, settings, notifications, store, webmentions } = box.cms;
     const review = createReplyReview({
       admin,
+      store,
       config,
       refusedIn: [],
       deletedWithLines: [],

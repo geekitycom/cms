@@ -108,6 +108,37 @@ async function assertGone(box: Site): Promise<void> {
 
 const waiting = (box: Site) => box.cms.admin.listComments({ status: 'pending' });
 
+it('queues an edit of an approved reply while its post is out of the index', async () => {
+  const box = await approvedByModerator(REPLY);
+  box.cms.store.clear();
+  await REPLY.edit(box, NEW);
+  await box.cms.sync();
+
+  await assertSays(box, FIRST, NEW);
+  assert.equal(waiting(box).length, 1);
+  await moderate(box, 'approve', NEW);
+  await assertSays(box, NEW, FIRST);
+});
+
+it('stores no edit of a reply whose post is deleted for good meanwhile', async (t) => {
+  const box = await shownFromLog(REPLY);
+  const { admin, store } = box.cms;
+  const post = store.getByPermalink(PERMALINK);
+  assert.ok(post !== undefined);
+  const editsOf = admin.listEditsOf.bind(admin);
+  // Asked once the post is known and before the edit is stored.
+  t.mock.method(admin, 'listEditsOf', (noteId: string) => {
+    store.removeForGood(post);
+    return editsOf(noteId);
+  });
+  await REPLY.edit(box, NEW);
+  assert.deepEqual(comments(box), []);
+  assert.deepEqual(
+    logged(box, noteId(ADA, 1)).map(({ review }) => review),
+    ['waiting'],
+  );
+});
+
 for (const [name, kind] of Object.entries(KINDS)) {
   for (const [state, shown] of Object.entries(STATES)) {
     describe(`an edit of a ${name} ${state}, when every reply waits`, () => {

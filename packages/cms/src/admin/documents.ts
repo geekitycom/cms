@@ -188,6 +188,17 @@ export function documentEditorPath(
   return `${address}?${new URLSearchParams({ path: document.path }).toString()}`;
 }
 
+/**
+ * Where trashed documents are deleted for good: the one at `path`, or with no
+ * path every one of the kind.
+ */
+export function deleteTrashedPath(
+  kind: DocumentScreens,
+  query: { path?: string; return?: string } = {},
+): string {
+  return withQuery(`${kind.basePath}/trash/delete`, query);
+}
+
 /** The URL of the editor for a document that does not exist yet. */
 export function newEditorPath(kind: DocumentScreens): string {
   return `${kind.basePath}/new`;
@@ -272,6 +283,7 @@ export function mountDocumentScreens(
       offset,
     });
     const rows = found.slice(0, DOCUMENTS_PER_PAGE);
+    const returnUrl = listingUrl(kind, filter, pageNumber);
 
     return render(c, ADMIN_TEMPLATES.documentList, {
       section: kind.section,
@@ -280,12 +292,13 @@ export function mountDocumentScreens(
       filter,
       filters: filterTabs(kind, filter),
       documents: rows.map((document) =>
-        listRow(kind, document, c.var.store.now(), pageRole(kind, document, c), (url) =>
+        listRow(kind, document, c.var.store.now(), pageRole(kind, document, c), returnUrl, (url) =>
           c.var.replyContexts.held(url, c.var.siteAtRequestStart),
         ),
       ),
       newUrl: newEditorPath(kind),
-      returnUrl: listingUrl(kind, filter, pageNumber),
+      returnUrl,
+      emptyTrashUrl: filter === 'trash' && rows.length > 0 ? deleteTrashedPath(kind) : undefined,
       page: pageNumber,
       previousUrl: pageNumber > 1 ? listingUrl(kind, filter, pageNumber - 1) : undefined,
       nextUrl: found.length > rows.length ? listingUrl(kind, filter, pageNumber + 1) : undefined,
@@ -979,7 +992,7 @@ interface EditorAction {
   label: string;
 }
 
-const PLURAL_NOUNS: Readonly<Record<DocumentType, string>> = {
+export const PLURAL_NOUNS: Readonly<Record<DocumentType, string>> = {
   post: 'posts',
   page: 'pages',
   wiki: 'wiki pages',
@@ -1142,6 +1155,7 @@ async function editorModel(
       timezone,
     }),
     viewUrl: document !== undefined && isServed(document, now) ? document.permalink : undefined,
+    deleteUrl: trashed ? deleteTrashedPath(kind, { path: document.path }) : undefined,
     mentions:
       kind.aliased && document !== undefined && !trashed
         ? mentionsPanel(c, kind, document)
@@ -1348,6 +1362,7 @@ export interface DocumentRow {
   editUrl: string;
   /** Its public URL, or `undefined` when the public site would not serve it. */
   viewUrl: string | undefined;
+  deleteUrl: string | undefined;
   /**
    * What this page is to the site besides a page — Front Page, Posts Page —
    * or `undefined` for every other row.
@@ -1382,6 +1397,7 @@ function listRow(
   document: Document,
   now: Date,
   role: string | undefined,
+  returnUrl: string,
   cited: CitedPageReader,
 ): DocumentRow {
   const isPublic = isServed(document, now);
@@ -1402,6 +1418,9 @@ function listRow(
     hidden: typeof visibilityOf(document) !== 'string',
     editUrl: documentEditorPath(kind, document),
     viewUrl: isPublic ? document.permalink : undefined,
+    deleteUrl: isTrashedPath(document.path)
+      ? deleteTrashedPath(kind, { path: document.path, return: returnUrl })
+      : undefined,
     role,
   };
 }

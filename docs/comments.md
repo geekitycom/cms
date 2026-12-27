@@ -46,6 +46,12 @@ another post has the old permalink by then, the comments there stay with that
 post, unless it is in the trash. If you rename a post's file and change its
 permalink outside the admin, add the old permalink to `redirect_from`.
 
+When a document is [deleted from the trash permanently](admin.md#the-trash),
+both files for its permalink are deleted, and both files for each address in
+its `redirect_from`. The files for an address that another document has or used
+to have are kept. A file from an earlier version that names no post, and that
+the server could not match to one, is also kept.
+
 Earlier versions named both files after the post's slug, so two posts with the
 same slug shared a file. The next boot renames each file after the permalink of
 its post, and logs how many it renamed. It sorts the comments in a shared file

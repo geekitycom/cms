@@ -30,6 +30,7 @@ import {
 } from '../site/admin-paths.ts';
 import { credentialProblem, MAXIMUM_USERNAME_LENGTH } from './credentials.ts';
 import {
+  DOCUMENT_SCREENS,
   editorPath,
   mountDocumentScreens,
   newEditorPath,
@@ -76,6 +77,7 @@ import { mountPluginsScreen, pluginScreens } from './plugins.ts';
 import type { SignInThrottle } from '../web/throttle.ts';
 import { mountUploads, uploadBodyLimit, uploadTooLarge, UPLOADS_PATH } from './uploads.ts';
 import { readWithin } from '../webmention/fetch-public.ts';
+import { mountTrashDelete } from './trash-delete.ts';
 import { mountUsers } from './users.ts';
 import { createConfirmPassword } from './confirm-password.ts';
 import { mountWritingGoals } from './writing-goals.ts';
@@ -334,6 +336,7 @@ export function mountAdmin(app: Hono<GeekityEnv>): void {
   mountDocumentScreens(app, { kind: POST_SCREENS, render });
   mountDocumentScreens(app, { kind: PAGE_SCREENS, render });
   mountDocumentScreens(app, { kind: WIKI_SCREENS, render });
+  for (const kind of Object.values(DOCUMENT_SCREENS)) mountTrashDelete(app, { kind, render });
 
   // The terms themselves: what is in use, and the three things — rename,
   // merge, delete — that rewrite every file carrying one.

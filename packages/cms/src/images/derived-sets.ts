@@ -144,16 +144,16 @@ export async function settleDerivedSets(dataDir: string): Promise<void> {
 }
 
 /**
- * Take every set derived from one upload away: wait for the derivations
- * writing into its directory, forget what they settled, then remove it.
+ * Take away every set derived into one directory: wait for the derivations
+ * writing into it, forget what they settled, then remove it.
  */
-export async function forgetDerivedSets(upload: Upload): Promise<void> {
-  await waitUnder(upload.directory);
-  const inside = upload.directory + path.sep;
+export async function forgetDerivedSets({ directory }: Pick<Upload, 'directory'>): Promise<void> {
+  await waitUnder(directory);
+  const inside = directory + path.sep;
   for (const sidecar of settled.keys()) {
     if (sidecar.startsWith(inside)) settled.delete(sidecar);
   }
-  await rm(upload.directory, { recursive: true, force: true });
+  await rm(directory, { recursive: true, force: true });
 }
 
 async function waitUnder(directory: string): Promise<void> {

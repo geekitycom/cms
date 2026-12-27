@@ -815,7 +815,8 @@ the trash (TASK-195). It says `This content has been deleted.` under a
 `Deleted` kicker and links home and to the search. The context is the 404's:
 `title`, `url` and `page.url`, and nothing from the deleted document. Its `.md`
 and `.json` representations also answer 410. A trashed draft was never public,
-so its URL answers 404 instead.
+so its URL answers 404 instead. After the document is deleted from the trash
+permanently, its URL answers 404 too.
 
 `layouts/500.njk` is the page a request gets when the server fails while it
 answers the request (TASK-129). It says `Something went wrong.` in an

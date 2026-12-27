@@ -117,6 +117,15 @@ export function withDocumentWrites<T>(contentDir: string, task: () => Promise<T>
 }
 
 /**
+ * Keep an index rebuild, during which documents are missing from the index,
+ * apart from a task that deletes what it finds no document for. Taken before
+ * {@link withDocumentWrites}, never inside it.
+ */
+export function withWholeIndex<T>(contentDir: string, task: () => Promise<T>): Promise<T> {
+  return withFileLock(path.join(contentDir, '.index-rebuild'), task);
+}
+
+/**
  * The admin's write path: serialize, write the file atomically, then
  * update the index directly rather than waiting for the watcher.
  *

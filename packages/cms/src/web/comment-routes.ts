@@ -94,7 +94,7 @@ export function mountComments(app: Hono<GeekityEnv>): void {
 
     const document = commentedDocument(store, form.post);
     if (document === undefined) {
-      return c.text('There is no such post to comment on.', 404);
+      return noSuchPost(c);
     }
     if (document === 'ambiguous') {
       return c.text(
@@ -136,6 +136,7 @@ export function mountComments(app: Hono<GeekityEnv>): void {
 
     const outcome = await submitComment({
       records: { admin, contentDir: config.contentDir, dataDir: config.dataDir },
+      posts: store,
       document,
       cited: (url) => c.var.replyContexts.held(url, c.var.siteAtRequestStart),
       form,
@@ -176,8 +177,13 @@ export function mountComments(app: Hono<GeekityEnv>): void {
       // successful post — which is the point.
       return c.redirect(`${document.permalink}?${COMMENT_NOTICE_PARAM}=pending#respond`, 303);
     }
+    if (refusal.kind === 'no-post') return noSuchPost(c);
     return refusedPage(c, document, viewer, form, refusal, now);
   });
+}
+
+function noSuchPost(c: Context<GeekityEnv>): Response {
+  return c.text('There is no such post to comment on.', 404);
 }
 
 /**

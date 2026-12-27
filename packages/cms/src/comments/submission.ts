@@ -17,7 +17,7 @@ import { absoluteUrl } from '../util/url.ts';
 import { renderCommentMarkdown } from './markdown.ts';
 import { intakeComment } from './intake.ts';
 import type { CommentNotices, ProposedComment } from './intake.ts';
-import type { CommentRecords } from './records.ts';
+import type { CommentRecords, DeletedPosts } from './records.ts';
 
 /**
  * What happens between somebody pressing Post and a proposed comment.
@@ -171,7 +171,9 @@ export type CommentRefusal =
   /** This address has posted enough for now. `retryAfter` is in seconds. */
   | { kind: 'rate-limited'; retryAfter: number }
   /** A checker said to throw it away. */
-  | { kind: 'discarded' };
+  | { kind: 'discarded' }
+  /** The post was deleted for good while the comment was being checked. */
+  | { kind: 'no-post' };
 
 /** What became of a submission. */
 export type CommentOutcome =
@@ -181,6 +183,7 @@ export type CommentOutcome =
 export interface SubmitCommentOptions {
   /** The files and the index a stored comment goes into. */
   records: CommentRecords;
+  posts: DeletedPosts;
   /** The post being commented on. */
   document: Document;
   cited: CitedPageReader;
@@ -284,6 +287,7 @@ export async function submitComment(options: SubmitCommentOptions): Promise<Comm
 
   const outcome = await intakeComment({
     records,
+    posts: options.posts,
     origin: 'form',
     comment: proposed,
     post: {
@@ -301,9 +305,8 @@ export async function submitComment(options: SubmitCommentOptions): Promise<Comm
     referrer: options.referrer,
   });
 
-  return outcome.kind === 'stored'
-    ? { kind: 'stored', comment: outcome.comment }
-    : refused({ kind: 'discarded' });
+  if (outcome.kind === 'stored') return { kind: 'stored', comment: outcome.comment };
+  return refused({ kind: outcome.kind === 'no-post' ? 'no-post' : 'discarded' });
 }
 
 /**

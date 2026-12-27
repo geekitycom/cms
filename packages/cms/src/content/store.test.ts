@@ -162,6 +162,59 @@ describe('upsert and get', () => {
   });
 });
 
+describe('an address deleted for good', () => {
+  const PERMALINK = '/2026/09/hello-world/';
+  const FORMER = '/2026/09/hello/';
+
+  it('is so until a document takes it, by its permalink or its redirects', async () => {
+    const index = await store();
+    const one = post({ redirectFrom: [FORMER] });
+    index.upsert(one);
+
+    index.removeForGood(one);
+    assert.ok(index.isDeletedForGood(PERMALINK));
+    assert.ok(index.isDeletedForGood(FORMER));
+    index.clear();
+    assert.ok(index.isDeletedForGood(PERMALINK), 'after a rebuild');
+
+    index.upsert(post({ permalink: '/new/', redirectFrom: [PERMALINK] }));
+    index.clear();
+    assert.ok(!index.isDeletedForGood(PERMALINK));
+    assert.ok(index.isDeletedForGood(FORMER));
+  });
+
+  it('is not one whose row a save or a rebuild took out, nor one another document had', async () => {
+    const index = await store();
+    const one = post();
+    index.upsert(one);
+    index.remove(one.path);
+    assert.ok(!index.isDeletedForGood(PERMALINK), 'removed');
+    index.upsert(one);
+    index.clear();
+    assert.ok(!index.isDeletedForGood(PERMALINK), 'cleared');
+
+    index.upsert(post({ path: 'posts/b.md', permalink: '/b/', redirectFrom: [PERMALINK] }));
+    index.removeForGood(one);
+    assert.ok(!index.isDeletedForGood(PERMALINK), 'held by another');
+  });
+});
+
+describe('an address deleted for good', () => {
+  it('is in use again when another process indexes a document there', async () => {
+    const dir = await dataDir();
+    const index = openContentStore({ dataDir: dir });
+    const other = openContentStore({ dataDir: dir });
+    openStores.push(index, other);
+    const one = post();
+    index.upsert(one);
+    index.removeForGood(one);
+    assert.ok(index.isDeletedForGood(one.permalink));
+
+    other.upsert(one);
+    assert.ok(!index.isDeletedForGood(one.permalink));
+  });
+});
+
 describe('migrations', () => {
   it('are idempotent: reopening the same data dir keeps the rows and the schema', async () => {
     const dir = await dataDir();

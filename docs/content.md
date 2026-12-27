@@ -220,7 +220,9 @@ The file-first design (decision-9) gives up one more thing. If a post's **file
 is gone entirely**, the server can no longer withdraw it from followers'
 timelines, because the permalink a `Delete` names was in the file. Trashing a
 post in the admin keeps the file under `_trash/`, so the normal way to
-unpublish a post still sends the `Delete`.
+unpublish a post still sends the `Delete`. Deleting it from the trash
+permanently removes the file. A `Delete` that is already queued is still sent,
+but it cannot be sent again. See [The trash](admin.md#the-trash).
 
 ### A database this version will not open
 

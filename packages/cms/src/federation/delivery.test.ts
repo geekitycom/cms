@@ -521,6 +521,16 @@ async function publishNewPost(
   });
 }
 
+async function deleteTrashed(agent: Browser): Promise<string> {
+  const html = await (await agent.get('/admin/posts/trash/delete')).text();
+  const response = await agent.post('/admin/posts/trash/delete', {
+    csrf_token: csrfField(html) ?? '',
+    item: field(html, 'item') ?? '',
+  });
+  assert.equal(response.status, 303);
+  return html;
+}
+
 /** The value of a form field in a rendered editor. */
 function field(html: string, name: string): string | undefined {
   return new RegExp(`name="${name}"[^>]*value="([^"]*)"`).exec(html)?.[1];
@@ -1076,6 +1086,29 @@ describe('the queue in data/queue.sqlite (TASK-379)', () => {
 
     const create = await waitForDelivery('Create');
     assert.equal(create.url, REMOTE_SHARED_INBOX);
+  });
+
+  it('still sends the one Delete queued for a trashed post whose file is then deleted for good', async () => {
+    const queued = await site({ queued: true });
+    const agent = signedInAs(queued.cms, ADA);
+    await publishNewPost(agent);
+    await queued.cms.delivery.settled();
+    await submitEditor(agent, '/admin/posts/hello-world', { action: 'trash', return: '' });
+    const confirmation = await deleteTrashed(agent);
+    assert.match(
+      confirmation,
+      /A server that still has a copy can no longer be asked to remove it\./,
+    );
+    await queued.cms.delivery.settled();
+    assert.equal(queued.cms.store.counts().trashed, 0);
+    await queued.cms.close();
+    assert.deepEqual(deliveries, [], 'a CMS that never served took nothing from the queue');
+    assert.equal(queuedMessages(queued.dataDir).length, 2, 'the Create and one Delete');
+
+    await nextCms(queued).serve();
+
+    const sent = await waitForDelivery('Delete');
+    assert.equal(sent.url, REMOTE_SHARED_INBOX);
   });
 
   it('sends a delivery whose ordering key a worker killed mid-send still holds a lock for', async () => {
@@ -2025,6 +2058,30 @@ describe('a post that comes back after its Delete (TASK-417)', () => {
     assert.equal(object['id'], `${PERMALINK_ID}?v=2`);
     assert.equal(object['url'], PERMALINK_ID, 'the page is where it was');
     assert.equal((creates[0] as Delivery).body['id'], `${PERMALINK_ID}?v=2#create`);
+  });
+
+  it('sends no second Delete when the trashed post is deleted for good, and never reuses its id', async () => {
+    const { cms } = await site();
+    const agent = signedInAs(cms, ADA);
+    await publishNewPost(agent);
+    await submitEditor(agent, '/admin/posts/hello-world', { action: 'trash', return: '' });
+    await cms.delivery.settled();
+    const read = () =>
+      cms.app.request('/2026/03/hello-world/', {
+        headers: { accept: 'application/activity+json' },
+      });
+    assert.equal((await read()).status, 410);
+    deliveries.length = 0;
+
+    await deleteTrashed(agent);
+    await cms.delivery.settled();
+
+    assert.deepEqual(deliveries, []);
+    assert.equal((await read()).status, 404);
+
+    await publishNewPost(agent, { title: 'Another' });
+    await cms.delivery.settled();
+    assert.equal(objectOf(delivered('Create')[0])['id'], `${PERMALINK_ID}?v=2`);
   });
 
   /** Post A announced and trashed, then a live post B announced at A's permalink. */

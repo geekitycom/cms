@@ -547,6 +547,9 @@
           {% if viewUrl %}
             {{ buttonLink('View', viewUrl, style='ghost') }}
           {% endif %}
+          {% if deleteUrl %}
+            {{ buttonLink('Delete permanently', deleteUrl, color='error', style='ghost') }}
+          {% endif %}
         {% endcall %}
 
         {{ field.checkbox('editor-draft', 'draft', 'Draft', checked=form.draft) }}

@@ -50,11 +50,22 @@ export interface DocumentLookup {
    * The document a URL resolves to, or `undefined`.
    *
    * Permalinks are unique among live documents only: a trashed document keeps
-   * its URL so that it can answer 410 Gone, until a live one takes
-   * the URL over. The live document wins; a trashed one answers only when
-   * nothing live holds the URL.
+   * its URL so that it can answer 410 Gone, until a live one takes the URL
+   * over or the trashed one is deleted for good. The live document wins; a
+   * trashed one answers only when nothing live holds the URL.
    */
   getByPermalink(permalink: string): Document | undefined;
+  /**
+   * Every document that has this permalink or had it before, drafts and the
+   * trash included: what is stored under an address belongs to one of these.
+   */
+  listByAddress(permalink: string): Document[];
+  /**
+   * Whether the last document at this address was deleted for good since the
+   * process started. No row at an address does not say so: a rebuild and a
+   * save that moves a file both take rows out for a moment.
+   */
+  isDeletedForGood(permalink: string): boolean;
   /**
    * The post whose front matter names this ActivityStreams id, or `undefined`.
    *
@@ -307,6 +318,12 @@ export interface IndexWriter {
   upsertAll(documents: Iterable<Document>): void;
   /** Drop a document by path. Returns `false` when there was nothing to drop. */
   remove(path: string): boolean;
+  /**
+   * Drop a document whose file is gone for good. Each of its addresses that no
+   * other document has or had is {@link DocumentLookup.isDeletedForGood} until
+   * one takes it.
+   */
+  removeForGood(document: Document): void;
   /**
    * Empty the index: every document, its terms and its words.
    *

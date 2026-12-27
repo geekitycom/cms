@@ -14,7 +14,7 @@ import { ownManifest } from '../init.ts';
 import { encodePath } from '../util/url.ts';
 import { cardColours } from './card-colours.ts';
 import type { CardColours } from './card-colours.ts';
-import { findDerivedFile } from './derived-sets.ts';
+import { findDerivedFile, forgetDerivedSets } from './derived-sets.ts';
 import type { DerivedKind } from './derived-sets.ts';
 import { locateUpload } from './paths.ts';
 import type { ImageConfig, Upload } from './paths.ts';
@@ -158,6 +158,14 @@ export function postShareCard(input: {
 export function shareCardFile(card: PostShareCard): Promise<StaticAsset | undefined> {
   const folder: Upload = { source: card.path, file: card.path, directory: card.drawing.folder };
   return findDerivedFile(cardKind(card.drawing), folder, card.version, CARD_FILE);
+}
+
+export async function forgetShareCard(
+  config: Pick<ImageConfig, 'dataDir'>,
+  permalink: string,
+): Promise<void> {
+  const directory = dataPath(config.dataDir, SHARE_CARDS, folderOf(permalink));
+  await forgetDerivedSets({ directory });
 }
 
 function cardKind(drawing: CardDrawing): DerivedKind<true> {

@@ -51,6 +51,7 @@ async function startReview(box: Site): Promise<void> {
   const { admin, config, settings, notifications, store } = box.cms;
   const review = createReplyReview({
     admin,
+    store,
     config,
     refusedIn: [],
     deletedWithLines: [],

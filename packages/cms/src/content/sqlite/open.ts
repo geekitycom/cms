@@ -31,6 +31,7 @@ export function openContentStore(options: OpenContentStoreOptions): ContentStore
     baseUrl: options.baseUrl,
     spellings: { current: undefined, staleKeys: new Set() },
     prepared: new Map(),
+    deletedForGood: new Set(),
   };
   if (options.baseUrl !== undefined) refreshAgainstBase(index, options.baseUrl);
 
