@@ -1,8 +1,9 @@
-import { mkdir, readFile, rename } from 'node:fs/promises';
+import { mkdir, readFile, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
-import { exists } from '../util/files.ts';
-import type { Document } from './document.ts';
+import { assertWritable } from '../files/atomic.ts';
+import { exists, isNotFound } from '../util/files.ts';
+import type { Document, DocumentType } from './document.ts';
 import { handleDirectory } from './handles.ts';
 import { parseDocument } from './parser.ts';
 import { withDocumentWrites } from './save.ts';
@@ -48,10 +49,7 @@ export async function moveDocumentFile(
   if (action === 'trash') {
     target = await freeTrashPath(contentDir, document.path);
   } else {
-    target = document.path
-      .split('/')
-      .filter((segment) => segment !== TRASH_DIRECTORY)
-      .join('/');
+    target = restoredPath(document.path);
     const holder = store.getByPermalink(document.permalink);
     if (holder !== undefined && !isTrashedPath(holder.path)) {
       return refusedMove(
@@ -103,8 +101,80 @@ export async function moveDocumentFile(
   return { outcome: 'moved', document: moved };
 }
 
+export interface ShownDocument {
+  readonly path: string;
+  readonly hash: string;
+}
+
+export type DeleteOutcome =
+  | { readonly outcome: 'deleted'; readonly document: Document }
+  | { readonly outcome: 'gone' }
+  | { readonly outcome: 'changed'; readonly document: Document };
+
+/**
+ * Delete a trashed document's file for good, if it is still what was shown.
+ * `forget` drops the data kept beside the file and runs first, so when it
+ * throws the document is still in the trash and the delete can be retried.
+ */
+export async function deleteTrashedDocument(
+  site: MoveSite,
+  type: DocumentType,
+  shown: ShownDocument,
+  forget: (document: Document) => Promise<void>,
+): Promise<DeleteOutcome> {
+  const { store, contentDir } = site;
+  const result = await withDocumentWrites(contentDir, async (): Promise<DeleteOutcome> => {
+    const document = store.getByPath(shown.path);
+    if (document?.type !== type || !isTrashedPath(document.path)) return { outcome: 'gone' };
+
+    const file = path.join(contentDir, ...document.path.split('/'));
+    assertWritable(file);
+    let source: string;
+    try {
+      source = await readFile(file, 'utf8');
+    } catch (error) {
+      if (isNotFound(error)) return { outcome: 'gone' };
+      throw error;
+    }
+    if (hashOf(source, document) !== shown.hash) return { outcome: 'changed', document };
+
+    await forget(document);
+    await unlink(file);
+    store.removeForGood(document);
+    return { outcome: 'deleted', document };
+  });
+  if (result.outcome !== 'deleted') return result;
+
+  await site.announce({
+    type: 'deleted',
+    path: result.document.path,
+    previous: result.document,
+    next: undefined,
+    origin: 'admin',
+  });
+  return result;
+}
+
+/** The hash of what the file holds now, or `undefined` when it does not parse. */
+function hashOf(source: string, document: Document): string | undefined {
+  const { path, type } = document;
+  try {
+    return parseDocument(source, { path, type, wikiBase: wikiBaseOf(document) }).hash;
+  } catch {
+    return undefined;
+  }
+}
+
 function refusedMove(reason: string): MoveOutcome {
   return { outcome: 'refused', reason };
+}
+
+/** Where a restore puts a trashed document. */
+export function restoredPath(trashed: string): string {
+  return trashed
+    .split('/')
+    .filter((segment) => segment !== TRASH_DIRECTORY)
+    .join('/');
 }
 
 async function freeTrashPath(contentDir: string, relative: string): Promise<string> {

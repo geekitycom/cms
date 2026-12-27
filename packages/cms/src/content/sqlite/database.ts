@@ -10,6 +10,7 @@ export interface IndexDatabase {
   readonly baseUrl: string | undefined;
   readonly spellings: SpellingCache;
   readonly prepared: Map<string, StatementSync>;
+  readonly deletedForGood: Set<string>;
 }
 
 export interface SpellingCache {

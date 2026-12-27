@@ -49,10 +49,10 @@ export function isServed(document: Document, now: Date = systemClock()): boolean
  * Whether a document was deleted from the public site: it is in the trash, and
  * would be served if it were not.
  *
- * The trash file is the record of the deletion, so a restore and
- * a new document at the URL both end it with no second record to clear. A
- * trashed draft was never public, so its URL stays a 404 rather than telling
- * anybody something used to be there.
+ * The trash file is the record of the deletion, so a restore, a new document
+ * at the URL and deleting the file for good all end it with no second record
+ * to clear. A trashed draft was never public, so its URL stays a 404 rather
+ * than telling anybody something used to be there.
  */
 export function isGone(document: Document, now: Date): boolean {
   return isTrashedPath(document.path) && withheldReason(document, now) === undefined;

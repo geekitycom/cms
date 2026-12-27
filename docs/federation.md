@@ -689,6 +689,25 @@ reply, like, boost or quote of any id the post has had reaches the post. One of
 a revision the post never had, such as `?v=7` for a post that has only been
 `?v=2`, reaches nothing.
 
+#### Deleting a trashed post permanently
+
+The site sends the `Delete` when the post is moved to the trash. A post whose
+file was moved to `_trash/` while the server was stopped gets no `Delete`,
+because the boot scan delivers nothing.
+
+Deleting the post [permanently](admin.md#the-trash) sends nothing more. A
+`Delete` that is queued or being retried does not read the file, so it is still
+delivered. But the site can no longer resend it, or retry it after it has
+failed, because both build the `Tombstone` from the file. Before you delete the
+post, check the federation screen for failed deliveries.
+
+While the post is in the trash, its URL answers an ActivityStreams request with
+410 and a `Tombstone`. After it is deleted permanently, the answer is 404. The
+record of deleted ids below keeps the post's id, so a new post at the same
+permalink gets a new id.
+
+#### The record of object ids
+
 A post that was never deleted keeps its permalink as its id. Feed guids, the
 `/replies/` keys, and the front matter do not change.
 
@@ -825,7 +844,7 @@ them again, like failed ones.
 
 One capability is not supported: tombstoning a post whose file is deleted, as
 opposed to trashed. With no file, there is nothing to build the `Tombstone`
-from.
+from. A `Delete` queued before the file was deleted is still sent.
 
 ## Quote posts
 

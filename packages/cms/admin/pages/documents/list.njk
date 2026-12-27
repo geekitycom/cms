@@ -16,6 +16,9 @@
   <div class="mb-6 flex flex-wrap items-center gap-4">
     <h1 class="text-2xl font-bold">{{ kind.plural }}</h1>
     {{ buttonLink('Add new', newUrl, color='primary') }}
+    {% if emptyTrashUrl %}
+      {{ buttonLink('Empty trash', emptyTrashUrl, color='error', style='outline') }}
+    {% endif %}
   </div>
 
   <div class="mb-4 max-w-full overflow-x-auto contain-inline-size">
@@ -101,6 +104,9 @@
                     {{ button('Move to trash', type='submit', name='action', value='trash', style='ghost', size='xs') }}
                   {% endif %}
                 </form>
+                {% if document.deleteUrl %}
+                  {{ buttonLink('Delete permanently', document.deleteUrl, color='error', style='ghost', size='xs') }}
+                {% endif %}
                 {% if document.viewUrl %}
                   {{ buttonLink('View', document.viewUrl, style='ghost', size='xs') }}
                 {% endif %}

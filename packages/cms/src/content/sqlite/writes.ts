@@ -8,6 +8,7 @@ import { tagKey, uniqueTags } from '../tags.ts';
 import { aliasPathsOf } from '../wiki-aliases.ts';
 import { inTransaction, cachedStatement, stringOrUndefined } from './database.ts';
 import type { IndexDatabase, Row } from './database.ts';
+import { documentsByAddress } from './lookups.ts';
 import { repliesKeysOf, toDocument, toRow } from './rows.ts';
 import { forgetSpellings, markTagsStaleBeforeWrite } from './spellings.ts';
 
@@ -59,6 +60,12 @@ export function indexWriter(index: IndexDatabase): IndexWriter {
         for (const document of documents) writeDocument(index, document);
       }),
     remove: (contentPath) => removeDocument(index, contentPath),
+    removeForGood: (document) => {
+      removeDocument(index, document.path);
+      for (const address of [document.permalink, ...(document.redirectFrom ?? [])]) {
+        if (documentsByAddress(index, address).length === 0) index.deletedForGood.add(address);
+      }
+    },
     clear: () => clearIndex(index),
   };
 }
@@ -98,6 +105,10 @@ function writeDocument(index: IndexDatabase, document: Document): void {
   writeTerms(index, document);
   writeLinks(index, document, index.baseUrl);
   writeWords(index, document);
+  const { permalink, redirectFrom = [] } = document;
+  for (const address of [permalink, ...redirectFrom, ...aliasPathsOf(document)]) {
+    index.deletedForGood.delete(address);
+  }
 }
 
 function writeTerms(index: IndexDatabase, document: Document): void {

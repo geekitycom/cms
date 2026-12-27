@@ -149,7 +149,7 @@ export function checkWebmentionRequest(
   }
 
   const document = documentLandedAt(to, options);
-  if (document === undefined) return refuse('target', 'There is no page here at that address.');
+  if (document === undefined) return { ok: false, ...NO_PAGE };
 
   return { ok: true, source: from.href, target: to.href, document };
 }
@@ -200,6 +200,11 @@ function documentAt(path: string, options: SitePages): Document | undefined {
 function onDefaultPort(url: URL): boolean {
   return url.port === '';
 }
+
+const NO_PAGE = {
+  problem: 'target',
+  message: 'There is no page here at that address.',
+} as const;
 
 /** What {@link verifyWebmention} needs around it. */
 export interface VerifyWebmentionOptions extends SitePages {
@@ -364,6 +369,7 @@ async function verifyAndStore(options: VerifyWebmentionOptions): Promise<Webment
 
   const outcome = await intakeComment({
     records,
+    posts: options.store,
     origin: 'webmention',
     comment: proposed,
     // The target as its sender named it, rather than this site's own idea of
@@ -383,6 +389,7 @@ async function verifyAndStore(options: VerifyWebmentionOptions): Promise<Webment
     await keepCarried(options, outcome.comment, entry?.replies ?? []);
     return { kind: 'stored', comment: outcome.comment, created: outcome.created };
   }
+  if (outcome.kind === 'no-post') return { kind: 'refused', ...NO_PAGE };
   await dropCarried(options, new Set());
   // A source nobody was holding anything from leaves nothing behind, and one
   // whose entry went while this was deciding has already been dealt with.
@@ -447,6 +454,7 @@ async function keepCarried(
       } else if (!isOnSite(new URL(reply.url), site) && (named === undefined || theirs)) {
         const outcome = await intakeComment({
           records,
+          posts: options.store,
           origin: 'webmention',
           comment: carriedComment(options, reply, parent),
           post: { title: postLabel(incoming.document), url: incoming.target },

@@ -1,0 +1,30 @@
+{% extends "layouts/shell.njk" %}
+{% from "components/button.njk" import button, buttonLink %}
+{% from "components/card.njk" import card, cardActions %}
+
+{% block title %}{{ heading }}{% endblock %}
+
+{% block content %}
+  <h1 class="mb-6 text-2xl font-bold break-words">{{ heading }}</h1>
+
+  <div class="max-w-prose">
+    {% call card() %}
+      {% if titles.length %}
+        <ul class="list-disc ps-5">
+          {% for title in titles %}<li class="break-words">{{ title }}</li>{% endfor %}
+          {% if moreCount %}<li>and {{ moreCount }} more</li>{% endif %}
+        </ul>
+      {% endif %}
+      {% for line in lines %}<p>{{ line }}</p>{% endfor %}
+      <form method="post" action="{{ postUrl }}">
+        <input type="hidden" name="csrf_token" value="{{ csrfToken }}" />
+        {% if returnTo %}<input type="hidden" name="return" value="{{ returnTo }}" />{% endif %}
+        {% for item in items %}<input type="hidden" name="{{ itemField }}" value="{{ item }}" />{% endfor %}
+        {% call cardActions() %}
+          {{ buttonLink('Cancel', cancelUrl, style='ghost') }}
+          {{ button(buttonLabel, type='submit', color='error') }}
+        {% endcall %}
+      </form>
+    {% endcall %}
+  </div>
+{% endblock %}

@@ -4,9 +4,9 @@ import { messageOf } from '../util/errors.ts';
 import { absoluteUrl } from '../util/url.ts';
 import { webmentionKey } from '../content/guids.ts';
 import { slugForPermalink } from '../content/parser.ts';
-import { addComment, deleteComment, isCarried, updateComment, withWebLinks } from './records.ts';
+import { addComments, deleteComment, isCarried, updateComment, withWebLinks } from './records.ts';
 import { saidDigest } from './moderate.ts';
-import type { CommentRecords } from './records.ts';
+import type { CommentRecords, DeletedPosts } from './records.ts';
 import type { CommentChecker, CommentSubmission, CommentVerdict } from '../forms/checker.ts';
 import type { ChallengeVerdict } from '../forms/challenge.ts';
 
@@ -71,6 +71,11 @@ export type PublishedComment = Pick<
 export interface IntakeCommentOptions {
   /** The files it is written into, and the index over them. */
   records: CommentRecords;
+  /**
+   * What the post is looked up in again as the comment is written, because it
+   * can be deleted for good while a checker answers. Left out, it is not.
+   */
+  posts?: DeletedPosts | undefined;
   /** Who is proposing it. */
   origin: CommentOrigin;
   /** The comment itself, as its writer proposes it. */
@@ -117,7 +122,9 @@ export type CommentIntakeOutcome =
    */
   | { readonly kind: 'discarded'; readonly removed: boolean }
   /** The entry it was going to rewrite went while this was deciding. */
-  | { readonly kind: 'gone' };
+  | { readonly kind: 'gone' }
+  /** The post was deleted for good while this was deciding. */
+  | { readonly kind: 'no-post' };
 
 /**
  * The one door into `content/_data/comments/`.
@@ -224,11 +231,11 @@ export async function intakeComment(options: IntakeCommentOptions): Promise<Comm
     return { kind: 'stored', comment: moved, created: false };
   }
 
-  const stored = await addComment(records, {
-    ...proposed,
-    status,
-    id: origin === 'webmention' ? webmentionKey(comment.url, comment.permalink) : undefined,
-  });
+  const id = origin === 'webmention' ? webmentionKey(comment.url, comment.permalink) : undefined;
+  const [stored] =
+    (await addComments(records, comment.permalink, [{ ...proposed, status, id }], options.posts)) ??
+    [];
+  if (stored === undefined) return { kind: 'no-post' };
   announce(options.notices, stored);
   return { kind: 'stored', comment: stored, created: true };
 }

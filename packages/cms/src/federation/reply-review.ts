@@ -5,7 +5,8 @@ import type { ConversationReader } from '../comments/conversation.ts';
 import type { CommentNotices, PublishedComment } from '../comments/intake.ts';
 import { contentOf, wordsOf } from '../comments/note-words.ts';
 import type { NoteWords } from '../comments/note-words.ts';
-import { addComment, addComments, deleteComment } from '../comments/records.ts';
+import { addComments, deleteComment } from '../comments/records.ts';
+import type { DeletedPosts } from '../comments/records.ts';
 import type { ResolvedConfig } from '../config.ts';
 import { isWebUrl } from '../content/enclosure.ts';
 import type { Document } from '../content/document.ts';
@@ -116,6 +117,7 @@ export interface ReplyReview {
 
 export interface CreateReplyReviewOptions {
   readonly admin: AdminStore;
+  readonly store: DeletedPosts;
   readonly config: Pick<ResolvedConfig, 'baseUrl' | 'contentDir' | 'dataDir'>;
   readonly settings: Pick<SettingsRegistry, 'values'>;
   readonly conversation: Pick<ConversationReader, 'documentOf'>;
@@ -127,7 +129,7 @@ export interface CreateReplyReviewOptions {
 }
 
 export function createReplyReview(options: CreateReplyReviewOptions): ReplyReview {
-  const { admin, config, settings, conversation, notices } = options;
+  const { admin, store, config, settings, conversation, notices } = options;
   const records: FederationRecords = {
     admin,
     contentDir: config.contentDir,
@@ -242,6 +244,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
           reply,
           comment: commentOf(reply, post, 'reply'),
           inReplyTo: placed.get(reply.inReplyTo)?.heldAs ?? parent,
+          about: reply.inReplyTo,
         })),
     );
     const shown = decided.filter(
@@ -283,7 +286,12 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       }
       if (await showsAtOnce(quote.actorId, quote.id)) shown.push(quote);
       else
-        waiting.push({ reply: quote, comment: commentOf(quote, post, 'mention'), inReplyTo: null });
+        waiting.push({
+          reply: quote,
+          comment: commentOf(quote, post, 'mention'),
+          inReplyTo: null,
+          about: quote.quoted,
+        });
     }
     if (stopped) return;
     const { failures } = await holdAll(waiting);
@@ -341,7 +349,13 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
             origin: reply.id,
             actor: reply.actorId,
           })),
+          store,
         );
+        if (stored === undefined) {
+          failedPosts.add(permalink);
+          for (const { about } of waiting) withoutPost.add(about);
+          continue;
+        }
         for (const held of stored) notices.pending(held);
       } catch (thrown) {
         failures.push(thrown);
@@ -434,28 +448,38 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     const permalink =
       words.comment?.permalink ?? conversation.documentOf(words.about ?? '')?.permalink;
     await dropEdits(records, note.id, note.actor);
-    if (permalink === undefined || !isApproved(note, words)) {
+    const leaveUndecided = async (postIsHere: boolean): Promise<void> => {
       await reviseNote(records, note, { html: content.html, review: 'waiting', updated });
-      if (permalink === undefined && words.about !== undefined) withoutPost.add(words.about);
+      if (!postIsHere && words.about !== undefined) withoutPost.add(words.about);
+    };
+    if (permalink === undefined || !isApproved(note, words)) {
+      await leaveUndecided(permalink !== undefined);
       return;
     }
-    const edit = await addComment(records, {
-      id,
+    const stored = await addComments(
+      records,
       permalink,
-      source: 'activitypub',
-      kind: words.kind,
-      status: 'pending',
-      author: authorOf(admin, note.actor),
-      content,
-      submitted: admin.now().toISOString(),
-      addressHash: null,
-      inReplyTo: null,
-      url: null,
-      notify: false,
-      actor: note.actor,
-      edits: note.id,
-    });
-    notices.pending(edit);
+      [
+        {
+          id,
+          source: 'activitypub',
+          kind: words.kind,
+          status: 'pending',
+          author: authorOf(admin, note.actor),
+          content,
+          submitted: admin.now().toISOString(),
+          addressHash: null,
+          inReplyTo: null,
+          url: null,
+          notify: false,
+          actor: note.actor,
+          edits: note.id,
+        },
+      ],
+      store,
+    );
+    if (stored === undefined) await leaveUndecided(false);
+    else for (const edit of stored) notices.pending(edit);
   }
 
   async function finishDeletes(): Promise<void> {
@@ -678,6 +702,8 @@ interface Held {
   readonly reply: Pick<Reply, 'id' | 'actorId'>;
   readonly comment: PublishedComment;
   readonly inReplyTo: string | null;
+  /** What it answers or quotes. */
+  readonly about: string;
 }
 
 /** How many objects are looked up before other work gets a turn. */

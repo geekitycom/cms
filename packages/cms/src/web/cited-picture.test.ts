@@ -7,6 +7,7 @@ import { mf2 } from 'microformats-parser';
 
 import { gifWithMetadata, jpegWithMetadata, leakedSecrets } from '../__testing__/metadata.ts';
 import { sandbox, signedIn } from '../admin/__testing__/harness.ts';
+import { rebuildContentIndex } from '../admin/tools.ts';
 import { citationsOf, citeOf } from '../content/citation.ts';
 import type { Cite } from '../content/citation.ts';
 import type { Document } from '../content/document.ts';
@@ -481,6 +482,63 @@ describe('a cited picture nobody cites any more', () => {
       assert.deepEqual(citationsOf((await stored(contentDir, name)).extra), [], name);
     }
     assert.deepEqual(await cited(contentDir), []);
+  });
+
+  it('is swept once for a batch of changes made one after another', async (t) => {
+    const { cms, contentDir } = await site({
+      'posts/2026-09-10-one.md': post('one', 'like-of', GIPHY),
+    });
+    const previous = cms.store.getByPath('posts/2026-09-10-one.md');
+    assert.ok(previous !== undefined);
+    const listed = t.mock.method(cms.store, 'listAll');
+
+    for (let n = 0; n < 5; n += 1) {
+      cms.replyContexts.handle({
+        type: 'deleted',
+        path: previous.path,
+        previous,
+        next: undefined,
+        origin: 'admin',
+      });
+      await readdir(contentDir);
+    }
+    await cms.replyContexts.settled();
+
+    const sweeps = listed.mock.calls.filter((call) => call.arguments[0]?.trashed === true);
+    assert.equal(sweeps.length, 1);
+  });
+
+  it('is not mistaken for one that a post names while the index is rebuilt', async () => {
+    const { cms, contentDir } = await site({
+      'posts/2026-09-10-one.md': post('one', 'like-of', GIPHY),
+      'posts/2026-09-11-two.md': post('two', 'like-of', YOUTUBE),
+    });
+    await cms.replyContexts.settled();
+    const before = await cited(contentDir);
+    assert.equal(before.length, 2);
+    const previous = cms.store.getByPath('posts/2026-09-10-one.md');
+    assert.ok(previous !== undefined);
+
+    cms.replyContexts.handle({
+      type: 'updated',
+      path: previous.path,
+      previous,
+      next: { ...previous, extra: {} },
+      origin: 'admin',
+    });
+    await rebuildContentIndex({
+      store: cms.store,
+      admin: cms.admin,
+      contentDir,
+      dataDir: cms.config.dataDir,
+      rescan: async () => {
+        for (let request = 0; request < 1000; request += 1) await cms.app.request('/');
+        return await cms.sync();
+      },
+    });
+    await cms.replyContexts.settled();
+
+    assert.deepEqual(await cited(contentDir), before);
   });
 
   it('is swept when the site catches up, when the file no longer names it', async () => {

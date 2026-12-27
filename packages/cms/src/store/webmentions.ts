@@ -86,6 +86,7 @@ export interface WebmentionStore {
    * target, the later attempt is the one kept.
    */
   moveSentWebmentions(from: Pick<SentWebmention, 'slug' | 'source'>, to: string): void;
+  forgetSentWebmentions(from: Pick<SentWebmention, 'slug' | 'source'>): void;
   countFailedWebmentionsSince(since: string): number;
 }
 
@@ -177,6 +178,10 @@ export function openWebmentionStore(db: DatabaseSync, clock: Clock): WebmentionS
         statements.copySentWebmentions.run({ ...from, to });
         statements.deleteSentWebmentions.run(from);
       });
+    },
+
+    forgetSentWebmentions({ slug, source }) {
+      statements.deleteSentWebmentions.run({ slug, source });
     },
 
     countSentWebmentionsByStatus(slug) {

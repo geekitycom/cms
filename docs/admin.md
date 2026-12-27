@@ -423,8 +423,8 @@ after it posts a draft.
   users too.
 
 For a visitor who is not signed in, the permalink returns the same 404, body
-and headers as a URL with nothing at it. A post in the trash returns 404 to
-everyone.
+and headers as a URL with nothing at it. A post in the trash is never shown,
+to signed-in users either. See [The trash](#the-trash).
 
 `POST /admin/uploads` stores one file at
 `content/uploads/{yyyy}/{mm}/{slug}{ext}` and returns `{ url, markdown }`. It
@@ -568,6 +568,11 @@ A copy is deleted when:
 - you save, publish or update the document in the editor. A save that is
   refused or that conflicts with a newer file keeps the copy.
 - you move the document to the trash from the editor.
+- the document is [deleted permanently](#the-trash). This deletes every user's
+  copy, saved before or after the document was moved to the trash. If the file
+  got a number in the trash, such as `hello-2.md`, because `hello.md` was
+  already there, the site does not know its earlier name. Then another user's
+  copy from before the move stays until it is 30 days old.
 - you post its key to `POST /admin/autosave/discard`. The answer is
   `{ "discarded": true }`, or `false` when there was no copy. With a `return`
   field that names a path under `/admin`, the answer is a redirect there
@@ -692,6 +697,55 @@ page:
 A value the site does not recognize, such as a hand-typed
 `visibility: private`, hides the post like a draft until you choose one.
 [Unlisted posts](content.md#unlisted-posts) has the whole table.
+
+## The trash
+
+**Move to trash**, in the list and in the editor, moves a post, page or wiki
+page to `content/_trash/`. The **Trash** tab of each list shows what is there.
+**Restore** moves it back.
+
+**Delete permanently**, in the Trash list and in the editor of a trashed
+document, deletes one document. **Empty trash**, above the Trash list, deletes
+every trashed document of that kind: posts, pages or wiki pages. Both first show
+a confirmation, which works without JavaScript. It says how many documents and
+comments are deleted, and whether a post was sent to the fediverse.
+
+Only what the confirmation showed is deleted. A document that was restored or
+changed after the confirmation was shown is left alone, and a message names it.
+A document moved to the trash after that is left alone too. If a document cannot be
+deleted, for example because its comment file cannot be read, the others are
+deleted and the message says why that one was not.
+
+Deleting a document permanently also deletes:
+
+- its comments and webmentions, with the commenters' emails and address hashes.
+  A comment or webmention that is still being checked is not stored.
+- the location and the Micropub properties kept for it under `data/`
+- the record of the webmentions it sent
+- its cached share card
+- every user's [autosaved copy](#autosaved-copies) of it
+
+All but the autosaved copies are stored by permalink. What is stored under the
+document's permalink is deleted, and so is what is still stored under an address
+in its `redirect_from`. If another document, live or in the trash, has the same
+address or names it in its own `redirect_from` or `aliases`, the data there is
+kept for that document.
+
+These stay:
+
+- Uploads stay in the media library. A picture that the site copied from a cited
+  page into `content/uploads/cited/` is removed when no other document names it.
+- The fediverse replies, likes and boosts stay in the inbox log. If a new post
+  later takes the same address, the replies in the log can appear on it, or wait
+  for review, again. The delivery log stays too.
+- The record of deleted object ids stays, so a new post at the same URL gets a
+  new id. See
+  [Deleting a trashed post permanently](federation.md#deleting-a-trashed-post-permanently).
+
+While a published document is in the trash, its URL answers 410. After it is
+deleted permanently, the URL answers 404, or follows a redirect if the site
+declares one for it. If `content/` is in git, the file stays in the repository's
+history.
 
 ## Wiki pages
 

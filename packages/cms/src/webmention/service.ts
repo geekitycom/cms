@@ -200,6 +200,11 @@ export interface WebmentionService {
    * sent before anybody knew.
    */
   originalFound(copy: string, original: string): void;
+  /**
+   * Forget what a deleted post sent. Returns at once: a send still in flight
+   * records its outcome when it ends, and that row is forgotten after it.
+   */
+  forget(from: Pick<SentWebmention, 'slug' | 'source'>): void;
   /** Check, or wait to check again, every accepted webmention a previous run left. */
   start(): Promise<void>;
   /** Start no more checks: what is left waits in its record for the next start. */
@@ -669,6 +674,22 @@ export function createWebmentionService(
       } finally {
         recording.delete(adding);
       }
+    },
+
+    forget(from) {
+      admin.forgetSentWebmentions(from);
+      // A change queues its sends from a job of its own, so this waits as long.
+      sends
+        .run(() => Promise.resolve())
+        .then(() =>
+          sends.run(() => {
+            admin.forgetSentWebmentions(from);
+            return Promise.resolve();
+          }),
+        )
+        .catch((thrown: unknown) => {
+          logger.warn(`Webmentions could not be forgotten: ${messageOf(thrown)}`);
+        });
     },
 
     async start() {

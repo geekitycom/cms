@@ -385,6 +385,7 @@ export function createServices({
 
   const replyReview = createReplyReview({
     admin,
+    store,
     config: resolved,
     settings,
     conversation,

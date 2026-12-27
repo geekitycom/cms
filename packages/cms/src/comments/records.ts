@@ -489,27 +489,45 @@ export async function addComment(
 /**
  * Record several comments on one post as {@link addComment} records one, in one
  * write. Of two with the same key, the first is recorded and returned.
+ *
+ * Given `posts`, it records nothing and returns `undefined` when the post was
+ * deleted for good, as it can be while the comments are being decided. It asks
+ * inside the lock that deleting them takes.
  */
 export async function addComments(
   records: CommentRecords,
   permalink: string,
   comments: readonly Omit<NewComment, 'permalink'>[],
-): Promise<PostComment[]> {
+): Promise<PostComment[]>;
+export async function addComments(
+  records: CommentRecords,
+  permalink: string,
+  comments: readonly Omit<NewComment, 'permalink'>[],
+  posts: DeletedPosts | undefined,
+): Promise<PostComment[] | undefined>;
+export async function addComments(
+  records: CommentRecords,
+  permalink: string,
+  comments: readonly Omit<NewComment, 'permalink'>[],
+  posts?: DeletedPosts,
+): Promise<PostComment[] | undefined> {
   const byId = new Map<string, PostComment>();
   for (const comment of comments) {
     const one = { ...commentRecordOf({ ...comment, permalink }), permalink };
     if (!byId.has(one.id)) byId.set(one.id, one);
   }
   const stored = [...byId.values()];
-  await appendComments(records, permalink, stored);
-  return stored;
+  return (await appendComments(records, permalink, stored, posts)) ? stored : undefined;
 }
+
+export type DeletedPosts = Pick<DocumentLookup, 'isDeletedForGood'>;
 
 async function appendComments(
   records: CommentRecords,
   permalink: string,
   comments: readonly PostComment[],
-): Promise<void> {
+  posts?: DeletedPosts,
+): Promise<boolean> {
   const file = commentsFile(records.contentDir, permalink);
   assertKeys(
     file,
@@ -517,15 +535,18 @@ async function appendComments(
   );
   const elsewhere = idsByOtherPermalink(records, permalink, comments);
 
-  await withCrossProcessLock(file, () => {
+  const stored = await withCrossProcessLock(file, () => {
+    if (posts?.isDeletedForGood(permalink) === true) return false;
     const held = readPost(records, permalink);
     const taken = new Set(held.comments.map(({ id }) => id));
     const added = comments.filter(({ id }) => !taken.has(id));
-    if (added.length === 0) return;
+    if (added.length === 0) return true;
     writePost(records, permalink, [...held.comments, ...added], held.uninterpreted);
     for (const comment of added) records.admin.putComment(comment);
+    return true;
   });
-  await takeOffOtherPosts(records, elsewhere);
+  if (stored) await takeOffOtherPosts(records, elsewhere);
+  return stored;
 }
 
 export async function putComments(
@@ -750,6 +771,21 @@ export async function deleteComment(records: CommentRecords, id: string): Promis
 
     const indexed = records.admin.deleteComment(id);
     return next.length !== held.length || indexed;
+  });
+}
+
+/** Delete one post's comments. A comment file that cannot be read throws and is left alone. */
+export async function deletePostComments(
+  records: CommentRecords,
+  permalink: string,
+): Promise<void> {
+  const file = commentsFile(records.contentDir, permalink);
+
+  await withCrossProcessLock(file, () => {
+    readPost(records, permalink);
+    rmSync(commentEmailsFile(records.dataDir, permalink), { force: true });
+    rmSync(file, { force: true });
+    for (const { id } of records.admin.listCommentsFor(permalink)) records.admin.deleteComment(id);
   });
 }
 

@@ -1,8 +1,10 @@
+import { setTimeout } from 'node:timers/promises';
+
 import type { ConversationSite } from '../comments/conversation.ts';
 import { CITATION_PROPERTIES, citeIn, citeOf, isBareCitation } from '../content/citation.ts';
 import type { Document } from '../content/document.ts';
 import { replyTarget } from '../content/post-type.ts';
-import { fillCitation, withDocumentWrites } from '../content/save.ts';
+import { fillCitation, withDocumentWrites, withWholeIndex } from '../content/save.ts';
 import type { CatalogReader, IndexWriter } from '../content/store.ts';
 import type { DocumentChange } from '../content/sync.ts';
 import type { SettingsRegistry } from '../settings/types.ts';
@@ -110,6 +112,9 @@ export interface ReplyContextService {
   settled(): Promise<void>;
 }
 
+/** A sweep reads every document, so the changes a batch makes one after another share one. */
+const SWEEP_DELAY_MS = 100;
+
 /** Build the reply context service for one site. */
 export function createReplyContextService(
   options: CreateReplyContextServiceOptions,
@@ -193,7 +198,9 @@ export function createReplyContextService(
     };
   }
 
-  async function sweep(): Promise<void> {
+  const sweep = (): Promise<void> => withWholeIndex(config.contentDir, sweepUncited);
+
+  async function sweepUncited(): Promise<void> {
     const kept = new Set<string>();
     const contexts = [
       ...unsaved.values(),
@@ -282,12 +289,23 @@ export function createReplyContextService(
     return read;
   }
 
+  let sweepNotStarted = false;
+  function queueSweep(): void {
+    if (sweepNotStarted) return;
+    sweepNotStarted = true;
+    void enqueue(async () => {
+      await setTimeout(SWEEP_DELAY_MS);
+      sweepNotStarted = false;
+      await sweep();
+    });
+  }
+
   return {
     handle(change) {
       for (const target of bareTargetsOf(change.next)) void queueRead(target);
       const after = targetsOf(change.next);
       if (targetsOf(change.previous).some((target) => !after.includes(target))) {
-        void enqueue(sweep);
+        queueSweep();
       }
     },
 
@@ -296,7 +314,7 @@ export function createReplyContextService(
       for (const target of bare) void queueRead(target);
       const small = new Set(store.listAll().flatMap(smallThumbnailTargetsOf));
       for (const target of small) void enqueue(() => enlarge(target));
-      void enqueue(sweep);
+      queueSweep();
     },
 
     async describe(target) {

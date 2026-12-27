@@ -34,6 +34,7 @@ export interface AutosaveCopies {
   list(userId: number): AutosaveCopy[];
   discard(userId: number, key: string): boolean;
   discardUser(userId: number): void;
+  discardForEveryUser(key: string): void;
   prune(now: Date): number;
 }
 
@@ -68,6 +69,11 @@ export function autosaveCopies(dataDir: string): AutosaveCopies {
 
     discardUser(userId) {
       rmSync(userFolder(userId), { recursive: true, force: true });
+    },
+
+    discardForEveryUser(key) {
+      const root = dataFolder(dataDir, AUTOSAVE);
+      for (const user of entriesOf(root)) removed(path.join(root, user, `${digest(key)}.json`));
     },
 
     prune(now) {

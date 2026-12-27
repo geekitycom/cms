@@ -85,6 +85,7 @@ const NO_PAGES: Pick<SitePages, 'store' | 'redirects' | 'home'> = {
   store: {
     getByPermalink: () => undefined,
     getByFormerPermalink: () => undefined,
+    isDeletedForGood: () => false,
     now: () => NOW,
   } as unknown as SitePages['store'],
   redirects: NO_REDIRECTS,

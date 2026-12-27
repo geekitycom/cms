@@ -22,6 +22,7 @@
 import type { Context, Hono } from 'hono';
 
 import { rebuildCommentIndexes } from '../comments/records.ts';
+import { withWholeIndex } from '../content/save.ts';
 import type { CatalogReader, IndexWriter } from '../content/store.ts';
 import type { SyncResult } from '../content/sync.ts';
 import type { GeekityEnv } from '../web/env.ts';
@@ -110,18 +111,20 @@ export async function rebuildContentIndex(
 ): Promise<ContentIndexRebuild> {
   const { store, admin, contentDir, dataDir, rescan } = options;
 
-  store.clear();
+  return await withWholeIndex(contentDir, async () => {
+    store.clear();
 
-  const federation = rebuildFederationIndexes({ admin, contentDir, dataDir });
-  const comments = rebuildCommentIndexes({ admin, contentDir, dataDir });
-  const scan = await rescan();
+    const federation = rebuildFederationIndexes({ admin, contentDir, dataDir });
+    const comments = rebuildCommentIndexes({ admin, contentDir, dataDir });
+    const scan = await rescan();
 
-  return {
-    scan,
-    followers: federation.followers,
-    activities: federation.activities,
-    comments: comments.comments,
-  };
+    return {
+      scan,
+      followers: federation.followers,
+      activities: federation.activities,
+      comments: comments.comments,
+    };
+  });
 }
 
 /** What {@link mountToolsScreen} needs from the admin around it. */
