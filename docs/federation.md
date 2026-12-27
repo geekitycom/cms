@@ -43,6 +43,33 @@ beside the posts. An Eleventy build of the same content directory sees them as
 - An `Undo(Follow)`, or an actor's own `Delete`, removes the entry.
 - A like, a boost, or a reply appends a line to the inbox log.
 
+After a delivery is verified, the site reads the sender's actor document for
+its inbox, name and picture. It uses the document only when its `id` is the
+`actor` of the activity. A redirect is followed, but the document at its end
+must still have that `id`. When the `id` is different:
+
+- A `Follow` adds no follower and a `QuoteRequest` adds no approval. The inbox
+  logs the activity and sends no answer.
+- The site stores no profile. The page and the notices name the sender from
+  the actor URL, or from the profile the site already holds.
+
+A `Create` counts as a reply or a quote only when the note belongs to the
+account that sent it. The note must be in the activity, its id must be on the
+sender's own origin, and its `attributedTo` must name the sender. The inbox
+does not log a `Create` that carries any other note. It logs a `Create` that
+names its note by id alone, but does not show it and gives its sender no rights
+over the id. The same rule applies to lines already in the log when the site
+reads them.
+
+The first account to use a note id owns it. Only the owner can withdraw the
+note with a `Delete` or an `Undo`. Only the account that sent a like or a boost
+can undo it.
+
+The inbox log identifies an activity by its `id` and its `actor` together. When
+two accounts use the same activity id, the log keeps both activities. When one
+account sends an activity again, the new line replaces the earlier one if both
+arrived in the same month.
+
 A reply from an account the site does not know may also wait for review before
 it shows. See
 [Fediverse replies that wait for review](comments.md#fediverse-replies-that-wait-for-review).

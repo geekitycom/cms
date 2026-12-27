@@ -276,11 +276,12 @@ export function createSiteFederation(options: CreateSiteFederationOptions): Site
   // it. An activity of a type not listed here is answered 202 and dropped.
   const inbox = federation
     .setInboxListeners(INBOX_PATH, SHARED_INBOX_PATH)
-    // `per-origin` rather than Fedify's default `per-inbox`, which folds the
-    // recipient identifier into the key: one `Follow` delivered to a personal
-    // and a shared inbox, or to a plugin's second federation over the same KV
-    // store, would otherwise be handled twice.
-    .withIdempotency('per-origin')
+    // Without the recipient, which Fedify's default folds into the key: one
+    // `Follow` delivered to a personal and a shared inbox, or to a plugin's
+    // second federation over the same KV store, would otherwise be handled
+    // twice. With the actor, because two accounts can use one activity id. A
+    // plugin that shares the store has to build the same key.
+    .withIdempotency(({ origin }, { id, actorId }) => [origin, id?.href, actorId?.href].join('\n'))
     // A personal inbox fetches the sender's key signed as its owner; the
     // shared one has no owner, so it signs as the site's first account. Fetched
     // unsigned, a key on a server in authorized fetch mode answers 401, and

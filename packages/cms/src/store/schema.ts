@@ -5,7 +5,6 @@ import type { Migration } from '../cache.ts';
 import type { Clock } from '../util/clock.ts';
 import { replyTargetOf } from './inbox-replies.ts';
 import { replyKeyOf } from './inbox.ts';
-import { nullableText } from './rows.ts';
 
 /** The table this store's applied versions are recorded in. */
 export const LEDGER = 'admin_migrations';
@@ -553,12 +552,11 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX ap_inbox_reply_key ON ap_inbox (reply_key);
     `,
     run(db) {
-      const rows = db.prepare('SELECT id, activity_type, object_id, json FROM ap_inbox').all();
+      const rows = db.prepare('SELECT id, activity_type, json FROM ap_inbox').all();
       const update = db.prepare('UPDATE ap_inbox SET reply_key = ? WHERE id = ?');
       for (const row of rows) {
         const key = replyKeyOf({
           activityType: String(row['activity_type']),
-          objectId: nullableText(row['object_id']),
           json: String(row['json']),
         });
         update.run(key, Number(row['id']));
@@ -643,6 +641,15 @@ export const MIGRATIONS: readonly Migration[] = [
       DROP INDEX comments_slug;
       ALTER TABLE comments DROP COLUMN slug;
       CREATE INDEX comments_permalink ON comments (permalink, submitted_at);
+    `,
+  },
+  {
+    // A remote server chooses its activity ids, so two actors can use the
+    // same one. Each actor's activity is its own row.
+    version: 36,
+    sql: `
+      DROP INDEX ap_inbox_activity_id;
+      CREATE UNIQUE INDEX ap_inbox_activity_id ON ap_inbox (activity_id, actor_id);
     `,
   },
 ];

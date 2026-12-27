@@ -12,7 +12,7 @@ import { readFileIfPresentSync, withFileLock, writeFileAtomicallySync } from '..
 import { messageOf } from '../util/errors.ts';
 import { nonEmptyStringOrNull } from '../util/forms.ts';
 import { isRecord } from '../util/guards.ts';
-import { uriOf } from '../store/inbox-replies.ts';
+import { activityObject, ownNoteOf, REPLY_ACTIVITY_TYPE, uriOf } from '../store/inbox-replies.ts';
 import { recordFollowerChange } from './follower-history.ts';
 
 /**
@@ -301,9 +301,13 @@ export function readInboxLog(contentDir: string): InboxLine[] {
  *
  * An activity with no actor is dropped and nothing is written: Fedify has
  * already refused anything whose signature does not match its actor, so one
- * without an actor is malformed rather than anonymous. A redelivery of an
- * activity the month already holds replaces its line where it stands, which is
- * what the index's unique key on the activity id does to the row.
+ * without an actor is malformed rather than anonymous. A `Create` that embeds
+ * a note which is not its sender's own, as {@link ownNoteOf} reads it, is
+ * dropped too. A `Create` that names its note by id alone is kept as a record.
+ *
+ * A redelivery of an activity the month already holds replaces its line where
+ * it stands, which is what the index's unique key on the activity id and its
+ * actor does to the row. Two actors' activities under one id are two lines.
  */
 export async function appendInboxActivity(
   records: FederationRecords,
@@ -319,31 +323,44 @@ export async function appendInboxActivity(
   const fetched = options.fetched ?? false;
   const line: InboxLine = { receivedAt, recipient: options.recipient ?? null, fetched, json };
   const row = inboxRowFrom(line);
-  if (row === undefined) return undefined;
+  if (row === undefined || embedsUnownedNote(row)) return undefined;
 
   const file = inboxFile(contentDir, receivedAt);
 
   const logged = await withFileLock(file, () => {
     const held = readInboxFile(file);
-    const at = row.activityId === null ? -1 : held.findIndex(sameActivity(row.activityId));
+    const key = activityKey(row);
+    const at = key === null ? -1 : held.findIndex((earlier) => lineKey(earlier) === key);
     const next = at === -1 ? [...held, line] : held.with(at, line);
 
     writeFileAtomicallySync(file, inboxJsonl(next));
     return admin.logInboxActivity(row);
   });
 
-  // A note the site read before anybody delivered it is held once: the
+  // A note the site read before its author delivered it is held once: the
   // delivery is what it was told, so the copy it fetched goes.
-  if (!fetched && logged.activityType === 'Create' && logged.objectId !== null) {
-    const note = logged.objectId;
+  const note =
+    fetched || logged.activityType !== REPLY_ACTIVITY_TYPE ? undefined : ownNoteOf(json)?.id;
+  if (note !== undefined) {
     await removeInboxActivities(
       records,
       admin
         .listActivitiesAbout([note])
-        .filter((activity) => activity.fetched && activity.objectId === note),
+        .filter(
+          (activity) =>
+            activity.fetched && activity.objectId === note && activity.actorId === logged.actorId,
+        ),
     );
   }
   return logged;
+}
+
+function embedsUnownedNote(row: NewInboxActivity): boolean {
+  return (
+    row.activityType === REPLY_ACTIVITY_TYPE &&
+    activityObject(row.json) !== undefined &&
+    ownNoteOf(row.json) === undefined
+  );
 }
 
 /**
@@ -363,10 +380,10 @@ export async function removeInboxActivities(
 
   for (const [file, gone] of byFile) {
     await withFileLock(file, () => {
-      const ids = new Set(gone.map((activity) => activity.activityId).filter((id) => id !== null));
+      const keys = new Set(gone.map(activityKey));
       const kept = readInboxFile(file).filter((line) => {
-        const id = activityIdOf(line);
-        return id === null || !ids.has(id);
+        const key = lineKey(line);
+        return key === null || !keys.has(key);
       });
       writeFileAtomicallySync(file, inboxJsonl(kept));
       for (const activity of gone) records.admin.deleteInboxActivity(activity.id);
@@ -643,14 +660,14 @@ function inboxJsonl(lines: readonly InboxLine[]): string {
     .join('');
 }
 
-/** Whether a line carries this activity id, for the redelivery that replaces it. */
-function sameActivity(activityId: string): (line: InboxLine) => boolean {
-  return (line) => activityIdOf(line) === activityId;
+/** What makes two deliveries one activity: its id and its actor. `null` without an id. */
+function activityKey(row: Pick<NewInboxActivity, 'activityId' | 'actorId'>): string | null {
+  return row.activityId === null ? null : `${row.actorId}\0${row.activityId}`;
 }
 
-function activityIdOf(line: InboxLine): string | null {
-  const parsed: unknown = JSON.parse(line.json);
-  return isRecord(parsed) ? uriOf(parsed['id']) : null;
+function lineKey(line: InboxLine): string | null {
+  const row = inboxRowFrom(line);
+  return row === undefined ? null : activityKey(row);
 }
 
 /**

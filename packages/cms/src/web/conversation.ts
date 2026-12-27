@@ -3,6 +3,7 @@ import type { Document } from '../content/document.ts';
 import { isListed, isServed } from '../content/served.ts';
 import { isKey, commentPageHref, feedGuid, repliesKey } from '../content/guids.ts';
 import { readAllQuoteAuthorizations } from '../federation/quotes.ts';
+import { ownedReplyFrom, ownerLookup } from '../store/id-owners.ts';
 import { replyFrom } from '../store/inbox-replies.ts';
 import { siteLinkKey } from '../content/site-links.ts';
 import { absoluteUrl } from '../util/url.ts';
@@ -357,6 +358,12 @@ function siteConversation(context: Reading, limit: number): SiteInteraction[] {
   const shown = (post: Document | undefined): post is Document =>
     post !== undefined && isListed(post, now);
   const said: (Interaction & { post: Document })[] = [];
+  const ownerOf = ownerLookup(context.admin);
+  const named = new Map<string, Document | undefined>();
+  const answered = (target: string): Document | undefined => {
+    if (!named.has(target)) named.set(target, documentNamed(context, target));
+    return named.get(target);
+  };
 
   for (let offset = 0; said.length < limit;) {
     const page = context.admin.listReplies({ limit: limit * OVERSCAN, offset });
@@ -364,11 +371,13 @@ function siteConversation(context: Reading, limit: number): SiteInteraction[] {
     offset += page.length;
 
     for (const activity of page) {
-      const reply = replyFrom(activity);
-      if (reply === undefined || heldComment(context.admin, reply.id) !== undefined) continue;
+      const reply = ownedReplyFrom(context.admin, activity, ownerOf);
+      if (reply === undefined || heldComment(context.admin, reply.id, ownerOf) !== undefined) {
+        continue;
+      }
       // A note answering another note is as much this post's as one answering
       // the post, so the post is found the way a reply post finds its thread.
-      const post = documentNamed(context, reply.inReplyTo);
+      const post = answered(reply.inReplyTo);
       if (!shown(post)) continue;
 
       said.push({ ...federatedInteraction(reply, naming(activity.actorId)), post });

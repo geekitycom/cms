@@ -23,6 +23,7 @@ import { heldComment, isWithheld } from '../comments/conversation.ts';
 import type { ConversationReader, ThreadReply } from '../comments/conversation.ts';
 import { isFederatedDocument } from '../content/served.ts';
 import type { FederationContextData } from './federation.ts';
+import { ownNoteOf } from '../store/inbox-replies.ts';
 import { appendInboxActivity, removeInboxActivities } from './records.ts';
 import type { FederationRecords } from './records.ts';
 import type { ReplyReview } from './reply-review.ts';
@@ -336,7 +337,11 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
       }
 
       for (const note of found.notes) {
-        if (createsOf(note.id).length > 0 || heldComment(admin, note.id) !== undefined) continue;
+        if (
+          createsOf(note.id).some((activity) => carriesNoteOf(activity, note.actorId)) ||
+          heldComment(admin, note.id) !== undefined
+        )
+          continue;
         const logged = await appendInboxActivity(records, createOf(note), {
           fetched: true,
           receivedAt: config.now().toISOString(),
@@ -361,6 +366,10 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
     return admin
       .listActivitiesAbout([noteId])
       .filter((activity) => activity.activityType === 'Create' && activity.objectId === noteId);
+  }
+
+  function carriesNoteOf(activity: InboxActivity, actorId: string): boolean {
+    return activity.actorId === actorId && ownNoteOf(activity.json) !== undefined;
   }
 
   function fetchedRepliesTo(noteId: string): InboxActivity[] {

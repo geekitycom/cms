@@ -40,7 +40,7 @@ import { absoluteUrl } from '../util/url.ts';
 import { isFederatedDocument } from '../content/served.ts';
 import type { FederationContextData } from './federation.ts';
 import { authorizeQuote, quoteAuthorization, revokeQuotes } from './quotes.ts';
-import { profileFrom } from './profiles.ts';
+import { profileFrom, senderOf } from './profiles.ts';
 import { addFollower, appendInboxActivity, removeFollower } from './records.ts';
 import type { FederationRecords } from './records.ts';
 import { acceptRelay, rejectRelay } from './relays.ts';
@@ -69,8 +69,8 @@ export async function handleFollow(context: SiteInboxContext, follow: Follow): P
   await logActivity(context, follow, followed?.username);
   if (follow.id === null || follow.objectId === null || followed === undefined) return;
 
-  const actor = await follow.getActor(dereference(context));
-  if (actor === null) return;
+  const actor = await senderOf(follow, dereference(context));
+  if (actor === undefined) return;
   const follower = await followerFrom(actor, dereference(context));
   if (follower === undefined) return;
 
@@ -275,8 +275,8 @@ export async function handleQuoteRequest(
   await logActivity(context, request, author?.username);
   if (request.id === null || author === undefined) return;
 
-  const requester = await request.getActor(dereference(context));
-  if (requester === null || requester.id === null) return;
+  const requester = await senderOf(request, dereference(context));
+  if (requester === undefined || requester.id === null) return;
 
   const quote = request.instrumentId;
   const quotable =
@@ -376,16 +376,15 @@ export async function handleLoggedActivity(
 ): Promise<void> {
   const seen =
     activity.id !== null &&
-    context.data.admin.searchInboxActivities({ activityId: activity.id.href }, { limit: 1 }).items
-      .length > 0;
+    context.data.admin.searchInboxActivities(
+      { activityId: activity.id.href, actor: activity.actorId?.href },
+      { limit: 1 },
+    ).items.length > 0;
   const logged = await logActivity(context, activity);
-  if (logged !== undefined && !seen && !(activity instanceof Create)) {
-    await noticeReaction(context, activity);
-  }
-  if (activity.actorId !== null) context.data.actorProfiles.capture(activity.actorId.href);
-  if (logged !== undefined && activity instanceof Create) {
-    await context.data.replies?.received(logged);
-  }
+  if (logged === undefined) return;
+  if (!seen && !(activity instanceof Create)) await noticeReaction(context, activity);
+  context.data.actorProfiles.capture(logged.actorId);
+  if (activity instanceof Create) await context.data.replies?.received(logged);
 }
 
 export async function handleUpdate(context: SiteInboxContext, update: Update): Promise<void> {
@@ -401,9 +400,7 @@ export async function handleUpdate(context: SiteInboxContext, update: Update): P
  *
  * Every handled activity goes through here, the follow traffic included, so
  * the log is a complete record of what the inbox was told rather than of what
- * the inbox ignored. An activity with no actor is dropped: Fedify has already
- * refused anything whose signature does not match its actor, so an activity
- * without one is malformed rather than anonymous.
+ * the inbox ignored, except for what {@link appendInboxActivity} drops.
  *
  * The recipient defaults to the inbox the delivery arrived at —
  * `context.recipient` is the username for a personal inbox and `null` for the

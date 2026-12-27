@@ -16,6 +16,7 @@ import type {
   InboxActivity,
   PostComment,
 } from '../store/admin-store.ts';
+import { ownedReplyFrom, ownerLookup } from '../store/id-owners.ts';
 import {
   editedNoteOf,
   guessedName,
@@ -49,15 +50,16 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
   };
 
   function hasShownReply(actorId: string, except: string): boolean {
+    const ownerOf = ownerLookup(admin);
     for (let offset = 0; ; offset += SHOWN_PAGE) {
       const { items } = admin.searchInboxActivities(
         { actor: actorId, type: REPLY_ACTIVITY_TYPE },
         { limit: SHOWN_PAGE, offset },
       );
       for (const activity of items) {
-        const earlier = replyFrom(activity);
+        const earlier = ownedReplyFrom(admin, activity, ownerOf);
         if (earlier === undefined || earlier.id === except) continue;
-        if (heldComment(admin, earlier.id) !== undefined) continue;
+        if (heldComment(admin, earlier.id, ownerOf) !== undefined) continue;
         if (withdrawn(admin, actorId, earlier.id)) continue;
         if (conversation.documentOf(earlier.inReplyTo) !== undefined) return true;
       }
@@ -90,7 +92,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
 
   return {
     async received(activity) {
-      const reply = replyFrom(activity);
+      const reply = ownedReplyFrom(admin, activity);
       if (reply === undefined || heldComment(admin, reply.id) !== undefined) return;
       const post = conversation.documentOf(reply.inReplyTo);
       if (post === undefined) return;
@@ -111,6 +113,10 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
         return;
       }
 
+      const heldFromAnotherAccount = admin.getComment(comment.id);
+      if (heldFromAnotherAccount !== undefined) {
+        await deleteComment(records, heldFromAnotherAccount.id);
+      }
       const held = await addComment(records, {
         ...comment,
         status: 'pending',
@@ -148,7 +154,12 @@ export async function forgetDeletedReply(
     records,
     records.admin
       .listActivitiesAbout([note])
-      .filter((activity) => activity.activityType === 'Create' && activity.objectId === note),
+      .filter(
+        (activity) =>
+          activity.activityType === REPLY_ACTIVITY_TYPE &&
+          activity.objectId === note &&
+          (comment.actor === undefined || activity.actorId === comment.actor),
+      ),
   );
 }
 

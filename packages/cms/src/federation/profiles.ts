@@ -1,6 +1,6 @@
 import type { Context, DocumentLoader } from '@fedify/fedify';
 import { isActor } from '@fedify/vocab';
-import type { Actor, Link } from '@fedify/vocab';
+import type { Activity, Actor, Link, Object as APObject } from '@fedify/vocab';
 
 import { isWebUrl } from '../content/enclosure.ts';
 import type { ActorProfile, AdminStore } from '../store/admin-store.ts';
@@ -11,6 +11,7 @@ import { oneLineMessageOf } from '../util/errors.ts';
 import { createSerialQueue } from '../util/queue.ts';
 import type { FederationContextData } from './federation.ts';
 import { siteLoaders } from './site-loaders.ts';
+import type { SiteLoaders } from './site-loaders.ts';
 
 /**
  * The names and faces of the fediverse actors who are not followers.
@@ -61,7 +62,8 @@ export function signedProfileLoader(
     const context = await contextOf();
     const loaders = await siteLoaders(context, signal);
     const found = await context.lookupObject(actorId, { ...loaders, signal });
-    return isActor(found) ? await profileFrom(found, loaders) : undefined;
+    const actor = actorWithId(found, actorId);
+    return actor === undefined ? undefined : await profileFrom(actor, loaders);
   };
 }
 
@@ -152,8 +154,8 @@ export function createActorProfileService(
       return;
     }
     failedAt.delete(actorId);
-    // Keyed by the id the activity named, which is the one a conversation
-    // looks up, whatever the document calls itself.
+    // Keyed by the id as the activity spells it, which is the one a
+    // conversation looks up.
     admin.putActorProfile({
       ...profile,
       actorId,
@@ -203,6 +205,26 @@ export function createActorProfileService(
       await Promise.all([...inFlight.values()]);
     },
   };
+}
+
+/**
+ * What was read at an actor's URL, when it is that actor's own document. A
+ * read follows redirects, so the id in the document decides whose it is.
+ */
+export function actorWithId(found: APObject | null, actorId: string | URL): Actor | undefined {
+  if (found === null || !isActor(found) || found.id === null) return undefined;
+  return found.id.href === URL.parse(actorId)?.href ? found : undefined;
+}
+
+/** The actor an activity's signature was checked for, read again for the rest of its document. */
+export async function senderOf(
+  activity: Activity,
+  loaders: SiteLoaders,
+): Promise<Actor | undefined> {
+  // Taken first: once `getActor` has read a document, `actorId` is that document's id.
+  const signer = activity.actorId;
+  if (signer === null) return undefined;
+  return actorWithId(await activity.getActor(loaders), signer);
 }
 
 /**

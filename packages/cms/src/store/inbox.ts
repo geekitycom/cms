@@ -167,9 +167,9 @@ export interface InboxStore {
   listInboxActivities(options?: ListPageOptions): InboxActivity[];
   /**
    * Record an inbound activity, replacing an earlier row with the same
-   * activity id so a redelivered `Like` stays one like. An activity that
-   * arrived without an id is always a new row: there is nothing to match it
-   * against.
+   * activity id and actor so a redelivered `Like` stays one like. An activity
+   * that arrived without an id is always a new row: there is nothing to match
+   * it against.
    */
   logInboxActivity(activity: NewInboxActivity): InboxActivity;
   /** Forget one logged activity by its row id. Returns `false` when there was none. */
@@ -241,9 +241,8 @@ export function openInboxStore(
         activity_id, activity_type, actor_id, object_id, in_reply_to, reply_key, recipient,
         received_at, fetched, json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (activity_id) DO UPDATE SET
+      ON CONFLICT (activity_id, actor_id) DO UPDATE SET
         activity_type = excluded.activity_type,
-        actor_id = excluded.actor_id,
         object_id = excluded.object_id,
         in_reply_to = excluded.in_reply_to,
         reply_key = excluded.reply_key,

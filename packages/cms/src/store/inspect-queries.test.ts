@@ -52,7 +52,8 @@ describe('searching the inbox log', () => {
         receivedAt: '2026-03-02T00:00:00.000Z',
         json: JSON.stringify({
           type: 'Create',
-          object: { id: 'https://other.example/notes/9', inReplyTo: POST },
+          actor: BOB,
+          object: { id: 'https://other.example/notes/9', attributedTo: BOB, inReplyTo: POST },
         }),
       }),
     );

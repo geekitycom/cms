@@ -236,6 +236,7 @@ async function populatedSite(): Promise<{ contentDir: string; dataDir: string; b
         object: {
           id: 'https://remote.example/notes/1',
           type: 'Note',
+          attributedTo: ADA,
           content: '<p>Good post.</p>',
           inReplyTo: 'https://blog.example/ap/posts/hello',
         },

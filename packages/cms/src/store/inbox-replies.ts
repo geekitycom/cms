@@ -113,6 +113,34 @@ export function editedNoteOf(json: string): { id: string; html: string } | undef
   return { id, html: textOf(object['content']) ?? languageText(object['contentMap']) ?? '' };
 }
 
+/**
+ * The object a logged activity embeds, when it is the sender's own: its id is
+ * on the sender's origin and its `attributedTo` names the sender.
+ *
+ * An object named by id alone does not pass.
+ */
+export function ownNoteOf(
+  json: string,
+): { id: string; object: Record<string, unknown> } | undefined {
+  const activity = parsedRecord(json);
+  const object = activity?.['object'];
+  if (activity === undefined || !isRecord(object)) return undefined;
+
+  const id = uriOf(object);
+  const sender = uriOf(activity['actor']);
+  if (id === null || sender === null || !onSameOrigin(id, sender)) return undefined;
+
+  const attributed = object['attributedTo'];
+  const authors: unknown[] = Array.isArray(attributed) ? attributed : [attributed];
+  return authors.some((author) => uriOf(author) === sender) ? { id, object } : undefined;
+}
+
+function onSameOrigin(left: string, right: string): boolean {
+  if (!URL.canParse(left) || !URL.canParse(right)) return false;
+  const { origin } = new URL(left);
+  return origin !== 'null' && origin === new URL(right).origin;
+}
+
 /** What every note somebody created says, whatever else it is. */
 function noteFrom(activity: InboxActivity):
   | {
@@ -122,11 +150,9 @@ function noteFrom(activity: InboxActivity):
   | undefined {
   if (activity.activityType !== REPLY_ACTIVITY_TYPE) return undefined;
 
-  const object = activityObject(activity.json);
-  if (object === undefined) return undefined;
-
-  const id = noteIdOf(object, activity.objectId);
-  if (id === null) return undefined;
+  const note = ownNoteOf(activity.json);
+  if (note === undefined) return undefined;
+  const { id, object } = note;
 
   const published = new Date(textOf(object['published']) ?? '');
   return {
@@ -192,12 +218,11 @@ export function guessedName(actorId: string): string {
  *
  * JSON-LD lets `inReplyTo` be a string, a node object or an array of either,
  * and a compacted activity may carry the object as a bare id instead of
- * inlining it. Anything that is not a single absolute URI is no target.
+ * inlining it. Anything that is not a single absolute URI is no target, and
+ * neither is what an object {@link ownNoteOf} turns away says it answers.
  */
 export function replyTargetOf(json: string): string | null {
-  const object = activityObject(json);
-  if (object === undefined) return null;
-  return uriOf(object['inReplyTo']);
+  return uriOf(ownNoteOf(json)?.object['inReplyTo']);
 }
 
 /**
@@ -205,33 +230,26 @@ export function replyTargetOf(json: string): string | null {
  * delivers none: what {@link replyFrom} names the reply, worked out from what
  * a row stores so the admin store can index its `/replies/` key.
  */
-export function replyIdOf(
-  activity: Pick<InboxActivity, 'activityType' | 'objectId' | 'json'>,
-): string | null {
+export function replyIdOf(activity: Pick<InboxActivity, 'activityType' | 'json'>): string | null {
   if (activity.activityType !== REPLY_ACTIVITY_TYPE) return null;
-  const object = activityObject(activity.json);
-  if (object === undefined || uriOf(object['inReplyTo']) === null) return null;
-  return noteIdOf(object, activity.objectId);
-}
-
-/** A note's id: its own, else the one the activity names it by. */
-function noteIdOf(object: Record<string, unknown>, objectId: string | null): string | null {
-  return uriOf(object['id']) ?? objectId;
+  const note = ownNoteOf(activity.json);
+  return note === undefined || uriOf(note.object['inReplyTo']) === null ? null : note.id;
 }
 
 /** The inlined object of a stored activity, or `undefined` when there is none. */
-function activityObject(json: string): Record<string, unknown> | undefined {
-  let parsed: unknown;
+export function activityObject(json: string): Record<string, unknown> | undefined {
+  const object = parsedRecord(json)?.['object'];
+  return isRecord(object) ? object : undefined;
+}
+
+function parsedRecord(json: string): Record<string, unknown> | undefined {
   try {
-    parsed = JSON.parse(json);
+    const parsed: unknown = JSON.parse(json);
+    return isRecord(parsed) ? parsed : undefined;
   } catch {
     // A row whose JSON does not parse is not a reply. It is not anything.
     return undefined;
   }
-  if (!isRecord(parsed)) return undefined;
-
-  const object = parsed['object'];
-  return isRecord(object) ? object : undefined;
 }
 
 /**

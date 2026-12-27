@@ -24,6 +24,7 @@ import {
   migrateFederationToFiles,
   readFollowers,
   readInboxLog,
+  removeInboxActivities,
   rebuildFederationIndexes,
   removeFollower,
 } from './records.ts';
@@ -245,6 +246,7 @@ function replyJson(overrides: Record<string, unknown> = {}): string {
     object: {
       id: 'https://remote.example/notes/1',
       type: 'Note',
+      attributedTo: ADA,
       content: '<p>Good post.</p>',
       inReplyTo: 'https://blog.example/ap/posts/hello',
     },
@@ -375,6 +377,27 @@ describe('the inbox log', () => {
     assert.equal(held.length, 1);
     assert.equal(held[0]?.receivedAt, '2026-09-04T10:00:00.000Z');
     assert.equal(site.admin.countInboxActivities(), 1);
+  });
+
+  it('keeps two actors’ activities under one id apart, in the log and in the index', async () => {
+    const site = await records();
+    const MAL = 'https://remote.example/users/mal';
+    const receivedAt = '2026-09-03T10:00:00.000Z';
+    await appendInboxActivity(site, likeJson({ actor: MAL }), { receivedAt });
+    await appendInboxActivity(site, likeJson(), { receivedAt });
+
+    await appendInboxActivity(site, likeJson({ actor: MAL, summary: 'again' }), { receivedAt });
+    const actors = () => site.admin.listInboxActivities().map((row) => row.actorId);
+    assert.deepEqual(actors(), [ADA, MAL]);
+    rebuildFederationIndexes(site);
+    assert.deepEqual(actors(), [ADA, MAL]);
+
+    await removeInboxActivities(
+      site,
+      site.admin.listInboxActivities().filter((row) => row.actorId === ADA),
+    );
+    assert.deepEqual(actors(), [MAL]);
+    assert.equal(readInboxLog(site.contentDir).length, 1);
   });
 
   it('drops an activity with no actor without writing anything', async () => {
