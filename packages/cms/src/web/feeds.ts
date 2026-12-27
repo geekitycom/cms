@@ -140,16 +140,19 @@ export function feedResponse(options: FeedResponseOptions): Response {
  * Comments arrive from other people's servers rather than from the site's own
  * files, so the validator is built from the comments themselves; a feed with
  * none still has one, which is what makes an empty comments feed cheap to poll.
+ * A comment dated after `now` does not make `Last-Modified` later than `now`.
  */
 export function commentsFeedResponse(
   source: CommentFeedSource,
   conditional?: ConditionalHeaders,
+  now?: Date,
 ): Response {
   const etag = contentEtag(
     `comments:rss:${String(COMMENTS_FEED_REVISION)}`,
     commentsFingerprint(source),
   );
-  const lastModified = source.comments[0]?.published;
+  const newest = source.comments[0]?.published;
+  const lastModified = newest !== undefined && now !== undefined && newest > now ? now : newest;
   const headers = feedHeaders(source, etag, lastModified);
 
   if (isNotModified(conditional, etag, lastModified)) {

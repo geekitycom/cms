@@ -1,22 +1,27 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import type { Context, DocumentLoader } from '@fedify/fedify';
 import { isActor } from '@fedify/vocab';
 import type { Activity, Actor, Link, Object as APObject } from '@fedify/vocab';
 
 import { isWebUrl } from '../content/enclosure.ts';
-import type { ActorProfile, AdminStore } from '../store/admin-store.ts';
+import type { ActorProfile, AdminStore, Follower } from '../store/admin-store.ts';
 import type { ResolvedConfig } from '../config.ts';
 import type { NotificationTimers } from '../notifications/digest.ts';
 import { systemNotificationTimers } from '../notifications/digest.ts';
 import { oneLineMessageOf } from '../util/errors.ts';
 import { createSerialQueue } from '../util/queue.ts';
+import { withoutDirectionControls } from '../webmention/reply-context/source.ts';
 import type { FederationContextData } from './federation.ts';
+import { addFollower } from './records.ts';
 import { siteLoaders } from './site-loaders.ts';
 import type { SiteLoaders } from './site-loaders.ts';
 
 /**
- * The names and faces of the fediverse actors who are not followers.
+ * The names and faces of the fediverse actors the site knows.
  *
- * A follower is named from the profile it published when it followed. Anybody
+ * A follower is named from its follower record, written when it followed and
+ * refreshed here together with the inbox it is delivered to. Anybody
  * else who liked, boosted, answered or quoted a post used to be named by a
  * guess at their handle from the last segment of their actor URL, and a
  * current Mastodon mints ids like `/ap/users/117132440785278319`, which hold
@@ -25,7 +30,7 @@ import type { SiteLoaders } from './site-loaders.ts';
  *
  * Nothing here runs while a page is served. {@link ActorProfileService.capture}
  * is how the inbox asks for a profile, and it hands back nothing to wait on;
- * the sweep fetches every inbox actor with no profile or a stale one, which is
+ * the sweep fetches every actor with no profile or a stale one, which is
  * the backfill of a log written before this existed, the refresh of profiles
  * that have changed, and the rebuild after the database has been deleted
  * all at once.
@@ -40,10 +45,16 @@ export const PROFILE_RETRY_MS = 60 * 60 * 1000;
 /** How often the sweep runs. */
 export const PROFILE_SWEEP_MS = 6 * 60 * 60 * 1000;
 
+/** The longest name kept for a remote account, and the longest username a handle is built from. */
+export const MAXIMUM_NAME_LENGTH = 200;
+
+/** An actor document as read, with its inboxes when it publishes one. */
+export type FetchedActor = ActorProfile & Partial<Pick<Follower, 'inboxId' | 'sharedInboxId'>>;
+
 export type ActorProfileLoader = (
   actorId: string,
   signal: AbortSignal,
-) => Promise<ActorProfile | undefined>;
+) => Promise<FetchedActor | undefined>;
 
 /**
  * The site's {@link ActorProfileLoader}: a GET of the actor document, signed
@@ -63,7 +74,13 @@ export function signedProfileLoader(
     const loaders = await siteLoaders(context, signal);
     const found = await context.lookupObject(actorId, { ...loaders, signal });
     const actor = actorWithId(found, actorId);
-    return actor === undefined ? undefined : await profileFrom(actor, loaders);
+    const profile = actor === undefined ? undefined : await profileFrom(actor, loaders);
+    if (profile === undefined || !actor?.inboxId) return profile;
+    return {
+      ...profile,
+      inboxId: actor.inboxId.href,
+      sharedInboxId: actor.endpoints?.sharedInbox?.href ?? null,
+    };
   };
 }
 
@@ -74,11 +91,8 @@ export interface ActorProfileLogger {
 
 /** What {@link createActorProfileService} needs. */
 export interface CreateActorProfileServiceOptions {
-  readonly admin: Pick<
-    AdminStore,
-    'getActorProfile' | 'putActorProfile' | 'listActorsToProfile' | 'listFollowers'
-  >;
-  readonly config: Pick<ResolvedConfig, 'now'>;
+  readonly admin: AdminStore;
+  readonly config: Pick<ResolvedConfig, 'now' | 'contentDir' | 'dataDir'>;
   readonly load: ActorProfileLoader;
   /** Defaults to the real interval timer. */
   readonly timers?: NotificationTimers | undefined;
@@ -86,7 +100,7 @@ export interface CreateActorProfileServiceOptions {
   readonly logger?: ActorProfileLogger | undefined;
 }
 
-/** Fetches and keeps the profiles of the actors who are not followers. */
+/** Fetches and keeps the profiles of remote actors, and the follower records of those who follow. */
 export interface ActorProfileService {
   /**
    * Fetch this actor's profile in the background when the site knows nothing
@@ -95,9 +109,14 @@ export interface ActorProfileService {
    */
   capture(actorId: string): void;
   /**
-   * Fetch the profile of every inbox actor that is not a follower and has
-   * none, or one older than {@link PROFILE_MAX_AGE_MS}, one at a time.
-   * Queued behind any sweep already running.
+   * Fetch this actor again in the background because it says it changed, when
+   * it follows a user of this site or has a stored profile. Returns at once.
+   */
+  renew(actorId: string): void;
+  /**
+   * Fetch every inbox actor and every follower with no profile, or one older
+   * than {@link PROFILE_MAX_AGE_MS}, one at a time. Queued behind any sweep
+   * already running.
    */
   sweep(): Promise<void>;
   /** Sweep now and then every {@link PROFILE_SWEEP_MS}. Safe twice. */
@@ -156,10 +175,28 @@ export function createActorProfileService(
     failedAt.delete(actorId);
     // Keyed by the id as the activity spells it, which is the one a
     // conversation looks up.
-    admin.putActorProfile({
-      ...profile,
-      actorId,
-      fetchedAt: config.now().toISOString(),
+    const read = { ...profile, actorId };
+    await refreshFollowers(read);
+    admin.putActorProfile({ ...read, fetchedAt: config.now().toISOString() });
+  }
+
+  function isFollower(actorId: string): boolean {
+    return admin.listFollowsBy(actorId).length > 0;
+  }
+
+  async function refreshFollowers(actor: FetchedActor): Promise<void> {
+    const records = { admin, contentDir: config.contentDir, dataDir: config.dataDir };
+    for (const held of admin.listFollowsBy(actor.actorId)) {
+      const refreshed = { ...held, ...actor };
+      if (isDeepStrictEqual(refreshed, held)) continue;
+      await addFollower(records, held.username, refreshed, (existing) => existing !== undefined);
+    }
+  }
+
+  /** {@link refresh} for a caller that waits for nothing, so a failed save ends in the log. */
+  function refreshInBackground(actorId: string): void {
+    refresh(actorId).catch((thrown: unknown) => {
+      logger.warn(`Could not save the profile of ${actorId}: ${oneLineMessageOf(thrown)}`);
     });
   }
 
@@ -177,8 +214,13 @@ export function createActorProfileService(
     capture(actorId) {
       if (inFlight.has(actorId) || failedRecently(actorId)) return;
       if (admin.getActorProfile(actorId) !== undefined) return;
-      if (admin.listFollowers().some((follower) => follower.actorId === actorId)) return;
-      void refresh(actorId);
+      if (isFollower(actorId)) return;
+      refreshInBackground(actorId);
+    },
+
+    renew(actorId) {
+      if (admin.getActorProfile(actorId) === undefined && !isFollower(actorId)) return;
+      refreshInBackground(actorId);
     },
 
     sweep() {
@@ -202,7 +244,7 @@ export function createActorProfileService(
 
     async settled() {
       await sweeps.settled();
-      await Promise.all([...inFlight.values()]);
+      await Promise.allSettled([...inFlight.values()]);
     },
   };
 }
@@ -236,6 +278,10 @@ export async function senderOf(
  * canonical one would take a round trip per actor to confirm the host, and
  * this is display data. The id is what identifies the actor, and the id is
  * what every other part of the system keys on.
+ *
+ * A name is one line of at most {@link MAXIMUM_NAME_LENGTH} characters, and
+ * one that shows nothing is no name. A username with other characters than
+ * {@link USERNAME} allows gives no handle.
  */
 export async function profileFrom(
   actor: Actor,
@@ -243,15 +289,24 @@ export async function profileFrom(
 ): Promise<ActorProfile | undefined> {
   if (actor.id === null) return undefined;
   const icon = await actor.getIcon({ ...loaders, suppressError: true });
-  const username = actor.preferredUsername;
+  const username = actor.preferredUsername?.toString() ?? '';
 
   return {
     actorId: actor.id.href,
-    handle: username === null ? null : `@${username.toString()}@${actor.id.host}`,
-    name: actor.name === null ? null : actor.name.toString(),
+    handle: USERNAME.test(username) ? `@${username}@${actor.id.host}` : null,
+    name: displayName(actor.name?.toString() ?? ''),
     iconUrl: linkHref(icon?.url ?? null) ?? actor.iconId?.href ?? null,
     url: webAddress(linkHref(actor.url)),
   };
+}
+
+/** Letters and digits of any script, and the punctuation the fediverse puts in a username. */
+const USERNAME = new RegExp(`^[\\p{L}\\p{M}\\p{N}._~+-]{1,${String(MAXIMUM_NAME_LENGTH)}}$`, 'u');
+
+function displayName(published: string): string | null {
+  const line = withoutDirectionControls(published.replace(/\p{Cc}/gu, ' '));
+  const name = [...line].slice(0, MAXIMUM_NAME_LENGTH).join('').trim();
+  return /^\p{Cf}*$/u.test(name) ? null : name;
 }
 
 function webAddress(value: string | null): string | null {

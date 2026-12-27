@@ -234,8 +234,10 @@
             {% endif %}
             {% if entry.post %}
               {% if entry.post.inThread %}in the thread on {% endif %}<a class="link" href="{{ entry.post.editUrl }}">{{ entry.post.title }}</a>
-            {% else %}
+            {% elif entry.about == 'ours' %}
               <em>something of ours</em>
+            {% elif entry.about == 'elsewhere' %}
+              <em>something elsewhere</em>
             {% endif %}
             <span class="whitespace-nowrap text-sm">{{ entry.receivedAt | date('html') }}</span>
             {% if entry.via.kind == 'fetched' %}
@@ -244,7 +246,9 @@
             {% elif entry.via.kind == 'delivered' %}
               {{ badge('delivered') }}
             {% endif %}
-            {% if entry.decision == 'waiting' %}
+            {% if entry.takenBack %}
+              {{ badge('taken back') }}
+            {% elif entry.decision == 'waiting' %}
               {{ status('pending', 'waiting for review') }}
             {% elif entry.decision == 'spam' %}
               {{ status('spam', 'spam') }}

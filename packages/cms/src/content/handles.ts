@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import { readFileIfPresentSync, updateFileAtomically } from '../files/atomic.ts';
+import { isRecord } from '../util/guards.ts';
 import { isWebUrl } from './enclosure.ts';
 
 /** One handle as it resolved. */
@@ -43,27 +44,38 @@ export function handleDirectory(contentDir: string): HandleDirectory {
   };
 }
 
-/** Add resolved handles to the file, replacing any entry under the same handle. */
+/**
+ * Add resolved handles to the file, replacing any entry under the same handle.
+ * A damaged file is left as it is and throws naming the file, and an entry
+ * this cannot read stays in it, so either can be repaired by hand.
+ */
 export async function rememberHandles(
   contentDir: string,
   resolved: Readonly<Record<string, ResolvedHandle>>,
 ): Promise<void> {
-  await updateFileAtomically(fileOf(contentDir), (current) => {
-    const all = Object.fromEntries(current === undefined ? [] : parseHandles(current));
+  const file = fileOf(contentDir);
+  await updateFileAtomically(file, (current) => {
+    const all = current === undefined ? {} : entriesOf(current);
+    if (all === undefined) {
+      throw new Error(`${file} is not a JSON object, so nothing was written to it.`);
+    }
     return `${JSON.stringify({ ...all, ...resolved }, null, 2)}\n`;
   });
 }
 
-function parseHandles(text: string): Map<string, ResolvedHandle> {
-  let data: unknown;
+/** The file's entries as it holds them, or `undefined` for a damaged file. */
+function entriesOf(text: string): Record<string, unknown> | undefined {
   try {
-    data = JSON.parse(text);
+    const data: unknown = JSON.parse(text);
+    return isRecord(data) ? data : undefined;
   } catch {
-    return new Map();
+    return undefined;
   }
-  if (typeof data !== 'object' || data === null) return new Map();
+}
+
+function parseHandles(text: string): Map<string, ResolvedHandle> {
   const found = new Map<string, ResolvedHandle>();
-  for (const [handle, entry] of Object.entries(data)) {
+  for (const [handle, entry] of Object.entries(entriesOf(text) ?? {})) {
     const parsed = parseEntry(entry);
     if (parsed !== undefined) found.set(handle, parsed);
   }

@@ -1,14 +1,5 @@
 import type { Context, DocumentLoader } from '@fedify/fedify';
-import { FetchError } from '@fedify/fedify';
-import {
-  Article,
-  Collection,
-  CollectionPage,
-  Note,
-  Object as ActivityObject,
-  Page,
-  Question,
-} from '@fedify/vocab';
+import { Collection, CollectionPage, Object as ActivityObject } from '@fedify/vocab';
 
 import type { AdminStore, InboxActivity, PostComment } from '../store/admin-store.ts';
 import type { ResolvedConfig } from '../config.ts';
@@ -23,10 +14,12 @@ import { heldComment, isWithheld } from '../comments/conversation.ts';
 import type { ConversationReader, ThreadReply } from '../comments/conversation.ts';
 import { isFederatedDocument } from '../content/served.ts';
 import type { FederationContextData } from './federation.ts';
-import { namesPublic, ownNoteOf } from '../store/inbox-replies.ts';
+import { ownNoteOf } from '../store/inbox-replies.ts';
 import { fitToLog } from './activity-size.ts';
 import { appendInboxActivity, removeInboxActivities } from './records.ts';
 import type { FederationRecords } from './records.ts';
+import { publicNoteOf, statusOf } from './remote-notes.ts';
+import type { FetchedNote } from './remote-notes.ts';
 import type { ReplyReview } from './reply-review.ts';
 import { siteLoaders } from './site-loaders.ts';
 import { SITE } from '../site/namespace.ts';
@@ -90,13 +83,7 @@ export const BACKFILL_TIMEOUT_MS = 30 * 1000;
 export const BACKFILL_STATE_PREFIX = 'backfill.thread:';
 
 /** One reply read out of a collection, ready to log. */
-export interface FetchedNote {
-  /** The note's id. */
-  readonly id: string;
-  /** Who wrote it, on the note's own server. */
-  readonly actorId: string;
-  /** The note as compacted JSON-LD. */
-  readonly object: unknown;
+export interface ListedNote extends FetchedNote {
   /** Set when this is the copy the collection embeds, and the note's own URL was not read. */
   readonly embedded?: boolean | undefined;
 }
@@ -122,7 +109,7 @@ export type RepliesRead =
       /** The listed id to continue after next time, when some were left unread. */
       readonly resumeAfter?: string | undefined;
       /** The listed replies to the note that are public and could be read. */
-      readonly notes: readonly FetchedNote[];
+      readonly notes: readonly ListedNote[];
       /**
        * Whether the whole collection was read, which is the only time a reply
        * it does not list is known to be dropped. A note that publishes no
@@ -261,7 +248,7 @@ export function signedRepliesLoader(
       }
     };
 
-    const notes: FetchedNote[] = [];
+    const notes: ListedNote[] = [];
     for (const page of pages) {
       const items = page.getItems({ ...loaders, documentLoader: itemLoader, suppressError: true });
       for await (const item of items) {
@@ -269,7 +256,8 @@ export function signedRepliesLoader(
         if (id === undefined || !wanted.delete(id)) continue;
         const embedded = !asked.has(id);
         asked.add(id);
-        const reply = await replyOf(item, noteId, loaders.contextLoader);
+        if (!('replyTargetId' in item) || item.replyTargetId?.href !== noteId) continue;
+        const reply = await publicNoteOf(item, loaders.contextLoader);
         if (reply !== undefined) notes.push({ ...reply, embedded });
       }
     }
@@ -290,44 +278,6 @@ export function signedRepliesLoader(
       complete: readToEnd && (listed.size > 0 || saysEmpty),
       resumeAfter: isAtEnd || elsewhere.length === 0 ? undefined : last,
     };
-  };
-}
-
-function statusOf(thrown: unknown): number | undefined {
-  return thrown instanceof FetchError ? thrown.response?.status : undefined;
-}
-
-/**
- * A listed item as the reply it is, or `undefined`.
- *
- * It has to answer the note whose collection listed it, be written by
- * somebody on its own server, so a page cannot put words in a stranger's
- * mouth, and be public, because the site is about to republish it.
- */
-async function replyOf(
-  item: unknown,
-  noteId: string,
-  contextLoader: DocumentLoader,
-): Promise<FetchedNote | undefined> {
-  if (
-    !(item instanceof Note) &&
-    !(item instanceof Article) &&
-    !(item instanceof Page) &&
-    !(item instanceof Question)
-  ) {
-    return undefined;
-  }
-  const id = item.id;
-  const author = item.attributionId;
-  if (id === null || author === null || author.origin !== id.origin) return undefined;
-  if (item.replyTargetId?.href !== noteId) return undefined;
-  const audience = [...item.toIds, ...item.ccIds].map((address) => address.href);
-  if (!namesPublic(audience, id.href)) return undefined;
-
-  return {
-    id: id.href,
-    actorId: author.href,
-    object: await item.toJsonLd({ format: 'compact', contextLoader }),
   };
 }
 

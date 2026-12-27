@@ -216,7 +216,10 @@ function quoteRequest(id = REQUEST, url = `${REMOTE_ORIGIN}/@ada/99`): Record<st
   return {
     '@context': [
       'https://www.w3.org/ns/activitystreams',
-      { QuoteRequest: 'https://w3id.org/fep/044f#QuoteRequest' },
+      {
+        QuoteRequest: 'https://w3id.org/fep/044f#QuoteRequest',
+        quote: { '@id': 'https://w3id.org/fep/044f#quote', '@type': '@id' },
+      },
     ],
     id,
     type: 'QuoteRequest',
@@ -229,6 +232,7 @@ function quoteRequest(id = REQUEST, url = `${REMOTE_ORIGIN}/@ada/99`): Record<st
       to: ['https://www.w3.org/ns/activitystreams#Public'],
       content: '<p>This is <b>worth</b> reading.</p>',
       url,
+      quote: POST_ID,
     },
   };
 }

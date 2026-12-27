@@ -64,6 +64,10 @@ The files are in git beside the posts. An Eleventy build of the same content
 directory sees the followers as `federation.{username}.followers` and the log as
 `federation.inbox`.
 
+A new user cannot be called `inbox`, because the log has that directory. A user
+who had the name before it was refused keeps it. Their files stay in that
+directory, beside the log.
+
 - A `Follow` appends to `followers.json`.
 - An `Undo(Follow)`, or an account's `Delete` of itself, removes the entry. An
   `Undo` can carry the `Follow` or name it by id. It removes the sender's follow
@@ -81,8 +85,9 @@ They are answered 202 like the rest, and nothing is logged:
   counts too. It is also a post that kept an id from another site, any id the
   site has sent a `Delete` for, and a reply or a comment in a conversation here.
 - A `Create` is logged when its note answers something, quotes something of
-  this site's, or is addressed to or mentions somebody here. A `Create` that
-  names its note by id alone is logged too.
+  this site's, or is addressed to or mentions somebody here. When a `Create`
+  names its note by id alone, the site reads the note first. See
+  [Whose activity it is](#whose-activity-it-is).
 - An `Undo` of a like or a boost is logged when the like or the boost was, or
   would be. An `Undo` that names it by id alone is always logged.
 - An account's `Delete` of itself is logged when the site has something of the
@@ -113,10 +118,17 @@ approval is given. This is also true after a restart, and when an activity that
 failed is tried again. Activities are matched by id, so a new `Follow` with an id
 of its own counts.
 
+An `Undo` can carry a like or a boost that has no id. It then takes the sender's
+likes or boosts of that object out of the log, and the sender can like or boost the
+object again. Such an `Undo` has no effect on a like or a boost that arrives after
+it, because nothing says that it is the same one. This is also true when the same
+`Undo` arrives a second time.
+
 Misskey and some others give every `Follow` of one account by another the same id.
 When such an id comes back more than a day after the last `Follow` with it, that is
 a new `Follow`. Its line takes the place of the old `Follow` and `Undo` lines. When
-the log has only the `Undo`, the day counts from that. Misskey also gives every
+the log has only the `Undo`, the day counts from that. The same is true of a like or
+a boost whose id comes back after its `Undo`. Misskey also gives every
 `Undo` of such a `Follow` the same id, so the site handles an `Undo` each time it
 arrives.
 
@@ -197,13 +209,32 @@ must still have that `id`. When the `id` is different:
 - The site stores no profile. The page and the notices name the sender from
   the actor URL, or from the profile the site already holds.
 
+The same rule holds when a post likes, reposts or answers a fediverse post. The
+site reads the author's actor document only from the account the post is
+attributed to. When the document has another `id`, the activity is not
+addressed to that author, and the page names nobody.
+
 A `Create` counts as a reply or a quote only when the note belongs to the
 account that sent it. The note must be in the activity, its id must be on the
 sender's own origin, and its `attributedTo` must name the sender. The inbox
-does not log a `Create` that carries any other note. It logs a `Create` that
-names its note by id alone, but does not show it and gives its sender no rights
-over the id. The same rule applies to lines already in the log when the site
-reads them.
+does not log a `Create` that carries any other note. The same rule applies to
+lines already in the log when the site reads them.
+
+A `Create` can name its note by id alone. The site then reads the note from the
+sender's server and handles the `Create` as if it carried the note, so the reply
+shows or waits for review. The request is signed as the site's first account and
+may take 30 seconds. The note must have the id that was named, belong to the
+sender and be public. Otherwise nothing is logged.
+
+- The site reads nothing when the `Create` is not public, when the sender has
+  taken the note back or when a moderator has deleted it. It reads nothing on
+  another server than the sender's, or from itself.
+- When the site already has the note from the sender, it uses that copy.
+- When the sender's server answers that it does not serve the note, or the note is
+  on another server, the `Create` is logged as it is. It is not shown and gives
+  its sender no rights over the id. When the sender later sends a `Create` of the note
+  and the site can read it, the new line takes the place of the old one.
+- When the read fails in any other way, the inbox tries the `Create` again later.
 
 The site publishes its content directory, so the inbox log holds only what its
 sender made public:
@@ -320,7 +351,9 @@ files. You can therefore edit `followers.json` by hand and restart, and
 deleting the database loses nothing. A follower whose `actorId` or `inboxId` is
 missing, or whose `actorId`, `inboxId` or `sharedInboxId` is not a URL, stops
 the boot with an error that names the file and the follower. A follow with
-such an id is not recorded. The rebuild calls
+such an id is not recorded. When `content/_data/federation/` or its `inbox/`
+directory exists and cannot be listed, the boot stops with the error and the index
+keeps its rows. The rebuild calls
 `cms.admin.replaceFollowers` and `replaceInboxActivities`.
 `rebuildFederationIndexes({ admin, contentDir })` is the rebuild itself.
 
@@ -354,6 +387,25 @@ the server starts, it removes every unhandled message signed with a key that no
 file in `dataDir/keys` holds now. To retire a compromised key, replace or
 delete its file and restart the server: deliveries and retries signed with the
 old key are not sent. Their rows read `unknown`.
+
+### Remote profiles
+
+The site refreshes what it holds of a remote account in the background:
+
+- When the account's server sends an `Update` of the actor.
+- Every seven days, in a sweep that runs when the site starts serving and every
+  six hours after that. An account that could not be read is tried again on the
+  next sweep.
+
+A refresh fetches the actor document. It rewrites the name, handle, picture,
+profile URL and inboxes in `followers.json` for a follower, and the stored
+profile for anyone else. It keeps the time of the follow.
+
+A name is stored as one line of at most 200 characters, without control or
+direction characters. An account that publishes an empty name is shown by its
+handle. A handle is made only from a username of at most 200 letters, digits,
+combining marks, dots, dashes, underscores, tildes and plus signs. For any other
+username the site stores no handle.
 
 ## The message queue
 
@@ -785,12 +837,22 @@ A quoting server sends a `QuoteRequest` to the post's author. The inbox
 answers it. So does any plugin inbox that hands its deliveries to the site's
 own handlers.
 
-- For a post the site federates, when the quote is on the requester's own
-  server, the inbox stores an approval. It replies `Accept` with a
+- For a post the site federates, when the quote is the requester's own and quotes
+  that post, the inbox stores an approval. It replies `Accept` with a
   `QuoteAuthorization` as its `result`. The authorization names the quote
   (`interactingObject`), the post (`interactionTarget`), and the author
   (`attributedTo`).
 - For anything else it replies `Reject` and stores nothing.
+
+The request can carry the quote. When it only names the quote, the site reads it
+from the requester's server with a signed request. It refuses a quote on any other
+server without reading it.
+
+- When the requester's server answers 403 or 410, the refusal is final, and the site
+  replies `Reject`.
+- When the read fails in any other way, the inbox tries the request again later. This
+  includes a 401 and a 404, because a server can send the request before it serves the
+  quote. When the last try fails too, the request gets no answer.
 
 The approval does not put the quote on this site's pages. The rule for
 fediverse replies decides whether the quote shows or waits; see
@@ -809,7 +871,8 @@ Approvals are files, like followers.
 that user's posts. Each approval is served unsigned, as ActivityStreams JSON, at
 `{baseUrl}/author/{username}/quotes/{id}/`, while the post is still published.
 An `Undo` of the `QuoteRequest`, or a `Delete` of the quoting post, removes the
-approval. Its URL then answers 404. An account's `Delete` of itself removes all of
+approval. When the server asked more than once for the same quote of the same post, an
+`Undo` of any of those requests removes it. Its URL then answers 404. An account's `Delete` of itself removes all of
 its approvals. A new approval sends the
 [Quotes notice](comments.md#being-told-about-one).
 
@@ -1187,8 +1250,10 @@ step. It is not part of the cutover. Not every follower's software supports a
   and follow dates.
 - The failed deliveries of the last 7 days that no later delivery has put
   right. See [Failed deliveries](#failed-deliveries).
-- The recent likes, boosts, and replies from the inbox log. Each links to the
-  remote object and to the post it was about.
+- The recent likes, boosts, replies and quotes from the inbox log. Each links to
+  the remote object and to the post it was about. A post that answers and quotes
+  nothing reads "posted". One that its sender has undone or deleted has the badge
+  "taken back".
 - One row per post that has been federated: who announced it, its last
   activity, when that was sent, and how many recipients it reached, is queued
   for, or failed for.

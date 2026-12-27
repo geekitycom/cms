@@ -25,7 +25,6 @@ import {
 } from '../webmention/syndication.ts';
 import { accountOf, authorHref, userForAuthor } from '../content/authors.ts';
 import { ACTOR_PATH, federationOrigin } from '../federation/paths.ts';
-import { nonEmptyStringOrNull } from '../util/forms.ts';
 import { profileContext } from '../site/authors.ts';
 import { permalinkOfObjectId, publicDocumentAt } from '../content/permalinks.ts';
 import { postObjectId } from '../content/guids.ts';
@@ -50,7 +49,7 @@ import type {
   RelayState,
   WebmentionSendStatus,
 } from '../store/admin-store.ts';
-import { quoteFrom } from '../store/inbox-replies.ts';
+import { activityObject, quoteFrom, uriOf } from '../store/inbox-replies.ts';
 import { ADMIN_TEMPLATES } from './templates.ts';
 
 /** Where the federation screen lives. */
@@ -185,6 +184,9 @@ export function mountFederationScreen(
         followers: admin.listFollowers(),
         decisions: reviewStates(admin, c.var.config.contentDir, recent),
         post,
+        isAtSite: (id) =>
+          URL.canParse(id) && URL.canParse(baseUrl) && new URL(id).host === new URL(baseUrl).host,
+        isTakenBack: (ids, actorId) => admin.isTakenBack(ids, actorId),
       }),
       relayRetryUrl: RELAY_RETRY_PATH,
       relays: admin
@@ -559,13 +561,16 @@ export const INBOX_INTERACTIONS: Readonly<Record<string, string>> = {
 /** What a `Create` that quotes a post, and answers nothing, reads as. */
 const QUOTED = 'quoted';
 
+/** What a `Create` reads as when the log has nothing that it answers or quotes. */
+const POSTED = 'posted';
+
 /** One inbound interaction, as the list renders it. */
 export interface InboxRow {
   /** The log's row id, which is also the order things arrived in. */
   readonly id: number;
   /** `Like`, `Announce` or `Create`. */
   readonly type: string;
-  /** What that type reads as: "liked", "boosted", "replied to" or "quoted". */
+  /** What it reads as: "liked", "boosted", "replied to", "quoted" or "posted". */
   readonly action: string;
   /** Who did it. */
   readonly actorId: string;
@@ -581,6 +586,14 @@ export interface InboxRow {
   readonly remoteUrl: string | null;
   /** The site's own post it was about, when it was about one. */
   readonly post: LocalPost | null;
+  /**
+   * Whether it is about something at the site's address, or `null` when it names
+   * nothing. A like or a boost is always `ours`, because the log keeps no others.
+   * The screen uses this only when `post` is `null`.
+   */
+  readonly about: 'ours' | 'elsewhere' | null;
+  /** Whether its sender has undone or deleted it. */
+  readonly takenBack: boolean;
   /**
    * How a reply came to be in the log. `null` for a like or a boost, which
    * only ever arrive delivered.
@@ -620,6 +633,9 @@ export interface InboxRowsContext {
   readonly decisions: ReadonlyMap<number, ReviewState>;
   /** Resolve one of the site's ActivityStreams object ids to a post. */
   readonly post: (objectId: string | null) => LocalPost | null;
+  readonly isAtSite: (id: string) => boolean;
+  /** Whether this actor has undone or deleted any of these ids. */
+  readonly isTakenBack: (ids: readonly string[], actorId: string) => boolean;
 }
 
 /**
@@ -646,22 +662,31 @@ export function inboxRows(
     const action = INBOX_INTERACTIONS[activity.activityType];
     if (action === undefined) continue;
 
-    const object = replyObject(activity);
-    const quote = quoteFrom(activity);
+    const quoted = quoteFrom(activity)?.quoted;
+    const isCreate = activity.activityType === 'Create';
+    const note = isCreate ? activityObject(activity.json) : undefined;
+    const about = isCreate ? (quoted ?? uriOf(note?.['inReplyTo'])) : activity.objectId;
+    const ids = [activity.activityId, isCreate ? activity.objectId : null];
 
     rows.push({
       id: activity.id,
       type: activity.activityType,
-      action: quote === undefined ? action : QUOTED,
+      action: about === null ? POSTED : quoted === undefined ? action : QUOTED,
       actorId: activity.actorId,
       actorLabel: names.get(activity.actorId) ?? activity.actorId,
       receivedAt: activity.receivedAt,
       // A reply is a thing of its own with a page of its own; a like or a
       // boost is only ever the activity that announced it.
       remoteUrl:
-        (object === null ? firstWebUrl(activity.activityId) : firstWebUrl(object.url, object.id)) ??
-        null,
-      post: context.post(object === null ? activity.objectId : (quote?.quoted ?? object.inReplyTo)),
+        (note === undefined
+          ? firstWebUrl(activity.activityId)
+          : firstWebUrl(uriOf(note['url']), uriOf(note['id']))) ?? null,
+      post: context.post(about),
+      about: about === null ? null : isCreate && !context.isAtSite(about) ? 'elsewhere' : 'ours',
+      takenBack: context.isTakenBack(
+        ids.filter((id) => id !== null),
+        activity.actorId,
+      ),
       via: viaOf(activity),
       decision: context.decisions.get(activity.id) ?? null,
     });
@@ -673,35 +698,6 @@ export function inboxRows(
 function viaOf(activity: InboxActivity): ReplyVia | null {
   if (activity.activityType !== 'Create') return null;
   return activity.fetched ? { kind: 'fetched', from: activity.inReplyTo } : { kind: 'delivered' };
-}
-
-/**
- * The Note a `Create` carried: where it can be read, and what it replied to.
- *
- * `null` for anything that is not a `Create` with an embedded object, which
- * includes a `Create` whose object arrived as a bare id — there is nothing to
- * link to there but the activity, and that is what the caller falls back to.
- */
-function replyObject(
-  activity: InboxActivity,
-): { id: string | null; url: string | null; inReplyTo: string | null } | null {
-  if (activity.activityType !== 'Create') return null;
-
-  let json: unknown;
-  try {
-    json = JSON.parse(activity.json);
-  } catch {
-    return null;
-  }
-
-  const object = property(json, 'object');
-  if (typeof object !== 'object' || object === null) return null;
-
-  return {
-    id: nonEmptyStringOrNull(property(object, 'id')),
-    url: nonEmptyStringOrNull(property(object, 'url')),
-    inReplyTo: nonEmptyStringOrNull(property(object, 'inReplyTo')),
-  };
 }
 
 /**
@@ -744,12 +740,6 @@ export function localPosts(
       inThread: own === undefined,
     };
   };
-}
-
-/** One property of a value that may not be an object at all. */
-function property(value: unknown, key: string): unknown {
-  if (typeof value !== 'object' || value === null) return undefined;
-  return (value as Record<string, unknown>)[key];
 }
 
 /** One relay subscription, as the panel renders it. */

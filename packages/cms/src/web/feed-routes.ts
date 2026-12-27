@@ -113,7 +113,7 @@ export function comments(c: Context<GeekityEnv>, document: Document | undefined)
     baseUrl: config.baseUrl,
   };
 
-  return commentsFeedResponse(source, conditionalHeaders(c));
+  return commentsFeedResponse(source, conditionalHeaders(c), config.now());
 }
 
 /**
@@ -147,7 +147,7 @@ export function repliesFeed(c: Context<GeekityEnv>, segment: string): Response {
     feedHref: repliesFeedPath(segment),
     baseUrl: config.baseUrl,
   };
-  return commentsFeedResponse(source, conditionalHeaders(c));
+  return commentsFeedResponse(source, conditionalHeaders(c), config.now());
 }
 
 /**

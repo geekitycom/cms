@@ -13,9 +13,12 @@ import {
 import { createCachedFile } from '../files/cached-file.ts';
 import { lockFileFor, withLockFile } from '../files/lock-file.ts';
 import type { User } from '../site/users.ts';
+import type { AdminStore, InboxActivity } from '../store/admin-store.ts';
+import { instrumentOf } from '../store/inbox-replies.ts';
 import { messageOf } from '../util/errors.ts';
 import { actorId } from './actor.ts';
 import type { FederationContextData } from './federation.ts';
+import { naturalObjectId } from './object-ids.ts';
 import { federatedUsernames, userDirectory } from './records.ts';
 
 /**
@@ -37,7 +40,7 @@ export interface QuoteAuthorizationRecord {
   readonly quote: string;
   /** This site's post it quotes: the stamp's `interactionTarget`. */
   readonly post: string;
-  /** The `QuoteRequest` that asked, which an `Undo` names. */
+  /** The `QuoteRequest` this approval was created for. {@link undoneRequests} finds repeats. */
   readonly request: string;
   /** Who quoted, the only actor that may take the quote back. */
   readonly actor: string;
@@ -115,8 +118,8 @@ function isQuoteAuthorization(value: unknown): value is QuoteAuthorizationRecord
 
 /**
  * Approve one quote of one user's post, or hand back the approval it already
- * has. Keyed by the quote and the post, so a redelivered or repeated request
- * is one stamp rather than two.
+ * has. Keyed by the quote, the post and the account, so a redelivered or repeated
+ * request gets the same stamp.
  *
  * `stands` is called while the file is locked. When it returns false, nothing is
  * approved. An `Undo` or a `Delete` is logged before it revokes the approval, so
@@ -146,7 +149,10 @@ export async function authorizeQuote(
   return await withCrossProcessLock(file, () => {
     if (!stands()) return undefined;
     const held = readQuoteAuthorizations(contentDir, username);
-    const existing = held.find((entry) => entry.quote === asked.quote && entry.post === asked.post);
+    const existing = held.find(
+      ({ quote, post, actor }) =>
+        quote === asked.quote && post === asked.post && actor === asked.actor,
+    );
     if (existing !== undefined) return { record: existing, created: false };
 
     const stored: QuoteAuthorizationRecord = {
@@ -185,6 +191,37 @@ export async function revokeQuotes(
     });
   }
   return revoked;
+}
+
+/**
+ * Whether the quoting account has undone a request for this quote of this post. A
+ * server can ask again under a new id, and the approval records one request only. An
+ * `Undo` of another request counts when it arrived at or after the approval. The
+ * request may name the post by any id the post was federated under.
+ */
+export function undoneRequests(admin: AdminStore): (record: QuoteAuthorizationRecord) => boolean {
+  const rowsBy = new Map<string, readonly InboxActivity[]>();
+  return ({ actor, quote, post, request, authorizedAt }) => {
+    if (admin.isTakenBack([request], actor)) return true;
+    const rows = rowsBy.get(actor) ?? admin.listActivitiesBy(actor);
+    rowsBy.set(actor, rows);
+    const undone = new Set(
+      rows
+        .filter(({ activityType, receivedAt }) => {
+          return activityType === 'Undo' && Date.parse(receivedAt) >= Date.parse(authorizedAt);
+        })
+        .map(({ objectId }) => objectId),
+    );
+    return rows.some(
+      ({ activityType, activityId, objectId, json }) =>
+        activityType === 'QuoteRequest' &&
+        activityId !== null &&
+        undone.has(activityId) &&
+        objectId !== null &&
+        naturalObjectId(objectId) === naturalObjectId(post) &&
+        instrumentOf(json) === quote,
+    );
+  };
 }
 
 /** One approval as the `QuoteAuthorization` a peer dereferences. */

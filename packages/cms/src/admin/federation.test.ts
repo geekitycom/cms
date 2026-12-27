@@ -457,6 +457,77 @@ describe('recent inbox activity', () => {
     assert.doesNotMatch(row, />waiting for review</);
   });
 
+  it('says that a post which answers and quotes nothing here was posted', async () => {
+    const cms = await federatedSite();
+    const agent = await signedIn(cms);
+    const { inReplyTo: about, ...note } = answerCreate(ANSWER_DELIVERED)['object'] as Record<
+      string,
+      unknown
+    >;
+    assert.ok(about !== undefined);
+    await appendInboxActivity(
+      recordsOf(cms),
+      JSON.stringify({ ...answerCreate(ANSWER_DELIVERED), object: note }),
+    );
+
+    const row = rowAbout(await federationScreen(agent), ANSWER_URL);
+    assert.match(row, />posted</);
+    assert.doesNotMatch(row, /replied|quoted|something/);
+  });
+
+  it('says that a reply to a note the site does not know answers something elsewhere', async () => {
+    const cms = await federatedSite();
+    const agent = await signedIn(cms);
+    await appendInboxActivity(recordsOf(cms), JSON.stringify(answerCreate(ANSWER_DELIVERED)));
+
+    const row = rowAbout(await federationScreen(agent), ANSWER_URL);
+    assert.match(row, /replied to<[\s\S]*something elsewhere/);
+  });
+
+  it('says that a like, a boost and a reply were taken back, and not one that stands', async () => {
+    const cms = await federatedSite();
+    const agent = await signedIn(cms);
+    logLike(cms);
+    logAnnounce(cms);
+    logReply(cms);
+    const takeBack = (type: string, id: string, actor: string) =>
+      appendInboxActivity(
+        recordsOf(cms),
+        JSON.stringify({ id: `${id}#${type}`, type, actor, object: id }),
+      );
+    const taken = />taken back</;
+
+    await takeBack('Undo', 'https://remote.example/likes/1', 'https://remote.example/users/grace');
+    assert.doesNotMatch(await federationScreen(agent), taken);
+
+    await takeBack('Undo', 'https://remote.example/likes/1', REMOTE_ACTOR);
+    await takeBack('Delete', 'https://remote.example/users/ada/statuses/9', REMOTE_ACTOR);
+    const html = await federationScreen(agent);
+    assert.match(rowAbout(html, 'https://remote.example/likes/1'), taken);
+    assert.match(rowAbout(html, 'https://remote.example/@ada/9'), taken);
+    assert.doesNotMatch(rowAbout(html, 'https://remote.example/users/ada/statuses/8'), taken);
+  });
+
+  it('reads the address and the target of a reply that lists them', async () => {
+    const cms = await federatedSite();
+    const agent = await signedIn(cms);
+    await writePost(cms, 'hello-world', 'Hello, world');
+    const { object } = answerCreate(ANSWER_DELIVERED);
+    await appendInboxActivity(
+      recordsOf(cms),
+      JSON.stringify({
+        ...answerCreate(ANSWER_DELIVERED),
+        object: {
+          ...(object as object),
+          url: [{ type: 'Link', href: ANSWER_URL }],
+          inReplyTo: [HELLO_WORLD],
+        },
+      }),
+    );
+
+    assert.match(rowAbout(await federationScreen(agent), ANSWER_URL), />Hello, world</);
+  });
+
   it('shows a delivered reply that replaced a fetched one as delivered (TASK-334)', async () => {
     const cms = await federatedSite();
     const agent = await signedIn(cms);

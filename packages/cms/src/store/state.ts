@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 
 import type { Clock } from '../util/clock.ts';
 
@@ -37,3 +37,24 @@ export function openStateStore(db: DatabaseSync, clock: Clock): StateStore {
     },
   };
 }
+
+/** Read without the migrations, so that a database this version refuses can be asked. */
+export function hasState(file: string, key: string, value: string): boolean {
+  const db = new DatabaseSync(file);
+  try {
+    const found = db.prepare('SELECT 1 FROM cms_state WHERE key = ? AND value = ?').get(key, value);
+    return found !== undefined;
+  } catch (error) {
+    if (HOLDS_NO_STATE.has(primaryCodeOf(error))) return false;
+    throw error;
+  } finally {
+    db.close();
+  }
+}
+
+function primaryCodeOf(error: unknown): number {
+  return Number((error as { errcode?: unknown } | null)?.errcode) & 0xff;
+}
+
+/** SQLite's codes for a table that is not there, a damaged database and a file that is none. */
+const HOLDS_NO_STATE: ReadonlySet<number> = new Set([1, 11, 26]);

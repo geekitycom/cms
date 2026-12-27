@@ -80,8 +80,9 @@ export function lastFollowersCursor(total: number): string {
   );
 }
 
-/** A cursor as an offset. Anything unreadable starts at the beginning. */
-function cursorOffset(cursor: string | null): number {
+/** A collection's cursor as an offset. Anything unreadable starts at the beginning. */
+export function cursorOffset(cursor: string | null): number {
   if (cursor === null || !/^[0-9]+$/.test(cursor)) return 0;
-  return Number(cursor);
+  const offset = Number(cursor);
+  return Number.isSafeInteger(offset) ? offset : 0;
 }

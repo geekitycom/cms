@@ -36,6 +36,13 @@ describe('usernameProblem', () => {
     assert.equal(usernameProblem('ada.lovelace'), undefined, 'a dot inside a name is fine');
   });
 
+  it('refuses the name of the shared inbox’s directory, in any case', () => {
+    for (const name of ['inbox', 'Inbox', 'INBOX']) {
+      assert.match(usernameProblem(name) ?? '', /inbox/, name);
+    }
+    assert.equal(usernameProblem('inbox2'), undefined);
+  });
+
   it('refuses a name longer than 64 characters', () => {
     assert.equal(usernameProblem('a'.repeat(64)), undefined);
     assert.notEqual(usernameProblem('a'.repeat(65)), undefined);

@@ -29,7 +29,7 @@ import { authorNames } from '../content/authors.ts';
 import { senderKeyPairs, userActor, userByUsername } from './actor.ts';
 import { articleObjectId, postByObjectId, postCreateActivity } from './article.ts';
 import { isFederatedDocument } from '../content/served.ts';
-import { followersPage, lastFollowersCursor } from './followers.ts';
+import { cursorOffset, followersPage, lastFollowersCursor } from './followers.ts';
 import { acceptGoneActorDelete, INBOX_LISTENERS } from './inbox.ts';
 import { loadActorKeyPairs } from './keys.ts';
 import { InboxLimitError } from './inbox-limit.ts';
@@ -77,7 +77,7 @@ export interface FederationContextData {
   readonly config: ResolvedConfig;
   readonly settings: SettingsRegistry;
   /** Where the inbox asks for the profile of an actor it has just heard from. */
-  readonly actorProfiles: Pick<ActorProfileService, 'capture'>;
+  readonly actorProfiles: Pick<ActorProfileService, 'capture' | 'renew'>;
   /** The site's settings, as whoever made this context read them. */
   readonly site: SiteSettings;
   /** The stored contexts a note names the pages it cites by. */
@@ -400,10 +400,4 @@ export function outboxPage(
 /** The cursor of the outbox's last page, and `0` for an empty one. */
 export function lastOutboxCursor(total: number): string {
   return String(total === 0 ? 0 : Math.floor((total - 1) / OUTBOX_PAGE_SIZE) * OUTBOX_PAGE_SIZE);
-}
-
-/** A cursor as an offset. Anything unreadable starts at the beginning. */
-function cursorOffset(cursor: string | null): number {
-  if (cursor === null || !/^[0-9]+$/.test(cursor)) return 0;
-  return Number(cursor);
 }

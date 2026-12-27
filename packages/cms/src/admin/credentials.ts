@@ -1,4 +1,5 @@
 import { EMAIL_PATTERN } from '../site/setting-values.ts';
+import { reservedUsernameProblem } from '../site/users.ts';
 
 /**
  * The rules a username, a password and an email address have to satisfy, in
@@ -39,7 +40,7 @@ export function usernameProblem(username: string): string | undefined {
   if (/^\.+$/.test(username)) {
     return 'A username is somebody’s author URL as well as their login, and a name of nothing but dots is not one.';
   }
-  if (USERNAME_PATTERN.test(username)) return undefined;
+  if (USERNAME_PATTERN.test(username)) return reservedUsernameProblem(username);
   return (
     `A username is 1 to ${String(MAXIMUM_USERNAME_LENGTH)} letters, digits, dots, dashes or ` +
     'underscores.'

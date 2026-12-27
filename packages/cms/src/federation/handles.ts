@@ -70,7 +70,13 @@ export function handleLearner(
       }),
     );
     const found = resolved.filter((entry) => entry !== undefined);
-    if (found.length > 0) await rememberHandles(contentDir, Object.fromEntries(found));
+    if (found.length === 0) return;
+    try {
+      await rememberHandles(contentDir, Object.fromEntries(found));
+    } catch (thrown) {
+      const names = found.map(([handle]) => `@${handle}`).join(', ');
+      logger.warn(`Could not remember ${names}: ${oneLineMessageOf(thrown)}`);
+    }
   };
 }
 

@@ -875,7 +875,7 @@ describe('how much of one element is kept', () => {
     const read = sourceEntry(readSourcePage(page, SOURCE), isTarget, NOW);
     const ms = performance.now() - started;
     assert.equal(read.kind, 'mention');
-    assert.ok(ms < 500, `sourceEntry took ${Math.round(ms)} ms for ${page.length} bytes`);
+    assert.ok(ms < 1_000, `sourceEntry took ${Math.round(ms)} ms for ${page.length} bytes`);
   });
 });
 

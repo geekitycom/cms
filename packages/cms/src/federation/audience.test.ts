@@ -131,7 +131,11 @@ describe('a quote that is not addressed to the public', () => {
 
   it('is approved for the other server, and its words stay out of the site', async () => {
     const box = await site('show');
-    const said = note(EVE, 1, 'Quoting this.', { ...audience, inReplyTo: undefined });
+    const said = note(EVE, 1, 'Quoting this.', {
+      ...audience,
+      inReplyTo: undefined,
+      quote: POST,
+    });
     await requestQuote(box, EVE, 1, said);
     await quote(box, EVE, 1, 'Quoting this.', audience);
 

@@ -169,6 +169,11 @@ under a live server, the server would write to a database that no other
 process can find. Stop the site first. A file that does not parse is reported,
 and the command exits `1`, as `sync` does.
 
+An upgrade from a version that kept the inbox log in the database writes the log to
+files at the first start. When that was interrupted, the database has the only copy of
+some months. The command writes them before it deletes the database. When it cannot, it
+prints the reason, keeps the database and exits `1`.
+
 For the usual repair, use
 [**Tools > Content index**](content.md#rebuilding-the-index-from-the-admin) in
 the admin instead. It rebuilds the index in place on the live site, with no
@@ -305,7 +310,9 @@ The command does these steps in this order:
    an empty one. A `lost+found` folder, `data/exports/` and the import's own
    names do not count. With `--replace`, it continues, and step 6 moves what those
    folders hold aside. With an archive made `--without-content`, only `data/`
-   is checked and replaced.
+   is checked and replaced. Before step 4, it finishes an interrupted move of the
+   inbox log out of `data/geekity.db`, as `geekity rebuild` does, and stops when it
+   cannot.
 4. It unpacks the archive into a `.geekity-importing/` folder inside
    `content/` and inside `data/`. It treats the archive as untrusted: it
    refuses a link, a folder entry, a device, an absolute path, a `..`
@@ -433,6 +440,8 @@ It applies the same rules as the setup form:
 - The username does not match an existing username when case is ignored and
   dots count as dashes. `Ada` is refused when `ada` exists, and `a.da` is
   refused when `a-da` exists.
+- The username is not `inbox`, in any case. The site keeps its inbox log under
+  that name.
 - The password is at least 8 characters.
 
 ```sh
