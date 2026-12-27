@@ -101,16 +101,20 @@ export interface FetchedNote {
 
 /** What reading one note's `replies` collection came to. */
 export type RepliesRead =
-  /** The note is gone: its server answered 404 or 410. */
+  /** Its server answered 410. */
   | { readonly kind: 'gone' }
+  /** Its server answered 404. */
+  | { readonly kind: 'notFound' }
   /** Nothing could be learned, so nothing is concluded. */
   | { readonly kind: 'failed'; readonly reason: string }
   | {
       readonly kind: 'read';
       /** Every id the pages read listed, whether or not it was read. */
       readonly listed: ReadonlySet<string>;
-      /** The listed ids whose own server answered 404 or 410. */
+      /** The listed ids whose own server answered 410. */
       readonly gone: ReadonlySet<string>;
+      /** The listed ids whose own server answered 404. */
+      readonly notFound: ReadonlySet<string>;
       /** How many of the listed notes were read or requested. */
       readonly asked: number;
       /** The listed id to continue after next time, when some were left unread. */
@@ -144,9 +148,6 @@ export type RepliesLoader = (
 
 /** How many posts the sweep asks the index for at a time, newest first. */
 const POSTS_PAGE = 50;
-
-/** HTTP statuses that mean a note is gone rather than unreachable. */
-const GONE = new Set([404, 410]);
 
 /**
  * The site's {@link RepliesLoader}: the note and its collection read with
@@ -182,7 +183,9 @@ export function signedRepliesLoader(
         return { kind: 'failed', reason: `${noteId} names an id on another server` };
       }
     } catch (thrown) {
-      if (isGone(thrown)) return { kind: 'gone' };
+      const status = statusOf(thrown);
+      if (status === 410) return { kind: 'gone' };
+      if (status === 404) return { kind: 'notFound' };
       return { kind: 'failed', reason: messageOf(thrown) };
     }
 
@@ -197,6 +200,7 @@ export function signedRepliesLoader(
         kind: 'read',
         listed: new Set(),
         gone: new Set(),
+        notFound: new Set(),
         asked: 0,
         notes: [],
         complete: false,
@@ -240,6 +244,7 @@ export function signedRepliesLoader(
     const wanted = new Set(window);
     const asked = new Set<string>();
     const gone = new Set<string>();
+    const notFound = new Set<string>();
     const itemLoader: DocumentLoader = async (url, options) => {
       if (!wanted.has(url) || asked.has(url) || ends.aborted)
         throw new Error(`${url} is not read now`);
@@ -247,7 +252,9 @@ export function signedRepliesLoader(
       try {
         return await documentLoader(url, options);
       } catch (thrown) {
-        if (isGone(thrown)) gone.add(url);
+        const status = statusOf(thrown);
+        if (status === 410) gone.add(url);
+        if (status === 404) notFound.add(url);
         throw thrown;
       }
     };
@@ -274,6 +281,7 @@ export function signedRepliesLoader(
       kind: 'read',
       listed,
       gone,
+      notFound,
       asked: asked.size,
       notes,
       complete: readToEnd && (listed.size > 0 || saysEmpty),
@@ -282,8 +290,8 @@ export function signedRepliesLoader(
   };
 }
 
-function isGone(thrown: unknown): boolean {
-  return thrown instanceof FetchError && GONE.has(thrown.response?.status ?? 0);
+function statusOf(thrown: unknown): number | undefined {
+  return thrown instanceof FetchError ? thrown.response?.status : undefined;
 }
 
 /**
@@ -376,6 +384,22 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
   const nextInThread = new Map<string, string>();
   const nextInCollection = new Map<string, string>();
 
+  /**
+   * The turn of its thread in which a note was first not found, or first not listed
+   * by a collection read to its end, by note id. Either can be a fault of the
+   * server, so it counts when the next answer, in a later turn, is the same. A read
+   * that fails is no answer.
+   */
+  const notFoundIn = new Map<string, number>();
+  const unlistedIn = new Map<string, number>();
+  let turn = 0;
+
+  function isSaidAgain(firstIn: Map<string, number>, noteId: string): boolean {
+    const first = firstIn.get(noteId) ?? turn;
+    firstIn.set(noteId, first);
+    return first < turn;
+  }
+
   async function sweepOnce(): Promise<void> {
     const { signal } = untilStopped;
     const site = await settings.values(SITE);
@@ -453,6 +477,7 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
     );
     const queue = [...shown.slice(first), ...shown.slice(0, first)];
     nextInThread.delete(permalink);
+    turn += 1;
     let used = 0;
     for (let parent = queue.shift(); parent !== undefined; parent = queue.shift()) {
       if (limit - used < NOTES_FOR_ONE_REPLY) {
@@ -474,13 +499,17 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
         );
         continue;
       }
-      if (found.kind === 'gone') {
+      if (found.kind === 'notFound' && !isSaidAgain(notFoundIn, parent.id)) continue;
+      if (found.kind !== 'read') {
         await remove(
           permalink,
           fetchedReplies(permalink, createsOf(parent.id), ({ origin }) => origin === parent.id),
         );
         continue;
       }
+
+      for (const id of [parent.id, ...found.notes.map((note) => note.id)]) notFoundIn.delete(id);
+      for (const id of found.listed) unlistedIn.delete(id);
 
       if (found.resumeAfter === undefined) {
         nextInCollection.delete(parent.id);
@@ -523,7 +552,10 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
       await remove(
         permalink,
         fetchedRepliesTo(permalink, parent.id).filter(
-          ({ id }) => found.gone.has(id) || (found.complete && !found.listed.has(id)),
+          ({ id }) =>
+            found.gone.has(id) ||
+            (found.notFound.has(id) && isSaidAgain(notFoundIn, id)) ||
+            (found.complete && !found.listed.has(id) && isSaidAgain(unlistedIn, id)),
         ),
       );
     }

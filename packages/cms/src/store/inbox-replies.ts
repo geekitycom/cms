@@ -142,13 +142,41 @@ export function withRevision(
 }
 
 /**
- * When the note an activity embeds was last edited: its `updated`, else its
- * `published`. `NaN` when it has neither, so any comparison with it is false.
+ * When a logged note was last edited: its `updated`, else its `published`. `NaN`
+ * when it has neither, so any comparison with it is false.
+ *
+ * A date the note arrived with counts as `receivedAt` when it is later than that.
+ * The site writes a later `updated` when it takes an edit, but never a future one,
+ * so of an `updated` only a future one counts as `receivedAt`.
  */
-export function revisedAt(json: string): number {
+export function revisedAt(
+  { json, receivedAt }: Pick<InboxActivity, 'json' | 'receivedAt'>,
+  now: Date,
+): number {
+  const { updated, published } = noteDates(json);
+  const received = Date.parse(receivedAt);
+  if (Number.isNaN(updated)) return Math.min(published, received);
+  return updated > now.getTime() ? received : updated;
+}
+
+/**
+ * When an edit that arrives now was made, or `NaN` when it does not say.
+ *
+ * An `Update` with no `updated` does not say: some servers send that property with
+ * some edits only. A copy the site fetched falls back to `published`, and a future
+ * date in one is no date, because the same copy is read again on the next sweep.
+ */
+export function editedAt(json: string, now: Date): number {
+  const { updated, published } = noteDates(json);
+  if (parsedRecord(json)?.['type'] === 'Update') return Math.min(updated, now.getTime());
+  const at = Number.isNaN(updated) ? published : updated;
+  return at > now.getTime() ? NaN : at;
+}
+
+function noteDates(json: string): { updated: number; published: number } {
   const note = activityObject(json);
-  const edited = Date.parse(textOf(note?.['updated']) ?? '');
-  return Number.isNaN(edited) ? Date.parse(textOf(note?.['published']) ?? '') : edited;
+  const dateOf = (property: string): number => Date.parse(textOf(note?.[property]) ?? '');
+  return { updated: dateOf('updated'), published: dateOf('published') };
 }
 
 /**

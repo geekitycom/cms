@@ -20,6 +20,7 @@ import {
   comments,
   deliver,
   edit,
+  editPrivately,
   follow,
   moderate,
   note,
@@ -217,6 +218,21 @@ describe('an account’s Delete the site did not finish', () => {
     });
   }
 
+  it('takes away a reply dated after it, which came before it', async () => {
+    const box = await site('hold');
+    await reply(box, ADA, 1, 'First words by Ada.', { published: '2099-01-01T00:00:00Z' });
+    await moderate(box, 'approve', 'First words by Ada.');
+    const again = await restart(box, async () => {
+      const line = { receivedAt: '2026-09-20T13:00:00.000Z', actor: ADA.id, ...deletion() };
+      await appendFile(
+        path.join(inboxDirectory(box.contentDir), '2026-09.jsonl'),
+        `${JSON.stringify(line)}\n`,
+      );
+    });
+    await serve(again);
+    await assertNothingOfAda(again);
+  });
+
   it('takes away older lines that are not public', async () => {
     const box = await site();
     const said = note(ADA, 1, 'Private words by Ada.', { to: [ACTOR] });
@@ -270,6 +286,18 @@ describe('an account that comes back under the same id', () => {
     await assertNothingOfAda(again);
   });
 
+  it('keeps an imported comment from after the Delete on the next start, and loses an older one', async () => {
+    const box = await site('show');
+    await follow(box, ADA);
+    await deleteAccount(box);
+    later(box);
+    await addImported(box, { n: 7, submitted: '2025-01-01T00:00:00.000Z', text: 'Old words.' });
+    await addImported(box, { n: 8, submitted: box.clock.at.toISOString(), text: 'New words.' });
+    const again = await restart(box);
+    await serve(again);
+    assert.deepEqual(commentWords(again), ['New words.']);
+  });
+
   it('does not bring back a post from before the Delete that arrives late', async () => {
     const box = await site('show');
     await follow(box, ADA);
@@ -304,7 +332,19 @@ describe('an account that comes back under the same id', () => {
 
 async function addImported(
   box: Site,
-  { kind = 'reply', origin = noteId(ADA, 1) }: { kind?: 'reply' | 'like'; origin?: string } = {},
+  {
+    kind = 'reply',
+    n = 1,
+    origin = noteId(ADA, n),
+    submitted = '2025-01-01T00:00:00.000Z',
+    text = 'First words by Ada.',
+  }: {
+    kind?: 'reply' | 'like';
+    n?: number;
+    origin?: string;
+    submitted?: string;
+    text?: string;
+  } = {},
 ): Promise<void> {
   await addComment(
     { admin: box.cms.admin, contentDir: box.contentDir, dataDir: box.dataDir },
@@ -315,9 +355,9 @@ async function addImported(
       kind,
       status: 'approved',
       author: { name: 'Ada', url: ADA.id, email: null, avatar: null },
-      content: { markdown: 'First words by Ada.', html: '<p>First words by Ada.</p>' },
-      submitted: '2025-01-01T00:00:00.000Z',
-      url: noteId(ADA, 1),
+      content: { markdown: text, html: `<p>${text}</p>` },
+      submitted,
+      url: noteId(ADA, n),
       addressHash: null,
       inReplyTo: null,
       notify: false,
@@ -355,6 +395,23 @@ describe('the Delete of a reply that was imported', () => {
     const again = await restart(box);
     await serve(again);
     assert.deepEqual(comments(again), []);
+  });
+});
+
+describe('an edit of a reply that was imported', () => {
+  it('changes nothing', async () => {
+    const box = await site();
+    await addImported(box);
+    await edit(box, ADA, 1, 'Later words by Ada.');
+    assert.deepEqual(commentWords(box), ['First words by Ada.']);
+  });
+
+  it('takes it away when the edit is not public', async () => {
+    const box = await site();
+    await addImported(box);
+    await editPrivately(box, ADA, 1);
+    assert.deepEqual(comments(box), []);
+    assert.doesNotMatch(await page(box), /First words by Ada/);
   });
 });
 

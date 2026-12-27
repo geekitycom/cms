@@ -318,6 +318,18 @@ export async function edit(
   await deliver(box, from, { ...activity(from, 'Update', said), '@context': QUOTE_CONTEXT });
 }
 
+/** Deliver an edit that addresses note `n` to its author's followers alone. */
+export async function editPrivately(
+  box: Site,
+  from: Peer,
+  n: number,
+  extra: Json = {},
+): Promise<void> {
+  const to = [`${from.id}/followers`];
+  const said = note(from, n, 'Not for the public.', { to, ...extra });
+  await deliver(box, from, activity(from, 'Update', said, { to }));
+}
+
 export async function follow(box: Site, from: Peer): Promise<void> {
   await deliver(box, from, activity(from, 'Follow', ACTOR));
 }

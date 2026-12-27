@@ -24,6 +24,7 @@ import type {
 } from '../store/admin-store.ts';
 import { ownerOf, ownersOf } from '../store/id-owners.ts';
 import {
+  editedAt,
   editedNoteOf,
   guessedName,
   isPublicActivity,
@@ -48,11 +49,13 @@ import {
   removeNote,
   removeRefusedLines,
   reviseNote,
+  saysAlready,
   showReplies,
 } from './records.ts';
 import type { FederationRecords, LoggedActivity } from './records.ts';
 import { readRefusedNotes, refuseNote } from './refused-notes.ts';
 import type { RefusedNote } from './refused-notes.ts';
+import { dropOldestUnmatched } from './unmatched-withdrawals.ts';
 
 /**
  * Whether a fediverse reply or quote shows at once or waits for a moderator.
@@ -96,7 +99,7 @@ export interface ReplyReview {
    * waits and the note is shown, the edit waits too and the page keeps its
    * words. An edit that is not addressed to the public takes the note off the
    * site, its log line included. An edit older than the newest one received changes
-   * nothing, whether or not the newer one was accepted.
+   * nothing, whether or not the newer one was accepted. One with no date counts.
    */
   edited(actorId: string, json: string): Promise<void>;
   /** Decide the replies that arrived before this document did. */
@@ -354,10 +357,17 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     if (held !== undefined) await deleteComment(records, held.id);
   }
 
-  async function takeEdit(note: Note, content: CommentContent): Promise<void> {
+  async function takeEdit(
+    note: Note,
+    content: CommentContent,
+    updated: string | undefined,
+  ): Promise<void> {
     const words = wordsOf(admin, note.id, note.actor);
     if (words === undefined) return;
-    if (words.html === content.html) {
+    if (
+      words.html === content.html ||
+      (words.comment === undefined && saysAlready(admin, note, content.html))
+    ) {
       await dropEdits(records, note.id, note.actor);
       return;
     }
@@ -366,12 +376,12 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
 
     const holds = (await replyRule()) === 'hold';
     if (holds && words.shown) {
-      await queueEdit(note, words, content);
+      await queueEdit(note, words, content, updated);
       return;
     }
     await dropEdits(records, note.id, note.actor);
     if (words.comment === undefined || !holds) {
-      await setWords(records, note, content);
+      await setWords(records, note, content, updated);
       const reworded = heldFrom(note.actor, note.id);
       if (reworded?.status === 'pending') notices.pending(reworded);
       return;
@@ -380,7 +390,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     if (reworded?.status === 'pending') notices.pending(reworded);
     if (reworded !== undefined) return;
     const approved = wordsOf(admin, note.id, note.actor);
-    if (approved?.shown === true) await queueEdit(note, approved, content);
+    if (approved?.shown === true) await queueEdit(note, approved, content, updated);
   }
 
   /**
@@ -391,7 +401,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
     const dates = admin
       .listActivitiesAbout([note.id])
       .filter(({ actorId, json }) => actorId === note.actor && ownNoteOf(json)?.id === note.id)
-      .map(({ json }) => revisedAt(json))
+      .map((row) => revisedAt(row, admin.now()))
       .filter((at) => !Number.isNaN(at));
     return dates.length === 0 ? NaN : Math.max(...dates);
   }
@@ -413,14 +423,19 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
    * there is nothing to put beside its new words. The note itself then takes
    * them, and is undecided until the post or the approval is here.
    */
-  async function queueEdit(note: Note, words: NoteWords, content: CommentContent): Promise<void> {
+  async function queueEdit(
+    note: Note,
+    words: NoteWords,
+    content: CommentContent,
+    updated: string | undefined,
+  ): Promise<void> {
     const id = editKey(note.id, content.html);
     if (admin.getComment(id) !== undefined) return;
     const permalink =
       words.comment?.permalink ?? conversation.documentOf(words.about ?? '')?.permalink;
     await dropEdits(records, note.id, note.actor);
     if (permalink === undefined || !isApproved(note, words)) {
-      await reviseNote(records, note, { html: content.html, review: 'waiting' });
+      await reviseNote(records, note, { html: content.html, review: 'waiting', updated });
       if (permalink === undefined && words.about !== undefined) withoutPost.add(words.about);
       return;
     }
@@ -549,6 +564,9 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       stopped = false;
       await queue.run(finishDeletes);
       await queue.run(() => finishWithdrawals(records, options.deletedWithLines));
+      // After the withdrawals are finished, because one that names nothing in the
+      // log can still take back a stored comment.
+      await queue.run(() => dropOldestUnmatched(records));
       await queue.run(dropPrivateComments);
       void settleInBackground(() => settle(admin.listUndecidedTargets()));
       void settleInBackground(() => settleQuotes(() => true));
@@ -574,7 +592,7 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
       const note = editedNoteOf(json);
       if (note === undefined) return;
       const own = { id: note.id, actor: actorId };
-      const at = revisedAt(json);
+      const at = editedAt(json, admin.now());
       await queue.run(async () => {
         const newest = newestRevision(own);
         if (at < newest) return;
@@ -582,12 +600,10 @@ export function createReplyReview(options: CreateReplyReviewOptions): ReplyRevie
           await removeNote(records, own);
           await forget(actorId, note.id);
         } else if (note.html !== undefined) {
-          await takeEdit(own, contentOf(note.html));
-          if (!Number.isNaN(at) && at !== newest) {
-            // A future date would make the site ignore the author's next edits.
-            const updated = new Date(Math.min(at, admin.now().getTime())).toISOString();
-            await reviseNote(records, own, { updated });
-          }
+          const updated =
+            Number.isNaN(at) || at === newest ? undefined : new Date(at).toISOString();
+          await takeEdit(own, contentOf(note.html), updated);
+          if (updated !== undefined) await reviseNote(records, own, { updated });
         }
       });
     },

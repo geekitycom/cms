@@ -18,7 +18,7 @@ import type { FederationRecords } from './records.ts';
  */
 
 /**
- * Drop the stored comments of an account that deleted itself, and its waiting
+ * Drop the stored comments of an account that deletes itself now, and its waiting
  * edits. A comment whose note is in the log arrived after the `Delete` and stays.
  */
 export async function dropCommentsOfDeleted(
@@ -50,9 +50,13 @@ export async function finishWithdrawals(
     if (isBeforeDelete(actorId, followedAt)) await removeFollower(records, username, actorId);
   }
   await dropComments(records, (comment) => {
-    const { actor, kind, edits, origin } = comment;
+    const { actor, kind, edits, origin, migrated, submitted } = comment;
     if (actor === undefined) return false;
-    if (deletedAt.has(actor) && !isInLog(records, comment, actor)) return true;
+    // An imported comment has no log line, so its date decides. Any other comment
+    // lost its line to the `Delete`, whatever date its author gave it.
+    if (deletedAt.has(actor) && !isInLog(records, comment, actor)) {
+      if (migrated !== true || isBeforeDelete(actor, submitted)) return true;
+    }
     const note = edits ?? origin;
     return (
       (kind === 'reply' || kind === 'mention') &&

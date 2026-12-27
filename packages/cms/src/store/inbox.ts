@@ -300,6 +300,8 @@ export interface InboxStore {
   listUnmatchedWithdrawals(limit: number): InboxActivity[];
   /** Forget one logged activity by its row id. Returns `false` when there was none. */
   deleteInboxActivity(id: number): boolean;
+  /** Forget these logged activities by their row ids, in one transaction. */
+  deleteInboxActivities(ids: Iterable<number>): void;
   /**
    * Make the inbound log index say exactly this, in one transaction, with the
    * row ids starting again from one.
@@ -643,6 +645,17 @@ export function openInboxStore(
       if (deleted === undefined) return false;
       written(activityWrite(deleted));
       return true;
+    },
+
+    deleteInboxActivities(ids) {
+      const changes: ConversationWrite[] = [];
+      inTransaction(db, () => {
+        for (const id of ids) {
+          const deleted = getRow(statements.deleteInboxActivity, toInboxActivity, id);
+          if (deleted !== undefined) changes.push(activityWrite(deleted));
+        }
+      });
+      for (const change of changes) written(change);
     },
 
     replaceInboxActivities(activities) {

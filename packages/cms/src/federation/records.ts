@@ -426,7 +426,7 @@ export async function appendInboxActivity(
     const earlier = earlierRow(admin, row);
     if (earlier !== undefined && (fetched || !earlier.fetched)) return { ...earlier, repeat: true };
 
-    const json = earlier === undefined ? row.json : withNewerWords(row.json, earlier.json);
+    const json = earlier === undefined ? row.json : withNewerWords(line, earlier, admin.now());
     const review = await reviewOf({ ...row, json }, earlier, options.review);
     appendJsonLineSync(inboxFile(contentDir, receivedAt), inboxJson({ ...line, json, review }));
     const logged = admin.logInboxActivity({ ...row, json, review });
@@ -462,11 +462,12 @@ function earlierRow(admin: AdminStore, row: NewInboxActivity): InboxActivity | u
  * The delivered `Create`, with the words of the fetched copy it replaces when the
  * copy has the later date.
  */
-function withNewerWords(json: string, fetchedCopy: string): string {
-  const at = revisedAt(fetchedCopy);
-  const html = editedNoteOf(fetchedCopy)?.html;
-  if (html === undefined || !(at > revisedAt(json))) return json;
-  return fitToLog(withRevision(json, { html, updated: new Date(at).toISOString() })) ?? json;
+function withNewerWords(delivered: InboxLine, fetchedCopy: InboxActivity, now: Date): string {
+  const { json } = delivered;
+  const at = revisedAt(fetchedCopy, now);
+  const html = editedNoteOf(fetchedCopy.json)?.html;
+  if (html === undefined || !(at > revisedAt(delivered, now))) return json;
+  return revised(json, { html, updated: new Date(at).toISOString() });
 }
 
 /**
@@ -575,7 +576,7 @@ function dropActivities(records: FederationRecords, activities: readonly LoggedR
   rewriteLog(filesOf(records.contentDir, activities), (line, row) =>
     gone.has(identityOf(row)) ? undefined : line,
   );
-  for (const activity of activities) records.admin.deleteInboxActivity(activity.id);
+  records.admin.deleteInboxActivities(activities.map(({ id }) => id));
 }
 
 /**
@@ -637,25 +638,60 @@ export interface NoteRevision {
   readonly html?: string;
   readonly review?: ReviewMark;
   /** The date of the newest edit received, whether or not the site shows that edit. */
-  readonly updated?: string;
+  readonly updated?: string | undefined;
 }
 
+function revised(json: string, { html, updated }: Omit<NoteRevision, 'review'>): string {
+  return fitToLog(withRevision(json, { html, updated })) ?? json;
+}
+
+function linesOf(
+  admin: AdminStore,
+  note: { readonly id: string; readonly actor: string },
+): InboxActivity[] {
+  return admin.listActivitiesAbout([note.id]).filter((row) => isLineOf(row, note));
+}
+
+function isLineOf(
+  row: NewInboxActivity,
+  note: { readonly id: string; readonly actor: string },
+): boolean {
+  return isCreateOf(row, note.id, note.actor) && ownNoteOf(row.json) !== undefined;
+}
+
+/**
+ * Whether the note's line already says these words. Words that {@link fitToLog} cut
+ * when they were written count as the same.
+ */
+export function saysAlready(
+  admin: AdminStore,
+  note: { readonly id: string; readonly actor: string },
+  html: string,
+): boolean {
+  const rows = linesOf(admin, note);
+  return rows.length > 0 && rows.every(({ json }) => revised(json, { html }) === json);
+}
+
+/** Change a note's line. A revision that changes nothing does not write the log. */
 export async function reviseNote(
   records: FederationRecords,
   note: { readonly id: string; readonly actor: string },
-  { html, review, updated }: NoteRevision,
+  revision: NoteRevision,
 ): Promise<void> {
   const { admin, contentDir } = records;
-  const isIts = (row: NewInboxActivity): boolean =>
-    isCreateOf(row, note.id, note.actor) && ownNoteOf(row.json) !== undefined;
+  const { review } = revision;
   await withLogLock(contentDir, () => {
-    const rows = admin.listActivitiesAbout([note.id]).filter(isIts);
-    const next = (json: string): string => fitToLog(withRevision(json, { html, updated })) ?? json;
+    const rows = linesOf(admin, note);
+    const isSame = (row: InboxActivity): boolean =>
+      revised(row.json, revision) === row.json && (review ?? row.review) === row.review;
+    if (rows.every(isSame)) return;
     rewriteLog(filesOf(contentDir, rows), (line, row) =>
-      isIts(row) ? { ...line, json: next(line.json), review: review ?? line.review } : line,
+      isLineOf(row, note)
+        ? { ...line, json: revised(line.json, revision), review: review ?? line.review }
+        : line,
     );
     for (const row of rows) {
-      admin.replaceActivityJson(row.id, next(row.json), review ?? row.review);
+      admin.replaceActivityJson(row.id, revised(row.json, revision), review ?? row.review);
     }
   });
 }

@@ -261,6 +261,14 @@ describe('how much one host may deliver', () => {
     assert.equal(await send(box, ADA, like(ADA)), 202);
   });
 
+  it('covers an Undo that is delivered again', async () => {
+    const box = await site('known', undefined, { inboxActivitiesPerHost: 2 });
+    const undone = activity(ADA, 'Undo', like(ADA)['id']);
+    assert.equal(await send(box, ADA, undone), 202);
+    assert.equal(await send(box, ADA, undone), 202);
+    assert.equal(await send(box, ADA, undone), 429);
+  });
+
   it('covers activities that have no id', async () => {
     const box = await site('known', undefined, { inboxActivitiesPerHost: 2 });
     for (let n = 0; n < 4; n += 1) {

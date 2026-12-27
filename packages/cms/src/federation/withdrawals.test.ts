@@ -4,6 +4,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
+import { InProcessMessageQueue, MemoryKvStore } from '@fedify/fedify';
+import type { KvKey, KvStoreSetOptions } from '@fedify/fedify';
+
 import { queuedMessages } from '../__testing__/federation-queue.ts';
 import { nextEvent } from '../__testing__/wait.ts';
 import { writeUsers } from '../admin/__testing__/users.ts';
@@ -77,6 +80,30 @@ function until(what: string, holds: () => boolean): Promise<void> {
   });
 }
 
+/** A store whose entries expire by the site's clock. */
+class ExpiringStore extends MemoryKvStore {
+  readonly written: KvKey[] = [];
+  readonly #clock: { readonly at: Date };
+  readonly #ends = new Map<string, number>();
+
+  constructor(clock: { readonly at: Date }) {
+    super();
+    this.#clock = clock;
+  }
+
+  override set(key: KvKey, value: unknown, options?: KvStoreSetOptions): Promise<void> {
+    const kept = options?.ttl?.total('milliseconds') ?? Infinity;
+    this.#ends.set(JSON.stringify(key), this.#clock.at.getTime() + kept);
+    this.written.push(key);
+    return super.set(key, value);
+  }
+
+  override get<T = unknown>(key: KvKey): Promise<T | undefined> {
+    const end = this.#ends.get(JSON.stringify(key)) ?? Infinity;
+    return this.#clock.at.getTime() < end ? super.get<T>(key) : Promise.resolve(undefined);
+  }
+}
+
 const approvals = (box: Site): string[] =>
   readAllQuoteAuthorizations(box.contentDir).map((one) => one.quote);
 
@@ -144,6 +171,58 @@ describe('a Follow and its Undo', () => {
       assert.deepEqual(followers(again), []);
     });
   }
+
+  for (const [how, queue] of [
+    ['in the request', null],
+    ['by a queue', new InProcessMessageQueue()],
+  ] as const) {
+    it(`leave no follower when a second Undo has the id of the first, within a day of it, handled ${how}`, async () => {
+      const clock = { at: new Date('2026-09-20T12:00:00Z') };
+      const kv = new ExpiringStore(clock);
+      const box = await site('known', clock.at, { queue, kv });
+      if (queue !== null) await serve(box);
+      const undone = { ...undo(following(1)), type: 'Undo', id: `${following(1).id}/undo` };
+
+      for (const [sent, hours, left] of [
+        [following(1), 0, [ADA.id]],
+        [undone, 20, []],
+        [following(1), 5, [ADA.id]],
+        [undone, 5, []],
+      ] as const) {
+        clock.at = new Date(clock.at.getTime() + hours * HOUR_MS);
+        box.clock.at = clock.at;
+        kv.written.length = 0;
+        await deliver(box, ADA, sent);
+        // The worker of a queue remembers an activity's id once it is done with it.
+        const isDone = () => kv.written.some((key) => key.at(-1) === sent.id);
+        if (queue !== null) await until(`the end of the ${sent.type}`, isDone);
+        assert.deepEqual(followers(box), left);
+      }
+      assert.deepEqual(types(box), ['Follow', 'Undo']);
+    });
+  }
+
+  it('are as they were when the same Undo is handled twice', async () => {
+    const box = await site();
+    const undone = undo(following(1));
+    await deliver(box, ADA, following(1));
+    await deliver(box, ADA, undone);
+    await deliver(box, ADA, undone);
+    assert.deepEqual(followers(box), []);
+    assert.deepEqual(types(box), ['Follow', 'Undo']);
+
+    await deliver(box, ADA, following(2));
+    await deliver(box, ADA, undone);
+    assert.deepEqual(followers(box), [ADA.id], 'a newer Follow stands');
+    assert.deepEqual(types(box), ['Follow', 'Undo', 'Follow']);
+  });
+
+  it('leave no follower when the Undo names a Follow the site never saw and a newer one stands', async () => {
+    const box = await site();
+    await deliver(box, ADA, following(2));
+    await deliver(box, ADA, undo(following(1)));
+    assert.deepEqual(followers(box), []);
+  });
 
   it('leave no follower when the Undo is handled while the Follow reads the actor', async () => {
     const box = await site();
@@ -364,6 +443,23 @@ describe('a like after its Undo', () => {
 });
 
 describe('withdrawals of things the site has never seen', () => {
+  it('are dropped before the site serves, when a log holds too many', async () => {
+    const first = await site();
+    const box = await restart(first, async () => {
+      await mkdir(inboxDirectory(first.contentDir), { recursive: true });
+      await writeFile(
+        `${inboxDirectory(first.contentDir)}/2026-09.jsonl`,
+        Array.from({ length: MAX_UNMATCHED_WITHDRAWALS + 1 }, (_, n) => {
+          const sent = activity(EVE, 'Delete', noteId(EVE, n));
+          return `${JSON.stringify({ receivedAt: '2026-09-20T11:00:00.000Z', actor: EVE.id, ...sent })}\n`;
+        }).join(''),
+      );
+    });
+    await serve(box);
+    assert.ok(readInboxLog(box.contentDir).length < MAX_UNMATCHED_WITHDRAWALS);
+    assert.equal(box.cms.admin.countInboxActivities(), readInboxLog(box.contentDir).length);
+  });
+
   it('are dropped oldest first past a limit, and never one that takes something back', async () => {
     const first = await site('show');
     const said = activity(ADA, 'Create', note(ADA, 1, 'Taken back.'));

@@ -6,7 +6,7 @@ import type {
   MessageQueue,
   PageItems,
 } from '@fedify/fedify';
-import { Create, type Object as APObject, QuoteAuthorization } from '@fedify/vocab';
+import { Create, type Object as APObject, QuoteAuthorization, Undo } from '@fedify/vocab';
 
 import type { AdminStore } from '../store/admin-store.ts';
 import { PACKAGE_VERSION } from '../util/package-version.ts';
@@ -291,9 +291,18 @@ export function createSiteFederation(options: CreateSiteFederationOptions): Site
     //
     // Fedify asks for the key once it has verified the signature and before it
     // queues the activity, so this is also where the activity is counted.
-    .withIdempotency(({ origin }, { id, actorId }) => {
+    //
+    // An `Undo` is handled each time it arrives, because Misskey gives every `Undo`
+    // of one follow the same id. The queue does not use this key: it remembers the
+    // id alone under a key of its own, which is removed here.
+    .withIdempotency(async ({ origin }, activity) => {
+      const { id, actorId } = activity;
       const wait = actorId === null ? undefined : options.inboxLimit.take(actorId);
       if (wait !== undefined) throw new InboxLimitError(wait);
+      if (activity instanceof Undo && id !== null) {
+        await kv.delete(['_fedify', 'activityIdempotence', origin, id.href]);
+        return null;
+      }
       return [origin, id?.href, actorId?.href].join('\n');
     })
     // A personal inbox fetches the sender's key signed as its owner; the

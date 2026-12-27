@@ -19,6 +19,7 @@ import {
   comments,
   deliver,
   edit,
+  editPrivately,
   get,
   logged,
   moderate,
@@ -95,6 +96,13 @@ async function assertSays(box: Site, words: string, not: string): Promise<void> 
   for (const output of await outputs(box)) {
     assert.ok(output.includes(words), `an output has no "${words}": ${output}`);
     assert.ok(!output.includes(not), `an output has "${not}": ${output}`);
+  }
+}
+
+async function assertGone(box: Site): Promise<void> {
+  assert.deepEqual(logged(box, noteId(ADA, 1)), []);
+  for (const output of await outputs(box)) {
+    for (const words of [FIRST, 'In between.']) assert.ok(!output.includes(words), output);
   }
 }
 
@@ -852,6 +860,61 @@ describe('the newest edit to arrive', () => {
       await assertSays(box, NEW, FIRST);
     });
   }
+
+  for (const [how, dates] of Object.entries({
+    published: { published: '2099-01-01T00:00:00Z' },
+    updated: { updated: '2099-01-01T00:00:00Z' },
+  })) {
+    it(`counts when the reply arrived with a future "${how}"`, async () => {
+      const box = await site('show');
+      await reply(box, ADA, 1, FIRST, dates);
+      box.clock.at = new Date(box.clock.at.getTime() + 60_000);
+      const updated = box.clock.at.toISOString();
+      await edit(box, ADA, 1, NEW, { ...dates, updated });
+      await assertSays(box, NEW, FIRST);
+    });
+
+    it(`takes the reply away when it is not public and the reply had a future "${how}"`, async () => {
+      const box = await site('show');
+      await reply(box, ADA, 1, FIRST, dates);
+      box.clock.at = new Date(box.clock.at.getTime() + 60_000);
+      await editPrivately(box, ADA, 1, { updated: box.clock.at.toISOString() });
+      await assertGone(box);
+    });
+  }
+
+  it('counts when the date the reply arrived with has passed since', async () => {
+    const box = await site('show');
+    await reply(box, ADA, 1, FIRST, { published: '2026-09-20T13:00:00Z' });
+    box.clock.at = new Date('2026-09-20T14:00:00Z');
+    await edit(box, ADA, 1, NEW, { updated: '2026-09-20T12:30:00Z' });
+    await assertSays(box, NEW, FIRST);
+  });
+
+  it('counts when it has no date and the one before it had', async () => {
+    const box = await site('show');
+    await reply(box, ADA, 1, FIRST);
+    await edit(box, ADA, 1, 'In between.');
+    await edit(box, ADA, 1, NEW, { updated: undefined });
+    await assertSays(box, NEW, 'In between.');
+  });
+
+  it('takes the reply away when it is not public, has no date, and the one before it had', async () => {
+    const box = await site('show');
+    await reply(box, ADA, 1, FIRST);
+    await edit(box, ADA, 1, 'In between.');
+    await editPrivately(box, ADA, 1);
+    await assertGone(box);
+  });
+
+  it('is not undone by one from before it that comes after it, long after the reply', async () => {
+    const box = await site('show');
+    await reply(box, ADA, 1, FIRST);
+    box.clock.at = new Date('2026-09-20T15:00:00Z');
+    await edit(box, ADA, 1, NEW, { updated: '2026-09-20T14:30:00Z' });
+    await edit(box, ADA, 1, 'In between.', { updated: '2026-09-20T14:00:00Z' });
+    await assertSays(box, NEW, 'In between.');
+  });
 
   it('counts after one that was dated in the future', async () => {
     const box = await site('show');

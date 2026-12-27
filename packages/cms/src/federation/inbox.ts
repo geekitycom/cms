@@ -154,6 +154,9 @@ function followedUser(context: SiteInboxContext, object: URL | null): User | und
  *
  * An `Undo` that arrives before the activity it names changes only the log.
  * `appendInboxActivity` then drops that activity when it arrives.
+ *
+ * The same `Undo` can be handled more than once. When the log no longer has the
+ * `Follow` it embeds, it ends whichever follow of that user stands.
  */
 export async function handleUndo(context: SiteInboxContext, undo: Undo): Promise<void> {
   const undoer = undo.actorId?.href;

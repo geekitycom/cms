@@ -10,11 +10,12 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, afterEach, before, describe, it } from 'node:test';
 
 import { sandbox } from '../admin/__testing__/harness.ts';
+import { changeSiteSettings } from '../__testing__/site-settings.ts';
 import { nextEvent } from '../__testing__/wait.ts';
 import { writeUsers } from '../admin/__testing__/users.ts';
 import { discardDatabase } from '../cache.ts';
@@ -34,7 +35,7 @@ import {
   createReplyBackfill,
 } from './backfill.ts';
 import { updateComment } from '../comments/records.ts';
-import { appendInboxActivity, removeInboxActivities } from './records.ts';
+import { appendInboxActivity, inboxFile, removeInboxActivities } from './records.ts';
 import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
 
 const box = sandbox();
@@ -550,10 +551,72 @@ describe('a reply held once and dropped when the remote drops it (AC #3)', () =>
     assert.deepEqual(tree(cms, contentDir), [{ [A]: [B] }]);
 
     serveNote(note(A, POST, 'Ada says hello.'), []);
-    clock.at = new Date(clock.at.getTime() + BACKFILL_INTERVAL_MS);
-    await cms.replyBackfill.sweep();
+    for (const thread of [[{ [A]: [B] }], [A]]) {
+      clock.at = new Date(clock.at.getTime() + BACKFILL_INTERVAL_MS);
+      await cms.replyBackfill.sweep();
+      assert.deepEqual(tree(cms, contentDir), thread);
+    }
+  });
 
-    assert.deepEqual(tree(cms, contentDir), [A]);
+  for (const [how, away] of [
+    [
+      'its server answers 404 for it',
+      () => {
+        serveNote(note(A, POST, 'Ada says hello.'), [B]);
+        web[B] = () => new Response('', { status: 404 });
+      },
+    ],
+    [
+      'the collection leaves it out',
+      () => serveNote(note(A, POST, 'Ada says hello.'), [`${BOB}/statuses/77`]),
+    ],
+    ['the collection is empty', () => serveNote(note(A, POST, 'Ada says hello.'), [])],
+  ] as const) {
+    it(`stays, approved as it was, when ${how} once, and once more later`, async () => {
+      const back = (): void => {
+        serveNote(note(A, POST, 'Ada says hello.'), [B]);
+        serveNote(note(B, A, 'Bob answers Ada.'), []);
+      };
+      back();
+      const box_ = await site(undefined, undefined, HOLD);
+      const { admin } = box_.cms;
+      await box_.cms.replyBackfill.sweep();
+      const [held] = admin.listComments({ status: 'pending' });
+      assert.ok(held);
+      await updateComment({ admin, ...box_ }, held.id, { status: 'approved' });
+
+      for (const change of [away, back, away, back]) {
+        change();
+        await sweepAgain(box_);
+        assert.deepEqual(
+          admin.listComments({}).map(({ id, status }) => [id, status]),
+          [[held.id, 'approved']],
+        );
+      }
+
+      away();
+      await sweepAgain(box_);
+      for (const id of [A, B]) web[id] = () => new Response('busy', { status: 503 });
+      await sweepAgain(box_);
+      assert.equal(admin.listComments({}).length, 1, 'a failed read confirms nothing');
+      away();
+      await sweepAgain(box_);
+      assert.deepEqual(admin.listComments({}), [], 'and does not withdraw the first answer');
+    });
+  }
+
+  it('is not removed by one 404 that a sweep meets twice', async () => {
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(note(B, A, 'Bob answers Ada.'), [C]);
+    serveNote(note(C, B, 'Carol answers Bob.'), []);
+    const box_ = await site();
+    await box_.cms.replyBackfill.sweep();
+    web[B] = () => new Response('missing', { status: 404 });
+    await sweepAgain(box_);
+    assert.ok(requested.filter((url) => url === B).length >= 2);
+    assert.deepEqual(tree(box_.cms, box_.contentDir), [{ [A]: [{ [B]: [C] }] }]);
+    await sweepAgain(box_);
+    assert.deepEqual(tree(box_.cms, box_.contentDir), [A]);
   });
 
   for (const how of ['no longer lists it', 'says it is gone'] as const) {
@@ -577,8 +640,10 @@ describe('a reply held once and dropped when the remote drops it (AC #3)', () =>
 
         if (how === 'no longer lists it') serveNote(note(A, POST, 'Ada says hello.'), []);
         else web[B] = () => new Response('gone', { status: 410 });
-        clock.at = new Date(clock.at.getTime() + BACKFILL_INTERVAL_MS);
-        await cms.replyBackfill.sweep();
+        for (const _turn of how === 'no longer lists it' ? [1, 2] : [1]) {
+          clock.at = new Date(clock.at.getTime() + BACKFILL_INTERVAL_MS);
+          await cms.replyBackfill.sweep();
+        }
 
         assert.deepEqual(cms.admin.listComments({}), []);
         assert.equal(creates(cms, B).length, 0);
@@ -693,6 +758,7 @@ describe('a server that publishes nothing or fails (AC #4)', () => {
               kind: 'read',
               listed: new Set(),
               gone: new Set(),
+              notFound: new Set(),
               asked: 0,
               notes: [],
               complete: true,
@@ -1033,6 +1099,49 @@ describe('a fetched reply that its author edits', () => {
     assert.match(await pageText(cms), /Bob thought again\./);
   });
 
+  for (const [what, text, extra] of [
+    ['is too long for the log', 'b'.repeat(300_000), { updated: '2026-09-29T13:00:00Z' }],
+    ['is dated in the future', 'Bob thought again.', { updated: '2099-01-01T00:00:00Z' }],
+  ] as const) {
+    it(`is written to the log once when the edit ${what}`, async () => {
+      serveNote(note(A, POST, 'Ada says hello.'), [B]);
+      serveNote(note(B, A, 'Bob answers Ada.'), []);
+      const box_ = await site();
+      await box_.cms.replyBackfill.sweep();
+      const [before] = creates(box_.cms, B);
+
+      serveNote(note(B, A, text, extra), []);
+      await sweepAgain(box_);
+      const [edited] = creates(box_.cms, B);
+      assert.notEqual(edited?.json, before?.json);
+
+      const log = inboxFile(box_.contentDir, '2026-09-29');
+      const written = await stat(log);
+      await sweepAgain(box_);
+      await sweepAgain(box_);
+      assert.equal((await stat(log)).ino, written.ino, 'the log file is not replaced');
+
+      await changeSiteSettings(box_.contentDir, { fediverse_replies: 'hold' });
+      await sweepAgain(box_);
+      assert.deepEqual(waitingWords(box_.cms), [], 'the words it has are not an edit');
+    });
+  }
+
+  it('is not written again when it had a future date from the start, and still takes an edit', async () => {
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(note(B, A, 'Bob answers Ada.', { updated: '2099-01-01T00:00:00Z' }), []);
+    const box_ = await site();
+    await box_.cms.replyBackfill.sweep();
+    const log = inboxFile(box_.contentDir, '2026-09-29');
+    const written = await stat(log);
+    await sweepAgain(box_);
+    assert.equal((await stat(log)).ino, written.ino, 'the log file is not replaced');
+
+    serveNote(note(B, A, 'Bob thought again.', { updated: '2026-09-29T19:00:00Z' }), []);
+    await sweepAgain(box_);
+    assert.match(await pageText(box_.cms), /Bob thought again\./);
+  });
+
   it('is left alone when it was delivered', async () => {
     serveNote(note(A, POST, 'Ada says hello.'), [B]);
     serveNote(note(B, A, 'Another copy.'), []);
@@ -1192,6 +1301,7 @@ describe('a collection that lists nothing', () => {
       await box_.cms.replyBackfill.sweep();
       web[`${A}/replies`] = () =>
         json({ '@context': AS, id: `${A}/replies`, type: 'Collection', ...collection });
+      await sweepAgain(box_);
       await sweepAgain(box_);
       assert.deepEqual(tree(box_.cms, box_.contentDir), stays ? [{ [A]: [B] }] : [A]);
     });

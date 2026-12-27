@@ -115,10 +115,18 @@ of its own counts.
 Misskey and some others give every `Follow` of one account by another the same id.
 When such an id comes back more than a day after the last `Follow` with it, that is
 a new `Follow`. Its line takes the place of the old `Follow` and `Undo` lines. When
-the log has only the `Undo`, the day counts from that.
+the log has only the `Undo`, the day counts from that. Misskey also gives every
+`Undo` of such a `Follow` the same id, so the site handles an `Undo` each time it
+arrives.
+
+An `Undo` can carry a `Follow` that the log does not have. It then ends the sender's
+follow of that user, even if it is late and the sender has followed again since. The
+site cannot tell which came first, and must not go on sending posts to somebody who
+unfollowed.
 
 The site keeps 2,000 `Undo` and `Delete` lines that take back nothing in the log.
-When there are more, it drops the oldest 500 or so. A line that takes something
+When there are more, it drops the oldest 500 or so. It does this when an `Undo` or a
+`Delete` arrives, and at its start before it serves. A line that takes something
 back is never dropped, and an account's `Delete` of itself is not counted.
 
 When an account deletes itself, the site takes away everything it has from that
@@ -137,7 +145,10 @@ earlier version that holds such a `Delete` has the account's older lines removed
 at the first start.
 
 An account can come back under the same id. What it sends after its `Delete` is
-kept. A post that arrives after the `Delete` but was published before it is not.
+kept. A post that arrives after the `Delete` but was published before it is not. The
+site does not remember the `Delete` of an account it has nothing of, so a post of
+that account that arrives later is kept, whatever its date. A comment imported after
+the `Delete` stays if its date is later than the `Delete`.
 
 An activity larger than 256 KiB as JSON is not logged whole. The site keeps the
 properties it reads: the ids, the types, the dates, what the note answers and
@@ -855,10 +866,16 @@ site reads an imported fediverse reply's collection by its note id, its
 
 The site removes a fetched reply, with the fetched replies under it, when:
 
-- its server answers 404 or 410 for it, or
-- a collection read to its end no longer lists it. A collection that lists
+- its server answers 410 for it, or
+- its server answers 404 for it twice, or
+- a collection read to its end no longer lists it, twice. A collection that lists
   nothing counts when its `totalItems` is 0, or when it has pages and no
   `totalItems`.
+
+A 404 or a missing entry can be a fault of the server that is soon repaired, so the
+first one changes nothing. The site removes the reply when the next answer, at least
+6 hours later, is the same. A read that fails is not an answer. The site remembers
+the first answer in memory only, so after a restart it needs two again.
 
 The stored comment goes with it, whether it waits for review or was approved. A
 reply that waits is read again only while the collection it was found in lists it.
@@ -868,8 +885,9 @@ The replies to a reply that waits are not read until it is shown.
 its author has edited it, the site takes the new words as if an `Update` had
 arrived, under the [review rule](comments.md#fediverse-replies-that-wait-for-review).
 A copy whose date is older than the edit the site has changes nothing. The date is
-the note's `updated`, or its `published` when it has no `updated`. When the date
-is the same, or there is none, different words count as an edit. This also undoes
+the note's `updated`, or its `published` when it has no `updated`. A date in the
+future does not count as a date. When the date is the same, or there is none,
+different words count as an edit. This also undoes
 a change you make by hand to the words of a fetched reply. The sweep never
 changes the words of a delivered reply, because its server sends an `Update`.
 
