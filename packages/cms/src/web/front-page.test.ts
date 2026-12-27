@@ -402,6 +402,76 @@ async function withPostsPage(): Promise<Cms> {
   return cms;
 }
 
+describe('a posts page at a permalink that needs encoding', () => {
+  const PATHS = ['/日本/', '/a#b/', '/what?/', '/100%/', '/50%25/', '/two words/'];
+
+  async function withPostsPageAt(permalink: string): Promise<Cms> {
+    const { cms } = await sharedSite({
+      ...CONTENT,
+      'pages/news.md': `---\ntitle: News\npermalink: ${JSON.stringify(permalink)}\n---\n\nWords.\n`,
+      '_data/site.json': siteJson({
+        homepage: 'welcome',
+        postsPage: permalink.slice(1, -1),
+        postsPerPage: 2,
+      }),
+    });
+    return cms;
+  }
+
+  const encoded = (permalink: string): string =>
+    permalink.split('/').map(encodeURIComponent).join('/');
+
+  for (const permalink of PATHS) {
+    it(`answers and links every page of the listing at ${permalink}`, async () => {
+      const cms = await withPostsPageAt(permalink);
+      const root = encoded(permalink);
+
+      for (const url of [root, `${root}page/2/`]) {
+        const response = await cms.app.request(url);
+        assert.equal(response.status, 200, url);
+        const link = response.headers.get('link') ?? '';
+        for (const extension of ['md', 'gmi', 'json']) {
+          const alternate = `${url}index.${extension}`;
+          assert.ok(link.includes(`<${alternate}>; rel="alternate"`), `${alternate} in ${link}`);
+          assert.equal((await cms.app.request(alternate)).status, 200, alternate);
+        }
+        assert.ok(
+          (await response.text()).includes(
+            `<link rel="canonical" href="http://localhost:3000${url}">`,
+          ),
+          `${url} is its own canonical URL`,
+        );
+      }
+
+      const first = await (await cms.app.request(root)).text();
+      assert.ok(first.includes(`href="${root}page/2/"`), 'the pager links page two');
+      const markdown = await (await cms.app.request(`${root}index.md`)).text();
+      assert.ok(markdown.includes(`(${root}page/2/index.md)`), 'and so does the Markdown pager');
+      const sitemap = await (await cms.app.request('/sitemap.xml')).text();
+      assert.ok(sitemap.includes(`${root}page/2/</loc>`), 'and the sitemap lists it');
+
+      const unslashed = await cms.app.request(`${root}page/2`);
+      assert.equal(unslashed.headers.get('location'), `${root}page/2/`);
+    });
+  }
+
+  it('marks its menu item current, however the item spells the URL', async () => {
+    for (const url of ['/日本/', encodeURI('/日本/')]) {
+      const { cms } = await sharedSite({
+        ...CONTENT,
+        'pages/news.md': page('News', '日本'),
+        '_data/site.json': siteJson({
+          homepage: 'welcome',
+          postsPage: '日本',
+          menus: { primary: [{ label: 'News', url }] },
+        }),
+      });
+      const html = await (await cms.app.request(encodeURI('/日本/'))).text();
+      assert.match(html, /<a[^>]*aria-current="page"[^>]*>\s*News/, url);
+    }
+  });
+});
+
 describe('a site with a posts page', () => {
   it('carries the listing at the page’s own URL, under its title and words (AC #3)', async () => {
     const cms = await withPostsPage();

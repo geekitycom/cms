@@ -13,6 +13,7 @@ import type { FeedFormat } from './feeds.ts';
 import { TEMPLATES } from './theme-templates.ts';
 import type { Listing } from './render.ts';
 import type { AuthorListing, FrontPages, SiteView } from './site-view.ts';
+import { encodePath } from '../util/url.ts';
 import { PAGE_SEGMENT, termHref } from '../content/taxonomy.ts';
 import type { TaxonomyBases, TaxonomyTerm } from '../content/taxonomy.ts';
 
@@ -36,6 +37,7 @@ type ListingContext = Pick<Listing, 'tag' | 'category' | 'author' | 'template' |
 export interface Archive {
   count: () => number;
   list: (paging?: ListOptions) => Document[];
+  /** A page's URL by zero-based index, percent-encoded. */
   href: (index: number) => string;
   feedHref: (format: FeedFormat) => string;
   pageTitle: (site: SiteData) => string;
@@ -53,7 +55,7 @@ export function archiveOf(
 
   if (subject.kind === 'home') {
     const { postsPage } = subject;
-    const root = postsPage?.permalink ?? '/';
+    const root = encodePath(postsPage?.permalink ?? '/');
     return {
       count: () => store.counts().posts,
       list: (paging) => store.listPosts(paging),
@@ -140,7 +142,8 @@ export function homeHref(index: number): string {
  * The URL of a page of the listing that hangs off `root`, by zero-based index.
  *
  * The first page is the root itself: `/` or the posts page's own permalink,
- * which is what makes a posts page one URL rather than two.
+ * which is what makes a posts page one URL rather than two. `root` is
+ * percent-encoded.
  */
 export function listingPageHref(root: string, index: number): string {
   return index === 0 ? root : `${root}${PAGE_SEGMENT}/${String(index + 1)}/`;
