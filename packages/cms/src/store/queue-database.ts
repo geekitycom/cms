@@ -4,8 +4,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { BUSY_TIMEOUT_MS } from '../cache.ts';
 import { QUEUE, dataPath } from '../files/data-files.ts';
 import type { WaitingDelivery } from './deliveries.ts';
+import { hasTable } from './rows.ts';
 
 export const FEDERATION_QUEUE_TABLE = 'federation_messages';
+
+/** Holds each message a server has taken from a queue table until it is handled. */
+export function inHandTable(queueTable: string): string {
+  return `${queueTable}_in_hand`;
+}
 
 export function queueFile(dataDir: string): string {
   return dataPath(dataDir, QUEUE);
@@ -31,8 +37,8 @@ export function openQueueDatabase(dataDir: string): DatabaseSync {
 }
 
 /**
- * Remove each waiting message signed with a private key that is not in
- * `held`, the `d` of every key file the site has now. A key file replaced or
+ * Remove each message, waiting or in hand, signed with a private key that is
+ * not in `held`, the `d` of every key file the site has now. A key file replaced or
  * removed by hand is a key the site has stopped trusting, and Fedify would go
  * on signing with the copy in the message through days of retries.
  */
@@ -40,51 +46,51 @@ export function dropMessagesSignedByRetiredKeys(dataDir: string, held: ReadonlyS
   if (!existsSync(queueFile(dataDir))) return;
   const db = openQueueDatabase(dataDir);
   try {
-    const table = db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .get(FEDERATION_QUEUE_TABLE);
-    if (table === undefined) return;
-    const rows = db
-      .prepare(
-        `SELECT id, json_extract(message, '$.keys') AS keys FROM ${FEDERATION_QUEUE_TABLE}
-          WHERE json_extract(message, '$.keys') IS NOT NULL`,
-      )
-      .all();
-    const remove = db.prepare(`DELETE FROM ${FEDERATION_QUEUE_TABLE} WHERE id = ?`);
-    for (const row of rows) {
-      const keys = JSON.parse(String(row['keys'])) as { privateKey?: { d?: unknown } }[];
-      const retired = keys.some((key) => {
-        const d = key.privateKey?.d;
-        return typeof d !== 'string' || !held.has(d);
-      });
-      if (retired) remove.run(row['id'] as string);
+    for (const table of [FEDERATION_QUEUE_TABLE, inHandTable(FEDERATION_QUEUE_TABLE)]) {
+      if (hasTable(db, table)) dropSignedByRetiredKeys(db, table, held);
     }
   } finally {
     db.close();
   }
 }
 
-/**
- * Drop the ordering locks a worker left behind. `SqliteMessageQueue` holds a
- * lock row while a handler runs and deletes it when the handler ends, so a
- * worker killed mid-send leaves its key locked and every message on that key
- * is skipped for good. Only safe before this process's queue listens and once
- * the previous worker has stopped taking messages.
- */
-export function releaseOrderingLocks(dataDir: string): void {
-  if (!existsSync(queueFile(dataDir))) return;
-  const db = openQueueDatabase(dataDir);
-  try {
-    const locks = `${FEDERATION_QUEUE_TABLE}_locks`;
-    const table = db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .get(locks);
-    if (table !== undefined) db.exec(`DELETE FROM "${locks}"`);
-  } finally {
-    db.close();
+function dropSignedByRetiredKeys(db: DatabaseSync, table: string, held: ReadonlySet<string>): void {
+  const rows = db
+    .prepare(
+      `SELECT id, json_extract(message, '$.keys') AS keys FROM "${table}"
+        WHERE json_extract(message, '$.keys') IS NOT NULL`,
+    )
+    .all();
+  const remove = db.prepare(`DELETE FROM "${table}" WHERE id = ?`);
+  for (const row of rows) {
+    const keys = JSON.parse(String(row['keys'])) as { privateKey?: { d?: unknown } }[];
+    const retired = keys.some((key) => {
+      const d = key.privateKey?.d;
+      return typeof d !== 'string' || !held.has(d);
+    });
+    if (retired) remove.run(row['id'] as string);
   }
 }
 
+/**
+ * Drop the ordering lock of each key that no message in hand has.
+ * `SqliteMessageQueue` holds a lock row while a handler runs and deletes it
+ * when the handler ends, so a worker killed mid-send leaves its key locked and
+ * every message on that key is skipped for good.
+ */
+export function releaseOrderingLocks(db: DatabaseSync): void {
+  const locks = `${FEDERATION_QUEUE_TABLE}_locks`;
+  if (!hasTable(db, locks)) return;
+  const inHand = inHandTable(FEDERATION_QUEUE_TABLE);
+  db.exec(
+    hasTable(db, inHand)
+      ? `DELETE FROM "${locks}" WHERE ordering_key NOT IN (
+           SELECT ordering_key FROM "${inHand}" WHERE ordering_key IS NOT NULL)`
+      : `DELETE FROM "${locks}"`,
+  );
+}
+
+/** How many messages the site has still to handle, the ones in hand included. */
 export function countWaitingMessages(dataDir: string): number {
   return countMessages(dataDir, '', []);
 }
@@ -105,20 +111,20 @@ export function countRetryingDeliveries(dataDir: string, since: string): number 
 }
 
 /**
- * Each delivery a message in the queue still carries: an outbox message's
+ * Each delivery a message waiting or in hand still carries: an outbox message's
  * inbox, and every inbox a fanout has yet to split into outbox messages.
  */
 export function listWaitingDeliveries(dataDir: string): WaitingDelivery[] {
-  return readQueue(dataDir, [], (db) =>
+  return readQueue(dataDir, [], (db, messages) =>
     db
       .prepare(
         `SELECT json_extract(message, '$.activityId') AS activity_id,
                 json_extract(message, '$.inbox') AS inbox
-           FROM ${FEDERATION_QUEUE_TABLE}
+           FROM ${messages}
           WHERE json_extract(message, '$.type') = 'outbox'
          UNION ALL
          SELECT json_extract(queued.message, '$.activityId'), inboxes.key
-           FROM ${FEDERATION_QUEUE_TABLE} AS queued,
+           FROM ${messages} AS queued,
                 json_each(queued.message, '$.inboxes') AS inboxes
           WHERE json_extract(queued.message, '$.type') = 'fanout'`,
       )
@@ -134,23 +140,25 @@ export function listWaitingDeliveries(dataDir: string): WaitingDelivery[] {
 }
 
 function countMessages(dataDir: string, where: string, values: readonly string[]): number {
-  return readQueue(dataDir, 0, (db) => {
-    const row = db
-      .prepare(`SELECT count(*) AS waiting FROM ${FEDERATION_QUEUE_TABLE} ${where}`)
-      .get(...values);
+  return readQueue(dataDir, 0, (db, messages) => {
+    const row = db.prepare(`SELECT count(*) AS waiting FROM ${messages} ${where}`).get(...values);
     return Number(row?.['waiting'] ?? 0);
   });
 }
 
-function readQueue<T>(dataDir: string, empty: T, read: (db: DatabaseSync) => T): T {
+/** The messages waiting and the ones in hand, as a table a statement reads from. */
+function unfinishedMessages(db: DatabaseSync): string {
+  const inHand = inHandTable(FEDERATION_QUEUE_TABLE);
+  if (!hasTable(db, inHand)) return FEDERATION_QUEUE_TABLE;
+  return `(SELECT message FROM ${FEDERATION_QUEUE_TABLE} UNION ALL SELECT message FROM ${inHand})`;
+}
+
+function readQueue<T>(dataDir: string, empty: T, read: (db: DatabaseSync, from: string) => T): T {
   const file = queueFile(dataDir);
   if (!existsSync(file)) return empty;
   const db = new DatabaseSync(file, { readOnly: true, timeout: BUSY_TIMEOUT_MS });
   try {
-    const table = db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .get(FEDERATION_QUEUE_TABLE);
-    return table === undefined ? empty : read(db);
+    return hasTable(db, FEDERATION_QUEUE_TABLE) ? read(db, unfinishedMessages(db)) : empty;
   } finally {
     db.close();
   }

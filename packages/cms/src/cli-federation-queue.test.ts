@@ -13,7 +13,7 @@ import { SqliteMessageQueue } from '@fedify/sqlite';
 import { Create, Note } from '@fedify/vocab';
 
 import { cleanupTemporaryDirs, CLI, temporaryDir } from './__testing__/cli.ts';
-import { queuedMessages } from './__testing__/federation-queue.ts';
+import { messagesHeldBy, queuedMessages } from './__testing__/federation-queue.ts';
 import { nextEvent } from './__testing__/wait.ts';
 import { writeActorKeyFile } from './federation/keys.ts';
 import { FEDERATION_QUEUE_TABLE, queueFile } from './store/queue-database.ts';
@@ -161,20 +161,25 @@ function serve(directory: string): {
   };
 }
 
+async function siteDirectory(): Promise<{ directory: string; dataDir: string }> {
+  const directory = await fs.realpath(await temporaryDir('geekity-federation-queue-'));
+  const dataDir = path.join(directory, 'data');
+  await fs.mkdir(path.join(directory, 'content', '_data'), { recursive: true });
+  await fs.mkdir(dataDir, { recursive: true });
+  await fs.writeFile(
+    path.join(directory, 'content', '_data', 'site.json'),
+    JSON.stringify({ title: 'Queue' }),
+  );
+  await fs.writeFile(
+    path.join(directory, 'geekity.config.ts'),
+    'export default { federation: { allowPrivateAddress: true } };\n',
+  );
+  return { directory, dataDir };
+}
+
 describe('the federation queue under geekity serve (TASK-379)', () => {
   it('delivers each queued message once across a reload, though both workers read one file (AC #3)', async () => {
-    const directory = await fs.realpath(await temporaryDir('geekity-federation-queue-'));
-    const dataDir = path.join(directory, 'data');
-    await fs.mkdir(path.join(directory, 'content', '_data'), { recursive: true });
-    await fs.mkdir(dataDir, { recursive: true });
-    await fs.writeFile(
-      path.join(directory, 'content', '_data', 'site.json'),
-      JSON.stringify({ title: 'Queue' }),
-    );
-    await fs.writeFile(
-      path.join(directory, 'geekity.config.ts'),
-      'export default { federation: { allowPrivateAddress: true } };\n',
-    );
+    const { directory, dataDir } = await siteDirectory();
     const peer = await heldPeer();
     after(() => peer.close());
     const ids = await queueDeliveries(dataDir, peer.inbox);
@@ -197,5 +202,29 @@ describe('the federation queue under geekity serve (TASK-379)', () => {
       'every message was delivered, and none twice',
     );
     assert.equal(queuedMessages(dataDir).length, 0);
+  });
+
+  it('sends again a delivery whose server process was killed while it sent it', async () => {
+    const { directory, dataDir } = await siteDirectory();
+    const peer = await heldPeer();
+    after(() => peer.close());
+    const ids = await queueDeliveries(dataDir, peer.inbox);
+
+    const server = serve(directory);
+    await peer.arrived(1);
+    const [cutOff] = peer.received;
+    assert.ok(cutOff !== undefined);
+    const [held] = messagesHeldBy(dataDir);
+    assert.ok(held !== undefined);
+    process.kill(held.pid, 'SIGKILL');
+    peer.release();
+    await peer.arrived(MESSAGES + 1);
+
+    server.child.kill('SIGTERM');
+    assert.equal(await server.exited, 0);
+
+    assert.deepEqual([...peer.received].sort(), [...ids, cutOff].sort());
+    assert.equal(queuedMessages(dataDir).length, 0);
+    assert.deepEqual(messagesHeldBy(dataDir), []);
   });
 });

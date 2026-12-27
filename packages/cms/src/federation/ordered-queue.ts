@@ -3,11 +3,13 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { MessageQueue, MessageQueueEnqueueOptions } from '@fedify/fedify';
 import type { SqliteMessageQueue } from '@fedify/sqlite';
 
+import type { MessagesInHand } from '../store/messages-in-hand.ts';
 import type { QueueOrder } from '../store/queue-order.ts';
 
 /**
  * The SQLite queue, with the messages of one ordering key handled in the order
- * they were first enqueued.
+ * they were first enqueued, and each message kept in the file until its
+ * handler ends.
  *
  * `SqliteMessageQueue` takes the waiting message that is due first, and its
  * ordering key only stops two messages of a key from being handled at once. A
@@ -19,6 +21,7 @@ import type { QueueOrder } from '../store/queue-order.ts';
 export function createOrderedSqliteQueue(
   inner: SqliteMessageQueue,
   order: QueueOrder,
+  inHand: MessagesInHand,
 ): MessageQueue & Disposable {
   inner.initialize();
   const keyInHand = new AsyncLocalStorage<string | undefined>();
@@ -70,13 +73,18 @@ export function createOrderedSqliteQueue(
     },
 
     listen(handler, options) {
-      return inner.listen(
-        (message) => keyInHand.run(orderingKeyOf(message), () => handler(message)),
-        options,
-      );
+      inHand.keep();
+      return inner.listen(async (message) => {
+        try {
+          await keyInHand.run(orderingKeyOf(message), () => handler(message));
+        } finally {
+          inHand.finished(message);
+        }
+      }, options);
     },
 
     [Symbol.dispose]() {
+      inHand.release();
       inner[Symbol.dispose]();
     },
   };
