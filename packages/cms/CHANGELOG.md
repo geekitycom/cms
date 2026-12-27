@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.79.0](https://github.com/geekitycom/cms/compare/v0.78.1...v0.79.0) (2026-12-27)
+
+
+### Features
+
+* **cms:** delete trashed documents permanently ([694b763](https://github.com/geekitycom/cms/commit/694b763b164675bfb1ddee695f59a3717461118f))
+* **cms:** delete trashed documents permanently ([9ea6384](https://github.com/geekitycom/cms/commit/9ea6384812975ddbe22e99c461628c64468ce6c3))
+* **cms:** link the Markdown version from the page head ([588ba5d](https://github.com/geekitycom/cms/commit/588ba5da8bc41c5cc5d5a4181b5d4dc403ea2958))
+* **cms:** link the Markdown version from the page head ([9551815](https://github.com/geekitycom/cms/commit/9551815f9d6852ab273fce620a90fcae31c85c77))
+
+
+### Bug Fixes
+
+* **cms:** change a listing's etag when the drawn page changes ([f98da1e](https://github.com/geekitycom/cms/commit/f98da1e3efac3a14d774926d3d1027d680278409))
+* **cms:** change a listing's etag when the drawn page changes ([923c719](https://github.com/geekitycom/cms/commit/923c7192adb740f2b0fbd678fd4bd16a6f1d4759))
+* **cms:** keep the base path in Link headers and redirects ([b4b58f8](https://github.com/geekitycom/cms/commit/b4b58f810d80fbc6a34da200d29d8b6d6a557c8c))
+* **cms:** serve a posts page whose permalink needs encoding ([5a13767](https://github.com/geekitycom/cms/commit/5a13767d582de2347121af534e1182c2f00f7c6a))
+* **cms:** sign personal inbox reads with the published key id ([0af67b9](https://github.com/geekitycom/cms/commit/0af67b9854fd7fba16596d56e7204d1d79706410))
+* **cms:** sign personal inbox reads with the published key id ([3271cbf](https://github.com/geekitycom/cms/commit/3271cbf2dfa119240a90534b08745c116792f03c))
+
 ## [0.78.1](https://github.com/geekitycom/cms/compare/v0.78.0...v0.78.1) (2026-12-27)
 
 

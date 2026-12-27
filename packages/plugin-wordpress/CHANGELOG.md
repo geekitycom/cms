@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.2](https://github.com/geekitycom/cms/compare/plugin-wordpress-v0.18.1...plugin-wordpress-v0.18.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **cms:** sign personal inbox reads with the published key id ([0af67b9](https://github.com/geekitycom/cms/commit/0af67b9854fd7fba16596d56e7204d1d79706410))
+* **plugin-wordpress:** sign inbox reads with the published key id ([94b06c7](https://github.com/geekitycom/cms/commit/94b06c724664dbf6b27883b25aa6605af22b8dd0))
+
 ## [0.18.1](https://github.com/geekitycom/cms/compare/plugin-wordpress-v0.18.0...plugin-wordpress-v0.18.1) (2026-12-27)
 
 
