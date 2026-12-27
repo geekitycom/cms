@@ -18,6 +18,7 @@ import { instrumentOf } from '../store/inbox-replies.ts';
 import { messageOf } from '../util/errors.ts';
 import { actorId } from './actor.ts';
 import type { FederationContextData } from './federation.ts';
+import { naturalObjectId } from './object-ids.ts';
 import { federatedUsernames, userDirectory } from './records.ts';
 
 /**
@@ -193,13 +194,14 @@ export async function revokeQuotes(
 }
 
 /**
- * Whether the quoting account has undone a request for the quote. A server can ask
- * again under a new id, and the approval records one request only. An `Undo` of
- * another request counts when it arrived at or after the approval.
+ * Whether the quoting account has undone a request for this quote of this post. A
+ * server can ask again under a new id, and the approval records one request only. An
+ * `Undo` of another request counts when it arrived at or after the approval. The
+ * request may name the post by any id the post was federated under.
  */
 export function undoneRequests(admin: AdminStore): (record: QuoteAuthorizationRecord) => boolean {
   const rowsBy = new Map<string, readonly InboxActivity[]>();
-  return ({ actor, quote, request, authorizedAt }) => {
+  return ({ actor, quote, post, request, authorizedAt }) => {
     if (admin.isTakenBack([request], actor)) return true;
     const rows = rowsBy.get(actor) ?? admin.listActivitiesBy(actor);
     rowsBy.set(actor, rows);
@@ -211,8 +213,13 @@ export function undoneRequests(admin: AdminStore): (record: QuoteAuthorizationRe
         .map(({ objectId }) => objectId),
     );
     return rows.some(
-      ({ activityType, activityId, json }) =>
-        activityType === 'QuoteRequest' && undone.has(activityId) && instrumentOf(json) === quote,
+      ({ activityType, activityId, objectId, json }) =>
+        activityType === 'QuoteRequest' &&
+        activityId !== null &&
+        undone.has(activityId) &&
+        objectId !== null &&
+        naturalObjectId(objectId) === naturalObjectId(post) &&
+        instrumentOf(json) === quote,
     );
   };
 }

@@ -57,7 +57,7 @@ import {
 } from './records.ts';
 import type { FederationRecords, LoggedActivity } from './records.ts';
 import { acceptRelay, rejectRelay } from './relays.ts';
-import { readPublicNote } from './remote-notes.ts';
+import { readPublicNote, statusOf } from './remote-notes.ts';
 import { dropOldestUnmatched } from './unmatched-withdrawals.ts';
 import { dropOldestUnplaced } from './unplaced-replies.ts';
 
@@ -192,7 +192,7 @@ export async function handleUndo(context: SiteInboxContext, undo: Undo): Promise
   }
 
   if (undone === undefined) {
-    await takeBackReaction(context, undo, undoer);
+    if (logged !== undefined) await takeBackReaction(context, undo, logged);
     return;
   }
   await withdrawUndone(context, { activityId: undone, actorId: undoer });
@@ -211,12 +211,13 @@ export async function handleUndo(context: SiteInboxContext, undo: Undo): Promise
 /**
  * Remove the sender's logged likes or boosts of one object, for an `Undo` that
  * embeds the like or the boost without an id. With no id to match, every one of
- * that type from the sender counts as undone.
+ * that type that the sender sent before the `Undo` counts as undone. An `Undo` that
+ * arrives again has the line of the first, so what came after that stays.
  */
 async function takeBackReaction(
   context: SiteInboxContext,
   undo: Undo,
-  undoer: string,
+  { id: undoRow, actorId: undoer }: LoggedActivity,
 ): Promise<void> {
   const reaction = await undo.getObject({
     contextLoader: context.contextLoader,
@@ -230,7 +231,7 @@ async function takeBackReaction(
   const type = reaction instanceof Like ? 'Like' : 'Announce';
   const sent = context.data.admin
     .listActivitiesAbout([objectId.href])
-    .filter((row) => row.activityType === type && row.actorId === undoer);
+    .filter((row) => row.id < undoRow && row.activityType === type && row.actorId === undoer);
   for (const row of sent) await withdrawUndone(context, row);
   await removeInboxActivities(recordsOf(context), sent);
 }
@@ -366,10 +367,9 @@ async function withdrawAccount(
  * Every federated post is public and advertises `canQuote` for anybody (see
  * `postObject`), so approval is automatic. The quoted object has to be such a post.
  * The quote has to be written by the requester and has to quote that post. The
- * quote is read from the requester's server when the request does not carry it. A
- * read that fails throws, so that the request is tried again. An approval is stored,
- * then sent as the `result` of an `Accept`. A refusal is a `Reject` and stores
- * nothing.
+ * quote is read from the requester's server when the request does not carry it, by
+ * {@link quoteOf}. An approval is stored, then sent as the `result` of an `Accept`. A
+ * refusal is a `Reject` and stores nothing.
  * Either way the answer comes from the post's author and goes to the requester. A
  * request gets no answer when it was undone, or its quote deleted, first.
  */
@@ -397,7 +397,7 @@ export async function handleQuoteRequest(
     isFederatedDocument(post, store.now()) &&
     quote !== null &&
     quote.origin === requester.id.origin &&
-    (await isQuoteByAuthor(context, await request.getInstrument(dereference(context)), {
+    (await isQuoteByAuthor(context, await quoteOf(context, request), {
       id: quote,
       author: requester.id,
       post,
@@ -452,6 +452,21 @@ export async function handleQuoteRequest(
     }),
   );
   await context.data.replies?.quoteApproved(record.quote);
+}
+
+/**
+ * The quote a request names. `null` when its server refuses it for good. Any other
+ * failure throws, so that the request is tried again. A 401 or a 404 does too, because
+ * a server can ask before it serves the quote.
+ */
+async function quoteOf(context: SiteInboxContext, request: QuoteRequest): Promise<APObject | null> {
+  try {
+    return await request.getInstrument(dereference(context));
+  } catch (thrown) {
+    const status = statusOf(thrown);
+    if (status === 403 || status === 410) return null;
+    throw thrown;
+  }
 }
 
 async function isQuoteByAuthor(

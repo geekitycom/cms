@@ -15,6 +15,8 @@ import {
   temporaryDir,
 } from './__testing__/cli.ts';
 import { queuedMessages } from './__testing__/federation-queue.ts';
+import { MOVED_LIKES, stopInboxMove } from './federation/__testing__/stopped-move.ts';
+import { inboxDirectory, readInboxLog } from './federation/records.ts';
 import { FEDERATION_QUEUE_TABLE, queueFile } from './store/queue-database.ts';
 import { createCms } from './index.ts';
 
@@ -135,6 +137,66 @@ describe('geekity rebuild', () => {
 
     assert.equal(run.code, 0, run.stderr);
     assert.match(run.stdout, /2 created/);
+  });
+
+  describe('while the inbox log is only partly in the files', () => {
+    async function stoppedSite() {
+      const directory = await site({
+        'posts/2026-01-01-one.md': '---\ntitle: One\npermalink: /one/\n---\n\nOne.\n',
+      });
+      const dirs = {
+        contentDir: path.join(directory, 'content'),
+        dataDir: path.join(directory, 'data'),
+      };
+      await stopInboxMove(dirs);
+      return { directory, ...dirs, database: path.join(dirs.dataDir, 'geekity.db') };
+    }
+    const likesIn = (contentDir: string) =>
+      readInboxLog(contentDir).map(({ json }) => (JSON.parse(json) as { id: string }).id);
+
+    it('writes the months that only the database has before it deletes it', async () => {
+      const { directory, contentDir } = await stoppedSite();
+      assert.deepEqual(likesIn(contentDir), MOVED_LIKES.slice(0, 1));
+
+      const run = await runCli(['rebuild'], directory);
+
+      assert.equal(run.code, 0, run.stderr);
+      assert.match(run.stdout, /3 inbox activities/);
+      assert.deepEqual(likesIn(contentDir), MOVED_LIKES);
+    });
+
+    it('stops and keeps the database when they cannot be written, and works when they can', async () => {
+      const { directory, contentDir, database } = await stoppedSite();
+      const before = (await fs.stat(database)).ino;
+      await fs.chmod(inboxDirectory(contentDir), 0o555);
+      let run;
+      try {
+        run = await runCli(['rebuild'], directory);
+      } finally {
+        await fs.chmod(inboxDirectory(contentDir), 0o755);
+      }
+      assert.equal(run.code, 1);
+      assert.match(run.stderr, /geekity\.db was not deleted.*EACCES/s);
+      assert.equal((await fs.stat(database)).ino, before);
+
+      const again = await runCli(['rebuild'], directory);
+      assert.equal(again.code, 0, again.stderr);
+      assert.deepEqual(likesIn(contentDir), MOVED_LIKES);
+    });
+
+    it('stops and keeps a database that a newer version wrote', async () => {
+      const { directory, database } = await stoppedSite();
+      const newer = new DatabaseSync(database);
+      newer.exec("INSERT INTO admin_migrations VALUES (9999, '2027-01-01T00:00:00.000Z')");
+      newer.close();
+      const before = (await fs.stat(database)).ino;
+
+      const run = await runCli(['rebuild'], directory);
+
+      assert.equal(run.code, 1);
+      assert.match(run.stderr, /newer version of @geekity\/cms/);
+      assert.equal((await fs.stat(database)).ino, before);
+    });
   });
 
   it('refuses while a server holds the database, and leaves it where it is', async () => {

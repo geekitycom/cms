@@ -12,6 +12,8 @@ import type { FakePackage, FakeRegistry } from './__testing__/npm-registry.ts';
 import { ARCHIVE_BASE_URL, siteArchive, siteFiles } from './__testing__/site-archive.ts';
 import type { ArchivedEntry } from './__testing__/site-archive.ts';
 import type { ExportManifest } from './export/site-export.ts';
+import { MOVED_LIKES, stopInboxMove } from './federation/__testing__/stopped-move.ts';
+import { inboxDirectory, readInboxLog } from './federation/records.ts';
 import { ensureGeminiCertificate, readGeminiCertificate } from './gemini/certificate.ts';
 import { createToken } from './indieauth/tokens.ts';
 import { createCms } from './index.ts';
@@ -395,6 +397,34 @@ describe('geekity import', () => {
       'the old site',
     );
     assert.deepEqual(await fs.readdir(site), ['content', 'data']);
+  });
+
+  it('writes the inbox months that only the replaced database has into the content it keeps', async () => {
+    const { archive, site, contentDir, dataDir } = await setup(
+      siteFiles().filter((entry) => entry.name.startsWith('data/')),
+      { content: false },
+    );
+    await stopInboxMove({ contentDir, dataDir });
+    const likes = () =>
+      readInboxLog(contentDir).map(({ json }) => (JSON.parse(json) as { id: string }).id);
+    assert.deepEqual(likes(), MOVED_LIKES.slice(0, 1));
+
+    await fs.chmod(inboxDirectory(contentDir), 0o555);
+    let stopped;
+    try {
+      stopped = await geekity(site, ['import', archive, '--replace', '--new-base-url']);
+    } finally {
+      await fs.chmod(inboxDirectory(contentDir), 0o755);
+    }
+    assert.equal(stopped.code, 1);
+    assert.match(stopped.stderr, /geekity\.db was not deleted.*EACCES/s);
+    assert.ok(await exists(path.join(dataDir, 'geekity.db')));
+    assert.ok(!(await exists(path.join(dataDir, 'users.json'))));
+
+    const run = await geekity(site, ['import', archive, '--replace', '--new-base-url']);
+    assert.equal(run.code, 0, run.stderr);
+    assert.match(run.stdout, /3 inbox activities/);
+    assert.deepEqual(likes(), MOVED_LIKES);
   });
 
   it('leaves lost+found where it is with --replace, unread, and restores the site', async () => {

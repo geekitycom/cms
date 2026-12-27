@@ -19,6 +19,7 @@ import { readFileIfPresentSync, withFileLock } from '../files/atomic.ts';
 import { dropOldestUnplaced, MAX_UNPLACED_REPLIES } from './unplaced-replies.ts';
 import { readFollowerChanges } from './follower-history.ts';
 import { signedInAs } from './__testing__/session.ts';
+import { withoutRoomFor } from './__testing__/stopped-move.ts';
 import { authorizeQuote, readAllQuoteAuthorizations, revokeQuotes } from './quotes.ts';
 import {
   addFollower,
@@ -953,21 +954,6 @@ describe('a follower whose ids are not URLs', () => {
 });
 
 /** Run `task` while a rename to a path that ends in `ending` fails, as on a full disk. */
-async function withoutRoomFor(ending: string, task: () => unknown): Promise<void> {
-  const { renameSync } = fs;
-  const full = mock.method(fs, 'renameSync', (from: string, to: string) => {
-    if (to.endsWith(ending)) throw new Error('no space left on device');
-    renameSync(from, to);
-  });
-  syncBuiltinESMExports();
-  try {
-    await task();
-  } finally {
-    full.mock.restore();
-    syncBuiltinESMExports();
-  }
-}
-
 const likeId = (n: number): string => `https://remote.example/likes/${String(n)}`;
 
 function likesIn(site: { admin: AdminStore; contentDir: string }): {

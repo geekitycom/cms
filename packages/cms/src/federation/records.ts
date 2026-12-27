@@ -395,7 +395,10 @@ export function* inboxLines(contentDir: string): Generator<InboxLine, void, unde
  *
  * An activity delivered again is not logged again: the line it has stays as it
  * was, and that row comes back with `repeat` set. {@link earlierRow} says what
- * counts as the same activity.
+ * counts as the same activity. A delivered `Create` that carries its note takes the
+ * place of the lines {@link createsWithoutNote} finds. Those go first, because they can
+ * have its id, and a stop in between leaves nothing that the next try takes for a
+ * repeat.
  *
  * A new reply or quote is written with what `options.review` says about it, asked while
  * the log is locked, so replies that arrive together are decided one by one.
@@ -432,11 +435,14 @@ export async function appendInboxActivity(
     if (replaced.length === 0 && isWithdrawn(admin, row)) return undefined;
     dropActivities(records, replaced);
 
-    const earlier = earlierRow(admin, row);
+    const withoutNote = fetched ? [] : createsWithoutNote(admin, row);
+    const held = earlierRow(admin, row);
+    const earlier = withoutNote.some(({ id }) => id === held?.id) ? undefined : held;
     if (earlier !== undefined && (fetched || !earlier.fetched)) return { ...earlier, repeat: true };
 
     const json = earlier === undefined ? row.json : withNewerWords(line, earlier, admin.now());
     const review = await reviewOf({ ...row, json }, earlier, options.review);
+    dropActivities(records, withoutNote);
     appendJsonLineSync(inboxFile(contentDir, receivedAt), inboxJson({ ...line, json, review }));
     const logged = admin.logInboxActivity({ ...row, json, review });
     // A note the site read before its author delivered it is held once: the
@@ -465,6 +471,17 @@ function earlierRow(admin: AdminStore, row: NewInboxActivity): InboxActivity | u
     .listActivitiesAbout([note.id])
     .find((held) => isCreateOf(held, note.id, row.actorId) && ownNoteOf(held.json) !== undefined);
   return created ?? (row.activityId === null ? undefined : admin.findInboxActivity(row));
+}
+
+/** The sender's logged `Create`s that name by id alone the note this `Create` carries. */
+function createsWithoutNote(admin: AdminStore, row: NewInboxActivity): InboxActivity[] {
+  const note = row.activityType === REPLY_ACTIVITY_TYPE ? ownNoteOf(row.json) : undefined;
+  if (note === undefined) return [];
+  return admin
+    .listActivitiesAbout([note.id])
+    .filter(
+      (held) => isCreateOf(held, note.id, row.actorId) && activityObject(held.json) === undefined,
+    );
 }
 
 /**
@@ -1033,9 +1050,10 @@ export function rebuildFederationIndexes(records: FederationRecords): Federation
  * stays as the index the rest of the CMS reads. {@link rebuildFederationIndexes}
  * is what runs next and puts the files back into it.
  *
- * A move that stops partway resumes at the next boot. {@link LOG_MOVE_STATE} says
- * that it started, and only months with no file are written. The table still holds
- * those months, because the index is not rebuilt until the move is done.
+ * A move that stops partway resumes when this runs again. {@link LOG_MOVE_STATE} says
+ * that it started, and only months with no file are written. Until then the table has
+ * the only copy of those months. A boot runs this before it rebuilds the index, and
+ * `geekity rebuild` and `geekity import` run it before they discard the database.
  */
 export function migrateFederationToFiles(records: FederationRecords): void {
   const { admin, contentDir } = records;
@@ -1067,7 +1085,7 @@ export function migrateFederationToFiles(records: FederationRecords): void {
 }
 
 /** The {@link AdminStore.getState} key of that move: `started`, then `done`. */
-const LOG_MOVE_STATE = 'inbox-log.move';
+export const LOG_MOVE_STATE = 'inbox-log.move';
 
 /**
  * One user's followers as their file spells them: an array, indented, newline

@@ -7,7 +7,7 @@ import { createSettings } from '../site/namespace.ts';
 import type { ParsedArgs } from './args.ts';
 import { siteInUse } from './database-in-use.ts';
 import { count } from './format.ts';
-import { rebuildDatabase } from './rebuild.ts';
+import { finishInboxMove, rebuildDatabase } from './rebuild.ts';
 import { setOrThrow } from './settings.ts';
 
 export async function importCommand({ args, configPath, flags }: ParsedArgs): Promise<number> {
@@ -62,6 +62,8 @@ export async function importCommand({ args, configPath, flags }: ParsedArgs): Pr
     return 1;
   }
 
+  // --replace moves the database aside, away from the content that lacks its months.
+  await finishInboxMove(unsettled);
   const staged = await stageSiteImport({ archive, archived, targets, settings });
   const inEffect = await settleConfig(
     Object.freeze({ ...unsettled, contentDir: staged.content ?? contentDir }),

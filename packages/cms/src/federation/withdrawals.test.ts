@@ -45,7 +45,13 @@ import {
 } from './__testing__/signed-inbox.ts';
 import type { Peer, Site } from './__testing__/signed-inbox.ts';
 import { readAllQuoteAuthorizations } from './quotes.ts';
-import { addFollower, inboxDirectory, readFollowers, readInboxLog } from './records.ts';
+import {
+  addFollower,
+  appendInboxActivity,
+  inboxDirectory,
+  readFollowers,
+  readInboxLog,
+} from './records.ts';
 import { MAX_UNMATCHED_WITHDRAWALS } from './unmatched-withdrawals.ts';
 
 useSignedInbox();
@@ -497,6 +503,35 @@ for (const type of ['Like', 'Announce'] as const) {
         assert.ok((await page(box)).includes(ADA.id));
       });
     }
+
+    it('leaves a later one when it arrives a second time, also after a restart', async () => {
+      const first = await site();
+      const once = undo(carried);
+      await deliver(first, ADA, activity(ADA, type, POST));
+      await deliver(first, ADA, once);
+      await deliver(first, ADA, activity(ADA, type, POST));
+      await deliver(first, ADA, once);
+      assert.ok((await page(first)).includes(ADA.id));
+
+      const box = await restart(first);
+      await deliver(box, ADA, once);
+      assert.ok((await page(box)).includes(ADA.id));
+      assert.deepEqual(types(box), ['Undo', type]);
+    });
+
+    it('takes back what is still logged when the site stopped after logging it', async () => {
+      const box = await site();
+      const once = undo(carried);
+      await deliver(box, ADA, activity(ADA, type, POST));
+      await appendInboxActivity(
+        { admin: box.cms.admin, contentDir: box.contentDir, dataDir: box.dataDir },
+        JSON.stringify({ actor: ADA.id, ...once }),
+      );
+      assert.ok((await page(box)).includes(ADA.id));
+
+      await deliver(box, ADA, once);
+      assert.ok(!(await page(box)).includes(ADA.id));
+    });
 
     it('takes back nothing for another account, or of another kind', async () => {
       const box = await site();

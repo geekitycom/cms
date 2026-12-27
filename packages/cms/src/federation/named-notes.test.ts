@@ -1,6 +1,8 @@
 /** A `Create` that names its note by id instead of carrying it. */
 import assert from 'node:assert/strict';
-import { afterEach, describe, it } from 'node:test';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { afterEach, describe, it, mock } from 'node:test';
 
 import {
   ADA,
@@ -27,6 +29,7 @@ import {
   web,
 } from './__testing__/signed-inbox.ts';
 import type { Peer, Site } from './__testing__/signed-inbox.ts';
+import { readInboxLog } from './records.ts';
 import { refuseNote } from './refused-notes.ts';
 
 useSignedInbox();
@@ -159,5 +162,103 @@ describe('a Create that names its note by id', () => {
     answers.clear();
     await deliver(box, ADA, create);
     assert.ok(await shows(box));
+  });
+});
+
+describe('a Create logged without its note, sent again when the note can be read', () => {
+  /**
+   * A site whose log has the `Create` as it came, because the note was not served. It
+   * has restarted, because Fedify drops an activity id it has seen since the start.
+   */
+  async function logsBare(rule: 'show' | 'hold' = 'show') {
+    delete web[NOTE];
+    const box = await site(rule);
+    const create = naming(ADA, NOTE);
+    await deliver(box, ADA, create);
+    assert.deepEqual(objects(box), [NOTE]);
+    serveReply();
+    return { box: await restart(box), create };
+  }
+
+  /** What each line of the log names, as an object with the id when the line carries it. */
+  function objects(box: Site): unknown[] {
+    const inFile = readInboxLog(box.contentDir).map(({ json }) => json);
+    const indexed = box.cms.admin
+      .listInboxActivities()
+      .map(({ json }) => json)
+      .reverse();
+    assert.deepEqual(indexed, inFile, 'the index says what the file says');
+    return inFile.map((json) => {
+      const { object } = JSON.parse(json) as { object: string | { id: string } };
+      return typeof object === 'string' ? object : { id: object.id };
+    });
+  }
+
+  it('shows the note, and is logged once', async () => {
+    const { box: first, create } = await logsBare();
+    await deliver(first, ADA, create);
+    assert.ok(await shows(first));
+
+    const box = await restart(first);
+    await deliver(box, ADA, create);
+    assert.ok(await shows(box));
+    assert.deepEqual(objects(box), [{ id: NOTE }]);
+  });
+
+  it('is logged once when the second Create has another id', async () => {
+    const { box } = await logsBare();
+    await deliver(box, ADA, naming(ADA, NOTE));
+    assert.ok(await shows(box));
+    assert.deepEqual(objects(box), [{ id: NOTE }]);
+  });
+
+  it('waits for review under "hold"', async () => {
+    const { box, create } = await logsBare('hold');
+    await deliver(box, ADA, create);
+    assert.ok(!(await shows(box)));
+    assert.deepEqual(
+      comments(box).map(({ origin, status }) => [origin, status]),
+      [[NOTE, 'pending']],
+    );
+  });
+
+  it('does not show when its author took the note back or a moderator deleted it', async () => {
+    const taken = await logsBare();
+    await deliver(taken.box, ADA, activity(ADA, 'Delete', NOTE));
+    await deliver(taken.box, ADA, taken.create);
+    assert.ok(!(await shows(taken.box)));
+
+    const refused = await logsBare();
+    await refuseNote(refused.box.contentDir, { id: NOTE, actor: ADA.id });
+    await deliver(refused.box, ADA, refused.create);
+    assert.ok(!(await shows(refused.box)));
+  });
+
+  it('is not replaced by another account’s Create of the note', async () => {
+    const { box } = await logsBare();
+    await deliver(box, MAL, activity(MAL, 'Create', note(ADA, 1, 'Sent by reference.')));
+    assert.deepEqual(objects(box), [NOTE]);
+  });
+
+  it('is logged once when the site stops after the old line is gone', async () => {
+    const { box: first, create } = await logsBare();
+    const { openSync } = fs;
+    const full = mock.method(fs, 'openSync', (...args: Parameters<typeof openSync>) => {
+      if (args[1] === 'a+') throw new Error('no space left on device');
+      return openSync(...args);
+    });
+    syncBuiltinESMExports();
+    try {
+      assert.equal(await send(first, ADA, create), 500);
+    } finally {
+      full.mock.restore();
+      syncBuiltinESMExports();
+    }
+    assert.deepEqual(objects(first), []);
+
+    const box = await restart(first);
+    await deliver(box, ADA, create);
+    assert.ok(await shows(box));
+    assert.deepEqual(objects(box), [{ id: NOTE }]);
   });
 });

@@ -121,7 +121,8 @@ of its own counts.
 An `Undo` can carry a like or a boost that has no id. It then takes the sender's
 likes or boosts of that object out of the log, and the sender can like or boost the
 object again. Such an `Undo` has no effect on a like or a boost that arrives after
-it, because nothing says that it is the same one.
+it, because nothing says that it is the same one. This is also true when the same
+`Undo` arrives a second time.
 
 Misskey and some others give every `Follow` of one account by another the same id.
 When such an id comes back more than a day after the last `Follow` with it, that is
@@ -231,7 +232,8 @@ sender and be public. Otherwise nothing is logged.
 - When the site already has the note from the sender, it uses that copy.
 - When the sender's server answers that it does not serve the note, or the note is
   on another server, the `Create` is logged as it is. It is not shown and gives
-  its sender no rights over the id.
+  its sender no rights over the id. When the sender later sends a `Create` of the note
+  and the site can read it, the new line takes the place of the old one.
 - When the read fails in any other way, the inbox tries the `Create` again later.
 
 The site publishes its content directory, so the inbox log holds only what its
@@ -844,8 +846,13 @@ own handlers.
 
 The request can carry the quote. When it only names the quote, the site reads it
 from the requester's server with a signed request. It refuses a quote on any other
-server without reading it. When the read fails, the inbox tries the request again
-later and sends no answer until then.
+server without reading it.
+
+- When the requester's server answers 403 or 410, the refusal is final, and the site
+  replies `Reject`.
+- When the read fails in any other way, the inbox tries the request again later. This
+  includes a 401 and a 404, because a server can send the request before it serves the
+  quote. When the last try fails too, the request gets no answer.
 
 The approval does not put the quote on this site's pages. The rule for
 fediverse replies decides whether the quote shows or waits; see
@@ -864,8 +871,8 @@ Approvals are files, like followers.
 that user's posts. Each approval is served unsigned, as ActivityStreams JSON, at
 `{baseUrl}/author/{username}/quotes/{id}/`, while the post is still published.
 An `Undo` of the `QuoteRequest`, or a `Delete` of the quoting post, removes the
-approval. When the server asked more than once for the same quote, an `Undo` of any
-of those requests removes it. Its URL then answers 404. An account's `Delete` of itself removes all of
+approval. When the server asked more than once for the same quote of the same post, an
+`Undo` of any of those requests removes it. Its URL then answers 404. An account's `Delete` of itself removes all of
 its approvals. A new approval sends the
 [Quotes notice](comments.md#being-told-about-one).
 

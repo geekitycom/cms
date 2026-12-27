@@ -1,5 +1,7 @@
 /** Which quotes of a post the site approves, and which request an `Undo` may name. */
 import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 
 import {
@@ -9,11 +11,13 @@ import {
   MAL,
   POST,
   activity,
+  addPost,
   answers,
   deliver,
   note,
   noteId,
   page,
+  postFile,
   posted,
   quote,
   requestQuote,
@@ -27,7 +31,7 @@ import {
 } from './__testing__/signed-inbox.ts';
 import type { Peer, Site } from './__testing__/signed-inbox.ts';
 import { readAllQuoteAuthorizations } from './quotes.ts';
-import { appendInboxActivity } from './records.ts';
+import { appendInboxActivity, FEDERATION_DATA_DIRECTORY } from './records.ts';
 
 useSignedInbox();
 
@@ -48,8 +52,14 @@ afterEach(() => {
 
 const requestId = (from: Peer, n: number) => `${from.id}/quote_requests/${String(n)}`;
 
-async function ask(box: Site, from: Peer, n = 1, instrument: unknown = QUOTE): Promise<void> {
-  await requestQuote(box, from, n, instrument);
+async function ask(
+  box: Site,
+  from: Peer,
+  n = 1,
+  instrument: unknown = QUOTE,
+  about = POST,
+): Promise<void> {
+  await requestQuote(box, from, n, instrument, about);
 }
 
 function approved(box: Site): string[] {
@@ -146,6 +156,33 @@ describe('a request to quote a post', () => {
     assert.deepEqual(approved(box), [ADA.id]);
   });
 
+  /** The inbox's status and the site's replies for a request whose note answers `status`. */
+  async function answerTo(status: number): Promise<[number, unknown[]]> {
+    const box = await site('show');
+    answers.set(QUOTE, () => new Response('No.', { status }));
+    const answered = await send(box, ADA, {
+      '@context': [AS, { QuoteRequest: 'https://w3id.org/fep/044f#QuoteRequest' }],
+      id: requestId(ADA, 1),
+      type: 'QuoteRequest',
+      object: POST,
+      instrument: QUOTE,
+    });
+    assert.deepEqual(approved(box), []);
+    return [answered, posted.map(({ type }) => type)];
+  }
+
+  for (const status of [403, 410]) {
+    it(`is refused when the note’s server answers ${String(status)}`, async () => {
+      assert.deepEqual(await answerTo(status), [202, ['Reject']]);
+    });
+  }
+
+  for (const status of [401, 404, 429, 503]) {
+    it(`gets no answer and is tried again when the note’s server answers ${String(status)}`, async () => {
+      assert.deepEqual(await answerTo(status), [500, []]);
+    });
+  }
+
   it('reads no note for a request it refuses anyway', async () => {
     serveQuote();
     const box = await site('show');
@@ -173,6 +210,57 @@ describe('an Undo of a repeated request for one quote', () => {
       assert.deepEqual(approved(box), []);
     });
   }
+
+  it('leaves the approval of the same note’s quote of another post', async () => {
+    const first = await site('show');
+    await addPost(
+      first.contentDir,
+      '2026-09-19-second.md',
+      postFile('Second post', '/2026/09/second-post/'),
+    );
+    const box = await restart(first);
+    const second = `${BASE}/2026/09/second-post/`;
+    const posts = () => readAllQuoteAuthorizations(box.contentDir).map(({ post }) => post);
+    await ask(box, ADA, 1, quoting(POST));
+    await ask(box, ADA, 2, quoting(second), second);
+    assert.deepEqual(posts(), [POST, second]);
+
+    await deliver(box, ADA, activity(ADA, 'Undo', requestId(ADA, 1)));
+    assert.deepEqual(posts(), [second]);
+  });
+
+  it('ends the approval when that request named the post by an id it had before', async () => {
+    serveQuote();
+    const first = await site('show');
+    const box = await restart(first, async () => {
+      const directory = path.join(first.contentDir, FEDERATION_DATA_DIRECTORY);
+      await mkdir(directory, { recursive: true });
+      const ids = { deleted: [POST], reissued: { [POST]: [`${POST}?v=2`] } };
+      await writeFile(path.join(directory, 'objectIds.json'), JSON.stringify(ids));
+    });
+    await ask(box, ADA, 1, QUOTE, `${POST}?v=2`);
+    await ask(box, ADA, 2, QUOTE, POST);
+    const held = readAllQuoteAuthorizations(box.contentDir).map(({ post }) => post);
+    assert.deepEqual(held, [`${POST}?v=2`]);
+
+    await deliver(box, ADA, activity(ADA, 'Undo', requestId(ADA, 2)));
+    assert.deepEqual(approved(box), []);
+  });
+
+  it('leaves the approval when it is of a like, and a request without an id is logged', async () => {
+    serveQuote();
+    const box = await site('show');
+    await ask(box, ADA, 1);
+    await deliver(box, ADA, {
+      '@context': [AS, { QuoteRequest: 'https://w3id.org/fep/044f#QuoteRequest' }],
+      type: 'QuoteRequest',
+      object: POST,
+      instrument: QUOTE,
+    });
+    await deliver(box, ADA, activity(ADA, 'Undo', { type: 'Like', actor: ADA.id, object: POST }));
+    await deliver(box, ADA, activity(ADA, 'Undo', `${ADA.id}/likes/1`));
+    assert.deepEqual(approved(box), [ADA.id]);
+  });
 
   it('changes nothing when another account sent it', async () => {
     serveQuote();
