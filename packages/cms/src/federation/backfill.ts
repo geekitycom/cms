@@ -97,6 +97,8 @@ export interface FetchedNote {
   readonly actorId: string;
   /** The note as compacted JSON-LD. */
   readonly object: unknown;
+  /** Set when this is the copy the collection embeds, and the note's own URL was not read. */
+  readonly embedded?: boolean | undefined;
 }
 
 /** What reading one note's `replies` collection came to. */
@@ -265,9 +267,10 @@ export function signedRepliesLoader(
       for await (const item of items) {
         const id = item.id?.href;
         if (id === undefined || !wanted.delete(id)) continue;
+        const embedded = !asked.has(id);
         asked.add(id);
         const reply = await replyOf(item, noteId, loaders.contextLoader);
-        if (reply !== undefined) notes.push(reply);
+        if (reply !== undefined) notes.push({ ...reply, embedded });
       }
     }
 
@@ -385,19 +388,25 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
   const nextInCollection = new Map<string, string>();
 
   /**
-   * The turn of its thread in which a note was first not found, or first not listed
-   * by a collection read to its end, by note id. Either can be a fault of the
-   * server, so it counts when the next answer, in a later turn, is the same. A read
-   * that fails is no answer.
+   * The turn of its thread in which a note was first not found, by note id, or first
+   * not listed by a collection read to its end, by {@link listingOf}. Either can be a
+   * fault of the server, so it counts when the next answer, in a later turn, is the
+   * same. A read that fails is no answer, and neither is a copy that a collection
+   * embeds.
    */
   const notFoundIn = new Map<string, number>();
   const unlistedIn = new Map<string, number>();
   let turn = 0;
 
-  function isSaidAgain(firstIn: Map<string, number>, noteId: string): boolean {
-    const first = firstIn.get(noteId) ?? turn;
-    firstIn.set(noteId, first);
+  function isSaidAgain(firstIn: Map<string, number>, key: string): boolean {
+    const first = firstIn.get(key) ?? turn;
+    firstIn.set(key, first);
     return first < turn;
+  }
+
+  /** One note in the collection of one parent. Another parent's says nothing about it. */
+  function listingOf(parentId: string, noteId: string): string {
+    return `${parentId} ${noteId}`;
   }
 
   async function sweepOnce(): Promise<void> {
@@ -499,8 +508,9 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
         );
         continue;
       }
-      if (found.kind === 'notFound' && !isSaidAgain(notFoundIn, parent.id)) continue;
       if (found.kind !== 'read') {
+        const isRepeated = isSaidAgain(notFoundIn, parent.id);
+        if (found.kind === 'notFound' && !isRepeated) continue;
         await remove(
           permalink,
           fetchedReplies(permalink, createsOf(parent.id), ({ origin }) => origin === parent.id),
@@ -508,8 +518,9 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
         continue;
       }
 
-      for (const id of [parent.id, ...found.notes.map((note) => note.id)]) notFoundIn.delete(id);
-      for (const id of found.listed) unlistedIn.delete(id);
+      notFoundIn.delete(parent.id);
+      for (const { id, embedded } of found.notes) if (embedded !== true) notFoundIn.delete(id);
+      for (const id of found.listed) unlistedIn.delete(listingOf(parent.id, id));
 
       if (found.resumeAfter === undefined) {
         nextInCollection.delete(parent.id);
@@ -532,6 +543,8 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
           if (now !== undefined) await options.review?.edited(note.actorId, now);
           continue;
         }
+        // The collection still embeds a note that its own server says is gone.
+        if (note.embedded === true && notFoundIn.has(note.id)) continue;
         const logged = await appendInboxActivity(records, createOf(note), {
           fetched: true,
           receivedAt: config.now().toISOString(),
@@ -555,7 +568,9 @@ export function createReplyBackfill(options: CreateReplyBackfillOptions): ReplyB
           ({ id }) =>
             found.gone.has(id) ||
             (found.notFound.has(id) && isSaidAgain(notFoundIn, id)) ||
-            (found.complete && !found.listed.has(id) && isSaidAgain(unlistedIn, id)),
+            (found.complete &&
+              !found.listed.has(id) &&
+              isSaidAgain(unlistedIn, listingOf(parent.id, id))),
         ),
       );
     }

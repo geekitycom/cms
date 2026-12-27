@@ -42,7 +42,7 @@ import {
 } from './__testing__/signed-inbox.ts';
 import type { Peer, Site } from './__testing__/signed-inbox.ts';
 import { readAllQuoteAuthorizations } from './quotes.ts';
-import { inboxDirectory, readFollowers, readInboxLog } from './records.ts';
+import { addFollower, inboxDirectory, readFollowers, readInboxLog } from './records.ts';
 import { MAX_UNMATCHED_WITHDRAWALS } from './unmatched-withdrawals.ts';
 
 useSignedInbox();
@@ -221,6 +221,37 @@ describe('a Follow and its Undo', () => {
     const box = await site();
     await deliver(box, ADA, following(2));
     await deliver(box, ADA, undo(following(1)));
+    assert.deepEqual(followers(box), []);
+  });
+
+  it('leave the newer follower when the Undo of a Follow the site never saw comes again', async () => {
+    const first = await site();
+    const records = {
+      admin: first.cms.admin,
+      contentDir: first.contentDir,
+      dataDir: first.dataDir,
+    };
+    await addFollower(records, USER, {
+      actorId: ADA.id,
+      inboxId: `${ADA.id}/inbox`,
+      sharedInboxId: null,
+      handle: null,
+      name: null,
+      iconUrl: null,
+      url: null,
+    });
+    const undone = undo(following(1));
+    await deliver(first, ADA, undone);
+    assert.deepEqual(followers(first), []);
+
+    await deliver(first, ADA, following(2));
+    await deliver(first, ADA, undone);
+    assert.deepEqual(followers(first), [ADA.id]);
+
+    const box = await restart(first);
+    await deliver(box, ADA, undone);
+    assert.deepEqual(followers(box), [ADA.id], 'also after a restart');
+    await deliver(box, ADA, undo(following(2)));
     assert.deepEqual(followers(box), []);
   });
 

@@ -142,12 +142,23 @@ export function withRevision(
 }
 
 /**
+ * A `Create` whose note has an `updated` later than its arrival, with the arrival as
+ * its `updated`. Any other activity is returned as it is.
+ */
+export function withArrivalDate(json: string, receivedAt: string): string {
+  const isCreate = parsedRecord(json)?.['type'] === REPLY_ACTIVITY_TYPE;
+  return isCreate && noteDates(json).updated > Date.parse(receivedAt)
+    ? withRevision(json, { updated: receivedAt })
+    : json;
+}
+
+/**
  * When a logged note was last edited: its `updated`, else its `published`. `NaN`
  * when it has neither, so any comparison with it is false.
  *
- * A date the note arrived with counts as `receivedAt` when it is later than that.
- * The site writes a later `updated` when it takes an edit, but never a future one,
- * so of an `updated` only a future one counts as `receivedAt`.
+ * A `published` later than `receivedAt` counts as `receivedAt`. An `updated` later
+ * than that is the date of an edit the site took. A line from an earlier version can
+ * hold a future `updated` that the note arrived with, which counts as `receivedAt`.
  */
 export function revisedAt(
   { json, receivedAt }: Pick<InboxActivity, 'json' | 'receivedAt'>,

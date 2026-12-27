@@ -605,6 +605,50 @@ describe('a reply held once and dropped when the remote drops it (AC #3)', () =>
     });
   }
 
+  it('is removed when its collection no longer lists it and another reply’s still does', async () => {
+    const other = `${CAROL}/statuses/5`;
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(note(B, A, 'Bob answers Ada.'), []);
+    serveNote(note(other, POST, 'Carol says hello.'), [B]);
+    const box_ = await site(deliveredLine(A, ADA, POST) + deliveredLine(other, CAROL, POST));
+    await box_.cms.replyBackfill.sweep();
+    assert.equal(creates(box_.cms, B).length, 1);
+
+    serveNote(note(A, POST, 'Ada says hello.'), []);
+    await sweepAgain(box_);
+    assert.equal(creates(box_.cms, B).length, 1);
+    await sweepAgain(box_);
+    assert.equal(creates(box_.cms, B).length, 0);
+  });
+
+  // Carol's server is Ada's, so the copy in the collection is taken without a read.
+  for (const [status, sweeps] of [
+    [404, 2],
+    [410, 1],
+  ] as const) {
+    it(`is removed and stays away when its server answers ${String(status)} and the collection still embeds it`, async () => {
+      const embedded = note(C, A, 'Carol answers Ada.');
+      serveNote(note(A, POST, 'Ada says hello.'), [embedded]);
+      serveNote(embedded, []);
+      const box_ = await site();
+      await box_.cms.replyBackfill.sweep();
+      assert.deepEqual(tree(box_.cms, box_.contentDir), [{ [A]: [C] }]);
+
+      web[C] = () => new Response('', { status });
+      for (let sweep = 1; sweep < sweeps; sweep += 1) {
+        await sweepAgain(box_);
+        assert.deepEqual(tree(box_.cms, box_.contentDir), [{ [A]: [C] }]);
+      }
+      await sweepAgain(box_);
+      assert.deepEqual(tree(box_.cms, box_.contentDir), [A]);
+
+      await changeSiteSettings(box_.contentDir, { fediverse_replies: 'hold' });
+      await sweepAgain(box_);
+      assert.deepEqual(waitingWords(box_.cms), [], 'the copy is not taken again');
+      assert.equal(creates(box_.cms, C).length, 0);
+    });
+  }
+
   it('is not removed by one 404 that a sweep meets twice', async () => {
     serveNote(note(A, POST, 'Ada says hello.'), [B]);
     serveNote(note(B, A, 'Bob answers Ada.'), [C]);
@@ -1140,6 +1184,23 @@ describe('a fetched reply that its author edits', () => {
     serveNote(note(B, A, 'Bob thought again.', { updated: '2026-09-29T19:00:00Z' }), []);
     await sweepAgain(box_);
     assert.match(await pageText(box_.cms), /Bob thought again\./);
+  });
+
+  it('is written to the log at most once more when the future date it had from the start passes', async () => {
+    const copy = note(B, A, 'Bob answers Ada.', { updated: '2026-09-29T17:00:00Z' });
+    serveNote(note(A, POST, 'Ada says hello.'), [B]);
+    serveNote(copy, []);
+    const box_ = await site();
+    await box_.cms.replyBackfill.sweep();
+    await sweepAgain(box_);
+    const log = inboxFile(box_.contentDir, '2026-09-29');
+    const written = await stat(log);
+    await sweepAgain(box_);
+    await sweepAgain(box_);
+    assert.equal((await stat(log)).ino, written.ino, 'the log file is not replaced');
+    await changeSiteSettings(box_.contentDir, { fediverse_replies: 'hold' });
+    await sweepAgain(box_);
+    assert.deepEqual(waitingWords(box_.cms), [], 'the words it has are not an edit');
   });
 
   it('is left alone when it was delivered', async () => {

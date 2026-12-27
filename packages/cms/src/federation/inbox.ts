@@ -155,14 +155,15 @@ function followedUser(context: SiteInboxContext, object: URL | null): User | und
  * An `Undo` that arrives before the activity it names changes only the log.
  * `appendInboxActivity` then drops that activity when it arrives.
  *
- * The same `Undo` can be handled more than once. When the log no longer has the
- * `Follow` it embeds, it ends whichever follow of that user stands.
+ * The same `Undo` can be handled more than once. When the log does not have the
+ * `Follow` it embeds, the first ends whichever follow of that user stands. A later
+ * one leaves a follow that is newer than the first.
  */
 export async function handleUndo(context: SiteInboxContext, undo: Undo): Promise<void> {
   const undoer = undo.actorId?.href;
   const undone = undo.objectId?.href;
   const followed = await undoneFollow(context, undo);
-  await logActivity(context, undo, followed?.username);
+  const logged = await logActivity(context, undo, followed?.username);
   if (undoer === undefined) return;
 
   if (followed !== undefined) {
@@ -170,7 +171,8 @@ export async function handleUndo(context: SiteInboxContext, undo: Undo): Promise
     // An `Undo` can arrive after a newer `Follow` of the same user. The follower
     // then stays.
     const followsAgain = (): boolean => {
-      const before = undone === undefined ? undefined : admin.getActivity(undone, undoer);
+      const follow = undone === undefined ? undefined : admin.getActivity(undone, undoer);
+      const before = follow ?? (logged?.repeat === true ? logged : undefined);
       if (before === undefined) return false;
       return admin
         .listStandingFollows(undoer)

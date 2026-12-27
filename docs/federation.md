@@ -93,7 +93,8 @@ They are answered 202 like the rest, and nothing is logged:
 - An `Update` is not logged. It changes the words of the note it is about, or
   waits for review. The note's line in the log takes the date of the edit as its
   `updated`, also when the edit waits or is refused, so its words can be older
-  than its date. See [Edits](comments.md#fediverse-replies-that-wait-for-review).
+  than its date. A note that arrives with an `updated` in the future is logged with
+  the time of its arrival as its `updated`. See [Edits](comments.md#fediverse-replies-that-wait-for-review).
 - Every other activity the inbox handles is logged.
 
 A reply can arrive before the reply it answers, so a reply to something the site
@@ -122,7 +123,8 @@ arrives.
 An `Undo` can carry a `Follow` that the log does not have. It then ends the sender's
 follow of that user, even if it is late and the sender has followed again since. The
 site cannot tell which came first, and must not go on sending posts to somebody who
-unfollowed.
+unfollowed. When the same `Undo` arrives again, the log has the first one, so a
+`Follow` that came after the first one stands.
 
 The site keeps 2,000 `Undo` and `Delete` lines that take back nothing in the log.
 When there are more, it drops the oldest 500 or so. It does this when an `Undo` or a
@@ -876,6 +878,11 @@ A 404 or a missing entry can be a fault of the server that is soon repaired, so 
 first one changes nothing. The site removes the reply when the next answer, at least
 6 hours later, is the same. A read that fails is not an answer. The site remembers
 the first answer in memory only, so after a restart it needs two again.
+
+Each collection answers only for the notes that answer its own note. A collection can
+go on embedding a copy of a note whose own URL answers 404 or 410. The copy does not
+count as an answer from that URL, and the site does not take the note from it again
+until its next restart.
 
 The stored comment goes with it, whether it waits for review or was approved. A
 reply that waits is read again only while the collection it was found in lists it.

@@ -891,6 +891,38 @@ describe('the newest edit to arrive', () => {
     await assertSays(box, NEW, FIRST);
   });
 
+  for (const isPublic of [true, false]) {
+    it(`counts when the "updated" the reply arrived with has passed since and it is ${isPublic ? 'public' : 'not public'}`, async () => {
+      const first = await site('show');
+      await reply(first, ADA, 1, FIRST, { updated: '2026-09-20T12:04:30Z' });
+      first.clock.at = new Date('2026-09-20T12:05:00Z');
+      const box = await restart(first);
+      const updated = '2026-09-20T12:03:00Z';
+      if (isPublic) {
+        await edit(box, ADA, 1, NEW, { updated });
+        await assertSays(box, NEW, FIRST);
+      } else {
+        await editPrivately(box, ADA, 1, { updated });
+        await assertGone(box);
+      }
+    });
+  }
+
+  it('counts when an earlier version logged the reply with a future "updated"', async () => {
+    const first = await site('show');
+    await reply(first, ADA, 1, FIRST, { updated: '2026-09-20T11:00:00Z' });
+    first.clock.at = new Date('2026-09-20T12:05:00Z');
+    const box = await restart(first, async () => {
+      const file = inboxFile(first.contentDir, '2026-09-20');
+      const line = await readFile(file, 'utf8');
+      const future = line.replace(/"updated":"[^"]*"/, '"updated":"2099-01-01T00:00:00Z"');
+      assert.notEqual(future, line);
+      await writeFile(file, future);
+    });
+    await edit(box, ADA, 1, NEW, { updated: '2026-09-20T12:03:00Z' });
+    await assertSays(box, NEW, FIRST);
+  });
+
   it('counts when it has no date and the one before it had', async () => {
     const box = await site('show');
     await reply(box, ADA, 1, FIRST);

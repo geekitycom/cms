@@ -233,6 +233,23 @@ describe('an account’s Delete the site did not finish', () => {
     await assertNothingOfAda(again);
   });
 
+  for (const submitted of ['', 'last year']) {
+    it(`takes away an imported comment dated "${submitted}"`, async () => {
+      const box = await site('show');
+      await addImported(box, { n: 7, submitted });
+      const again = await restart(box, async () => {
+        await mkdir(inboxDirectory(box.contentDir), { recursive: true });
+        const line = { receivedAt: '2026-09-20T13:00:00.000Z', actor: ADA.id, ...deletion() };
+        await writeFile(
+          path.join(inboxDirectory(box.contentDir), '2026-09.jsonl'),
+          `${JSON.stringify(line)}\n`,
+        );
+      });
+      await serve(again);
+      await assertNothingOfAda(again);
+    });
+  }
+
   it('takes away older lines that are not public', async () => {
     const box = await site();
     const said = note(ADA, 1, 'Private words by Ada.', { to: [ACTOR] });

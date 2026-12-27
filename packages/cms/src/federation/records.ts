@@ -36,6 +36,7 @@ import {
   reviewTargetOf,
   revisedAt,
   uriOf,
+  withArrivalDate,
   withoutPrivateObjects,
   withRevision,
 } from '../store/inbox-replies.ts';
@@ -369,10 +370,11 @@ export function* inboxLines(contentDir: string): Generator<InboxLine, void, unde
  * `json` is the activity as compacted JSON-LD, which is what the handler has
  * and what the federation design keeps whole — nothing is picked out of it here
  * beyond the columns the index pages and counts by, because what a later phase
- * will want out of an activity is not knowable from here. There are two
+ * will want out of an activity is not knowable from here. There are three
  * exceptions. What is not addressed to the public is left out by
  * {@link inboxRowFrom}, because the content directory is published. An activity
- * larger than the log takes is cut down by {@link fitToLog}.
+ * larger than the log takes is cut down by {@link fitToLog}. A note's future
+ * `updated` is replaced by {@link withArrivalDate}.
  *
  * An activity with no actor is dropped and nothing is written: Fedify has
  * already refused anything whose signature does not match its actor, so one
@@ -405,7 +407,7 @@ export async function appendInboxActivity(
   const { admin, contentDir } = records;
   const receivedAt = options.receivedAt ?? admin.now().toISOString();
   const fetched = options.fetched ?? false;
-  const fitted = fitToLog(withoutLogWords(json));
+  const fitted = fitToLog(withArrivalDate(withoutLogWords(json), receivedAt));
   if (fitted === undefined) return undefined;
   const line: InboxLine = {
     receivedAt,

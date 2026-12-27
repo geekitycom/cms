@@ -45,6 +45,8 @@ export async function finishWithdrawals(
   );
   const isBeforeDelete = (actorId: string, at: string): boolean =>
     Date.parse(at) <= (deletedAt.get(actorId) ?? NaN);
+  const isAfterDelete = (actorId: string, at: string): boolean =>
+    Date.parse(at) > (deletedAt.get(actorId) ?? NaN);
 
   for (const { username, actorId, followedAt } of admin.listFollowers()) {
     if (isBeforeDelete(actorId, followedAt)) await removeFollower(records, username, actorId);
@@ -52,10 +54,11 @@ export async function finishWithdrawals(
   await dropComments(records, (comment) => {
     const { actor, kind, edits, origin, migrated, submitted } = comment;
     if (actor === undefined) return false;
-    // An imported comment has no log line, so its date decides. Any other comment
-    // lost its line to the `Delete`, whatever date its author gave it.
+    // An imported comment has no log line, so its date decides, and without a date it
+    // goes. Any other comment lost its line to the `Delete`, whatever date its author
+    // gave it.
     if (deletedAt.has(actor) && !isInLog(records, comment, actor)) {
-      if (migrated !== true || isBeforeDelete(actor, submitted)) return true;
+      if (migrated !== true || !isAfterDelete(actor, submitted)) return true;
     }
     const note = edits ?? origin;
     return (
