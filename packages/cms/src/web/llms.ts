@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { escapeLinkText } from '../content/markdown-links.ts';
 import type { SiteSettings } from '../site/settings.ts';
-import { absoluteUrl } from '../util/url.ts';
+import { absoluteUrl, withBasePath } from '../util/url.ts';
 import { MCP_PATH, MCP_SERVER_CARD_PATH } from './indieauth-discovery.ts';
 import { oneLine } from './markdown-page.ts';
 import type { MarkdownUrl } from './markdown-page.ts';
@@ -28,12 +28,13 @@ export const LLMS_TXT_PATH = '/llms.txt';
 /** Where in the content directory a site puts a file of its own instead. */
 export const OWN_LLMS_TXT_FILE = 'llms.txt';
 
-/** `describedby` is the relation llms.txt v2.1 names for it. */
-const LLMS_TXT_LINK = `<${LLMS_TXT_PATH}>; rel="describedby"; type="text/markdown"`;
-
-/** The `Link` header values a page advertises the file with, while it is served. */
-export function llmsTxtLinks(settings: SiteSettings): string[] {
-  return settings.llms_txt ? [LLMS_TXT_LINK] : [];
+/**
+ * The `Link` header values a page advertises the file with, while it is
+ * served. `describedby` is the relation llms.txt v2.1 names for it.
+ */
+export function llmsTxtLinks(settings: SiteSettings, baseUrl: string): string[] {
+  if (!settings.llms_txt) return [];
+  return [`<${withBasePath(LLMS_TXT_PATH, baseUrl)}>; rel="describedby"; type="text/markdown"`];
 }
 
 const LLMS_TXT_CONTENT_TYPE = 'text/markdown; charset=utf-8';

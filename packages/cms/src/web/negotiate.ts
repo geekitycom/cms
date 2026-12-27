@@ -311,7 +311,7 @@ export interface RepresentationResponseOptions {
   body: unknown;
   /** Which representation `body` is. */
   representation: Representation;
-  /** The resource's canonical URL path, percent-encoded. */
+  /** The resource's canonical URL path, percent-encoded and with the site's base path. */
   href: string;
   /** Which representations this resource offers, for the `Link` alternates. */
   available: readonly Representation[];
@@ -428,6 +428,7 @@ export const PRIVATE_CACHE_CONTROL = 'private, no-store';
 /**
  * The 406 a request earns when it accepts none of the representations on
  * offer, with the options in the body so a client can pick one and retry.
+ * `href` carries the site's base path, as {@link representationResponse}'s does.
  */
 export function notAcceptableResponse(
   href: string,
@@ -480,8 +481,8 @@ function hasOwnUrl(representation: Representation): boolean {
 }
 
 /**
- * The validator for one representation of something whose content is already
- * hashed.
+ * The validator for one representation, given its body or a hash of what it
+ * holds.
  *
  * Mixing the representation in is what keeps the three bodies at a URL apart:
  * a client holding the JSON must not be told its Markdown is unchanged.

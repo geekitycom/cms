@@ -1,4 +1,5 @@
 import type { SiteData } from '../theme/site-data.ts';
+import { decodedPath } from '../util/url.ts';
 
 /**
  * The menu a theme renders when nothing says which one it means: the menu that
@@ -470,8 +471,8 @@ function markCurrent(items: readonly NavigationItem[], url: string): MenuItem[] 
 }
 
 /**
- * A menu URL as the string two of them are compared by: its path without the
- * trailing slash that is canonical here, or `undefined` when it is not a path
+ * A menu URL as the string two of them are compared by: its path, decoded and
+ * without the trailing slash that is canonical here, or `undefined` when it is not a path
  * on this site at all.
  *
  * An item pointing somewhere else is never the page being looked at, even when
@@ -482,5 +483,5 @@ function markCurrent(items: readonly NavigationItem[], url: string): MenuItem[] 
 function comparablePath(url: string): string | undefined {
   if (!url.startsWith('/')) return undefined;
   const path = url.split(/[?#]/)[0] ?? url;
-  return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+  return decodedPath(path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path);
 }

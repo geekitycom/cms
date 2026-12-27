@@ -4,7 +4,7 @@ import { citedHost } from '../content/citation.ts';
 import { calendarDayIn, DEFAULT_TIMEZONE } from '../content/time.ts';
 import { accountOf } from '../content/authors.ts';
 import type { Clock } from '../util/clock.ts';
-import { absoluteUrl, withoutTrailingSlash, withTrailingSlash } from '../util/url.ts';
+import { absoluteUrl, withBasePath } from '../util/url.ts';
 import { themeAssetUrl } from './assets.ts';
 import { siteLocale, siteTimezone } from './site-data.ts';
 import type { SiteData } from './site-data.ts';
@@ -133,8 +133,6 @@ function addFilters(
   now: Clock,
   loader: FileSystemLoader,
 ): Environment {
-  const basePath = withoutTrailingSlash(new URL(withTrailingSlash(baseUrl)).pathname);
-
   environment.addFilter(
     'date',
     function (
@@ -171,12 +169,9 @@ function addFilters(
 
   // Eleventy's `url` filter: make a site-root path absolute against the base
   // path, so a site served from a subdirectory links correctly.
-  const withBasePath = (value: unknown): string => {
-    const pathname = typeof value === 'string' ? value : '';
-    return pathname.startsWith('/') ? `${basePath}${pathname}` : pathname;
-  };
-
-  environment.addFilter('url', withBasePath);
+  environment.addFilter('url', (value: unknown) =>
+    withBasePath(typeof value === 'string' ? value : '', baseUrl),
+  );
 
   // A theme file's URL with a hash of its bytes in it, so it can be cached for
   // a year. The directories are the loader's own, read on every call, so a
@@ -184,7 +179,10 @@ function addFilters(
   // The same cast as `useThemeDirs`, for the same undeclared field.
   const searchPaths = loader as unknown as { searchPaths: string[] };
   environment.addFilter('asset', (value: unknown) =>
-    withBasePath(themeAssetUrl(typeof value === 'string' ? value : '', searchPaths.searchPaths)),
+    withBasePath(
+      themeAssetUrl(typeof value === 'string' ? value : '', searchPaths.searchPaths),
+      baseUrl,
+    ),
   );
 
   // A fully qualified URL, for canonical links, feeds and ActivityPub ids.

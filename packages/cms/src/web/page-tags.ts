@@ -19,13 +19,11 @@ export const pluginPageTags: MiddlewareHandler<GeekityEnv> = async (c, next) => 
     pathname === ADMIN_PREFIX ||
     pathname.startsWith(`${ADMIN_PREFIX}/`)
   ) {
-    c.set('pageTags', NO_PAGE_TAGS);
     return await next();
   }
 
   const reader = { signedIn: c.var.signedIn !== undefined, devMode: c.var.devMode };
   const tags = await drawnTags(active, reader);
-  c.set('pageTags', tags);
   const blogroll = await drawnBlogroll(c, active, reader);
   await drawnWithPluginMarkup({ tags, blogroll }, next);
 };

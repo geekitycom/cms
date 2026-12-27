@@ -637,8 +637,7 @@ Every feed carries `ETag`, `Last-Modified`, and `Cache-Control: no-cache`. It
 answers `If-None-Match` and `If-Modified-Since` with `304`. The validator
 covers the feed's metadata as well as its entries. Each format and each scope
 gets its own validator, so a feed reader that holds the RSS feed never gets a
-`304` for the Atom one. Feeds are validated even while `watch` is on, because a
-feed is not rendered through the theme.
+`304` for the Atom one.
 
 The validator also covers the revision of the item format. A release that
 changes what a feed says about a post changes every post feed's `ETag` once.

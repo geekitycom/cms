@@ -27,7 +27,8 @@ async function listen(options: Partial<GeminiListenerOptions> = {}): Promise<Stu
   const listener = await listenForGemini({
     port: 0,
     certificate: CERTIFICATE,
-    site: () => Promise.resolve({ host: 'example.com', origin: 'https://example.com' }),
+    site: () =>
+      Promise.resolve({ host: 'example.com', origin: 'https://example.com', basePath: '' }),
     fetch: (request) => {
       asked.push(request);
       return Promise.resolve(

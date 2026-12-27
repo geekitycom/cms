@@ -316,6 +316,12 @@ includes the declared redirects, moved URLs, trailing slashes, feed spellings
 and the admin's redirects. When you trace a chain of redirects through a
 proxy, the header shows which layer sent each one.
 
+On a site whose `baseUrl` has a path, such as `https://example.com/blog`, the
+reverse proxy removes `/blog` from a request before it forwards it. The CMS
+puts `/blog` in front of the target of each redirect to a path on this site.
+Write `from` and `to` in a declared redirect without it, and do not configure
+the proxy to add it.
+
 ## Content negotiation
 
 Every public URL is one resource with more than one body. A post, a page and
@@ -685,7 +691,9 @@ A 406 body names the alternates:
 ### Headers
 
 Every negotiated response carries `Vary: Accept` and a `Link` header that
-points to the other representations:
+points to the other representations. On a site whose `baseUrl` has a path, such
+as `https://example.com/blog`, each target starts with that path:
+`/blog/2026/09/hello/index.md`.
 
 ```
 Link: </2026/09/hello/index.md>; rel="alternate"; type="text/markdown",
@@ -696,13 +704,15 @@ Link: </2026/09/hello/index.md>; rel="alternate"; type="text/markdown",
 It also carries these headers:
 
 - `ETag`, derived from the representation and what it holds: the document's
-  content hash for the JSON, and what was drawn for the HTML, the Markdown
-  and the gemtext, which show the conversation too. A new reply changes the HTML's
-  and the Markdown's ETag. A client that holds the JSON never gets a `304`
+  content hash for a document's JSON, and the whole body for everything else.
+  A new reply, a theme change or a new site title therefore changes the ETag
+  of each page that shows it. A client that holds the JSON never gets a `304`
   for the Markdown.
-- `Last-Modified`, on the JSON only, from the document's `updated`, or its
-  `date` if it has no `updated`. The HTML and the Markdown show replies,
-  which have no date that could agree with their ETag, so they carry none.
+- `Last-Modified`, on a document's JSON only, from the document's `updated`,
+  or its `date` if it has no `updated`. The HTML and the Markdown show replies
+  and the theme, which have no date that could agree with their ETag, so they
+  carry none. A listing carries none in any representation, because a post that
+  leaves it gives it no later date.
 - `Cache-Control: no-cache`, so a client revalidates and does not guess how long
   the page stays fresh.
 
@@ -723,12 +733,6 @@ the HTML and not the headers:
 
 Listings, search pages and comment pages carry the link too. A theme gets the
 URL as `markdownPageUrl`. See [Feeds](theme/feeds.md).
-
-While `watch` is on, the server sends the HTML representation without
-validators. The hash covers only the document, and a template edit changes the
-page without changing the document. With validators, a development server would
-answer `304` for a page that had changed. The `.md`, `.gmi` and `.json`
-representations have validators either way.
 
 Every representation except HTML carries `X-Robots-Tag: noindex`, whether the
 request used an extension or `Accept`. They hold the same content as the page.

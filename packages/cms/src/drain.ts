@@ -15,6 +15,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { setResponseHeader } from './web/response-header.ts';
 import type { GeekityEnv } from './web/env.ts';
 import { WritesRefusedError } from './files/atomic.ts';
+import { withBasePath } from './util/url.ts';
 
 /** How long a refused client is asked to wait: about as long as a worker takes to boot. */
 export const DRAIN_RETRY_AFTER_SECONDS = 5;
@@ -45,7 +46,7 @@ export interface WriteGate {
   handOver(): void;
 }
 
-export function createWriteGate(options: { waitMs?: number } = {}): WriteGate {
+export function createWriteGate(options: { baseUrl: string; waitMs?: number }): WriteGate {
   let refusing = false;
   let handedOver = false;
   let inFlight = 0;
@@ -65,7 +66,7 @@ export function createWriteGate(options: { waitMs?: number } = {}): WriteGate {
 
     if (refusing) {
       if (writing) return refusal(c);
-      if (handedOver) return sentOn(c);
+      if (handedOver) return sentOn(c, options.baseUrl);
       await next();
       if (c.error !== undefined && isRefusedWrite(c.error)) {
         c.res = refusal(c);
@@ -130,10 +131,10 @@ function refusal(c: Context<GeekityEnv>): Response {
   });
 }
 
-function sentOn(c: Context<GeekityEnv>): Response {
+function sentOn(c: Context<GeekityEnv>, baseUrl: string): Response {
   const { pathname, search } = new URL(c.req.url);
   return c.body(null, 307, {
-    Location: `${pathname}${search}`,
+    Location: withBasePath(`${pathname}${search}`, baseUrl),
     Connection: 'close',
     'Cache-Control': 'no-store',
   });

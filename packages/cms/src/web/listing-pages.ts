@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 
-import type { Document } from '../content/document.ts';
 import type { ListOptions } from '../content/store.ts';
+import { withBasePath } from '../util/url.ts';
 import type { GeekityEnv } from './env.ts';
 import { archiveOf } from './listing-subject.ts';
 import type { ListingRequest } from './listing-subject.ts';
@@ -9,7 +9,6 @@ import { listingMarkdown, searchMarkdown, wikiIndexMarkdown } from './markdown-r
 import { llmsTxtLinks } from './llms.ts';
 import {
   documentJson,
-  latestModified,
   LISTING_REPRESENTATIONS,
   notAcceptableResponse,
   representationEtag,
@@ -38,8 +37,6 @@ import {
 } from './search.ts';
 import { siteView } from './site-view.ts';
 import { WIKI_INDEX_TITLE, wikiGroups, wikiIndexHref } from './wiki-index.ts';
-import { NO_PAGE_TAGS } from '../plugins/page-tags.ts';
-import type { DrawnPageTags } from '../plugins/page-tags.ts';
 
 interface OpenPage {
   pagination: Pagination;
@@ -64,7 +61,9 @@ function openPage(
   if (pageNumber >= pagination.totalPages) return notFound(c);
 
   const href = hrefForPage(pageNumber);
-  if (representation === undefined) return notAcceptableResponse(href, options.available);
+  if (representation === undefined) {
+    return notAcceptableResponse(withBasePath(href, c.var.config.baseUrl), options.available);
+  }
   return {
     pagination,
     href,
@@ -73,66 +72,25 @@ function openPage(
   };
 }
 
-function pagedResponse(
-  c: Context<GeekityEnv>,
-  page: OpenPage,
-  options: {
-    body: unknown;
-    documents: readonly Document[];
-    available: readonly Representation[];
-    full?: boolean;
-    fingerprint?: string;
-  },
-): Response {
-  const { representation, href, pagination } = page;
-  const { documents } = options;
-  const sendsValidators = representation !== 'html' || !c.var.config.watch;
-  const fingerprint =
-    options.fingerprint ??
-    listingFingerprint(href, pagination, documents, options.full ?? false, {
-      devMode: c.var.devMode,
-      pageTags: c.var.pageTags,
-    });
+/**
+ * No `Last-Modified`: no date says when the theme or the settings changed, or
+ * when a post left the listing.
+ */
+function pagedResponse(c: Context<GeekityEnv>, page: OpenPage, body: unknown): Response {
+  const { representation } = page;
+  const { baseUrl } = c.var.config;
+  const fingerprint = typeof body === 'string' ? body : JSON.stringify(body);
 
   return representationResponse({
-    body: options.body,
+    body,
     representation,
-    href,
-    available: options.available,
-    links: llmsTxtLinks(c.var.siteAtRequestStart),
+    href: withBasePath(page.href, baseUrl),
+    available: LISTING_REPRESENTATIONS,
+    links: llmsTxtLinks(c.var.siteAtRequestStart, baseUrl),
     ...(drawnForSomebody(c, representation) ? { private: true } : {}),
-    ...(sendsValidators
-      ? {
-          etag: representationEtag(representation, fingerprint),
-          lastModified: latestModified(documents),
-        }
-      : {}),
+    etag: representationEtag(representation, fingerprint),
     conditional: conditionalHeaders(c),
   });
-}
-
-/**
- * What a listing page is made of, as one string to hash.
- *
- * The documents on the page are not the whole story: the same two posts on a
- * differently sized archive are a different page, and a summary is not the
- * body, so the pagination and the `full` flag are in the fingerprint too.
- */
-function listingFingerprint(
-  href: string,
-  pagination: Pagination,
-  documents: readonly Document[],
-  full: boolean,
-  { devMode, pageTags }: { devMode: boolean; pageTags: DrawnPageTags },
-): string {
-  return [
-    href,
-    ...(devMode ? ['dev mode'] : []),
-    ...(pageTags === NO_PAGE_TAGS ? [] : [pageTags.headEnd, pageTags.bodyEnd]),
-    `${String(pagination.pageNumber)}/${String(pagination.totalPages)}/${String(pagination.total)}`,
-    full ? 'full' : 'summary',
-    ...documents.map((document) => document.hash),
-  ].join('\n');
 }
 
 /** One page of a listing, in whichever representation the request settled on. */
@@ -161,12 +119,11 @@ export function listing(
 
   const documents = archive.list(page.paging);
   const title = archive.pageTitle(renderer.site());
-  const available = LISTING_REPRESENTATIONS;
 
   const format = textFormatOf(page.representation);
   if (format !== undefined) {
     const body = listingMarkdown(c, archive, { ...page, title, documents }, format);
-    return pagedResponse(c, page, { body, documents, available, fingerprint: body });
+    return pagedResponse(c, page, body);
   }
 
   const full = wantsFullDocuments(c);
@@ -181,7 +138,7 @@ export function listing(
           ...archive.context,
         });
 
-  return pagedResponse(c, page, { body, documents, available, full });
+  return pagedResponse(c, page, body);
 }
 
 /**
@@ -214,13 +171,11 @@ export function search(
   if (page instanceof Response) return page;
 
   const hits = store.search(query, page.paging);
-  const documents = hits.map((hit) => hit.document);
-  const available = LISTING_REPRESENTATIONS;
 
   const format = textFormatOf(page.representation);
   if (format !== undefined) {
     const body = searchMarkdown(c, { ...page, query, hits }, format);
-    return pagedResponse(c, page, { body, documents, available, fingerprint: body });
+    return pagedResponse(c, page, body);
   }
 
   const full = wantsFullDocuments(c);
@@ -235,7 +190,7 @@ export function search(
         })
       : renderer.renderSearch({ query, url: page.href, hits, pagination: page.pagination });
 
-  return pagedResponse(c, page, { body, documents, available, full });
+  return pagedResponse(c, page, body);
 }
 
 export function wikiIndex(
@@ -244,8 +199,9 @@ export function wikiIndex(
 ): Response {
   const { renderer, config, store } = c.var;
   const href = wikiIndexHref(siteView(c).bases);
-  const available = LISTING_REPRESENTATIONS;
-  if (representation === undefined) return notAcceptableResponse(href, available);
+  if (representation === undefined) {
+    return notAcceptableResponse(withBasePath(href, config.baseUrl), LISTING_REPRESENTATIONS);
+  }
 
   const groups = wikiGroups(store.listWiki(), (document) => documentLabel(c, document));
   const documents = groups.flatMap((group) => group.pages);
@@ -265,7 +221,7 @@ export function wikiIndex(
   const format = textFormatOf(representation);
   if (format !== undefined) {
     const body = wikiIndexMarkdown(c, { href, title, groups }, format);
-    return pagedResponse(c, page, { body, documents, available, fingerprint: body });
+    return pagedResponse(c, page, body);
   }
 
   const full = wantsFullDocuments(c);
@@ -274,5 +230,5 @@ export function wikiIndex(
       ? documents.map((document) => documentJson(document, { baseUrl: config.baseUrl, body: full }))
       : renderer.renderWikiIndex({ title, url: href, groups });
 
-  return pagedResponse(c, page, { body, documents, available, full });
+  return pagedResponse(c, page, body);
 }
