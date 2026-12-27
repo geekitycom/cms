@@ -13,6 +13,7 @@ import {
 } from '../notifications/activity.ts';
 import type { NoticeItem } from '../notifications/notice-log.ts';
 import type { User } from '../site/users.ts';
+import type { InboxActivity } from '../store/admin-store.ts';
 import type { ActorProfile } from '../store/profiles.ts';
 import { guessedName, namesPublic } from '../store/inbox-replies.ts';
 import { absoluteUrl } from '../util/url.ts';
@@ -41,9 +42,16 @@ export async function noticeReaction(
     (await fetchedProfile(context, activity));
 
   await notices.happened(REACTIONS_NOTIFICATION, {
-    key:
-      activity.id?.href ??
-      `${activity instanceof Announce ? 'Announce' : 'Like'} ${actor.href} ${activity.objectId.href}`,
+    key: noticeKey(
+      activity.id === null
+        ? {
+            activityId: null,
+            activityType: activity instanceof Announce ? 'Announce' : 'Like',
+            actorId: actor.href,
+            objectId: activity.objectId.href,
+          }
+        : { activityId: activity.id.href, actorId: actor.href },
+    ),
     actor: named(actor.href, known),
     action: activity instanceof Announce ? 'boosted' : 'liked',
     post: {
@@ -63,7 +71,7 @@ export async function noticeFollower(
   if (notices === undefined || isRelay(context, follower.actorId)) return;
 
   await notices.happened(FOLLOWERS_NOTIFICATION, {
-    key: followId,
+    key: noticeKey({ activityId: followId, actorId: follower.actorId }),
     actor: named(follower.actorId, follower),
     action: 'followed',
     post: {
@@ -105,19 +113,24 @@ export async function noticeQuote(
   });
 }
 
-/**
- * Only the sender's own server can name one of its activities, so an `Undo`
- * from anywhere else is ignored.
- */
-export async function withdrawUndone(
-  context: SiteContext,
-  undoer: string,
-  undone: string,
-): Promise<void> {
+type Noticed = Pick<InboxActivity, 'actorId'> &
+  (
+    | { readonly activityId: string }
+    | ({ readonly activityId: null } & Pick<InboxActivity, 'activityType' | 'objectId'>)
+  );
+
+/** The account is in the key because two accounts can send the same activity id. */
+function noticeKey(noticed: Noticed): string {
+  return noticed.activityId === null
+    ? `${noticed.activityType} ${noticed.actorId} ${noticed.objectId ?? ''}`
+    : `${noticed.actorId} ${noticed.activityId}`;
+}
+
+export async function withdrawUndone(context: SiteContext, undone: Noticed): Promise<void> {
   const { notices } = context.data;
-  if (notices === undefined || !sameOrigin(undoer, undone)) return;
-  await notices.undone(REACTIONS_NOTIFICATION, undone);
-  await notices.undone(FOLLOWERS_NOTIFICATION, undone);
+  const key = noticeKey(undone);
+  await notices?.undone(REACTIONS_NOTIFICATION, key);
+  await notices?.undone(FOLLOWERS_NOTIFICATION, key);
 }
 
 export async function withdrawQuotes(
@@ -155,12 +168,4 @@ async function fetchedProfile(
 function hrefOf(value: URL | Link | null): string | undefined {
   if (value === null) return undefined;
   return value instanceof URL ? value.href : value.href?.href;
-}
-
-function sameOrigin(a: string, b: string): boolean {
-  try {
-    return new URL(a).origin === new URL(b).origin;
-  } catch {
-    return false;
-  }
 }

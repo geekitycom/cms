@@ -5,7 +5,6 @@ import { listUsers, setUserNotification, setUserNotificationMode } from '../site
 import {
   ACTOR,
   ADA,
-  AS,
   EVE,
   POST,
   VERIFYING_READS,
@@ -18,10 +17,11 @@ import {
   profileDocument,
   redirectActor,
   reply,
+  requestQuote,
   site,
   useSignedInbox,
 } from './__testing__/signed-inbox.ts';
-import type { Peer, Site } from './__testing__/signed-inbox.ts';
+import type { Site } from './__testing__/signed-inbox.ts';
 import { PROFILE_MAX_AGE_MS } from './profiles.ts';
 import { readQuoteAuthorizations } from './quotes.ts';
 import { readFollowers } from './records.ts';
@@ -36,17 +36,6 @@ function followersOf(box: Site): string[] {
 
 function approvalsOf(box: Site): string[][] {
   return readQuoteAuthorizations(box.contentDir, 'blog').map((one) => [one.actor, one.quote]);
-}
-
-async function requestQuote(box: Site, from: Peer, quote: string): Promise<void> {
-  await deliver(
-    box,
-    from,
-    activity(from, 'QuoteRequest', POST, {
-      '@context': [AS, { QuoteRequest: 'https://w3id.org/fep/044f#QuoteRequest' }],
-      instrument: quote,
-    }),
-  );
 }
 
 async function mailReactionsAtOnce(box: Site): Promise<void> {
@@ -69,7 +58,7 @@ describe('a sender whose actor URL leads to another account after the signature 
   it('is given no quote approval, and no answer goes to the other account', async () => {
     const box = await site();
     redirectActor(EVE, ADA.id, VERIFYING_READS);
-    await requestQuote(box, EVE, noteId(ADA, 1));
+    await requestQuote(box, EVE, 1, noteId(ADA, 1));
     assert.deepEqual(approvalsOf(box), []);
     assert.deepEqual(posted, []);
   });
@@ -123,7 +112,7 @@ describe('a sender whose actor URL redirects to its own document', () => {
   it('has its quote approved', async () => {
     const box = await site();
     redirectActor(EVE, profileDocument(EVE));
-    await requestQuote(box, EVE, noteId(EVE, 1));
+    await requestQuote(box, EVE, 1);
     assert.deepEqual(approvalsOf(box), [[EVE.id, noteId(EVE, 1)]]);
   });
 

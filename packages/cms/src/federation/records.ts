@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 import type {
@@ -117,23 +117,26 @@ export function followersFile(contentDir: string, username: string): string {
  * exactly what is on disk, including the followers of a user whose account was
  * removed — deleting the account is not the same act as unfollowing everybody
  * on their behalf, and only one of the two can be taken back.
+ *
+ * A missing directory gives an empty list. A directory that exists and cannot be
+ * listed throws, because an empty list would empty the follower index.
  */
 export function federatedUsernames(contentDir: string): string[] {
-  let entries: { name: string; isDirectory: () => boolean }[];
-  try {
-    entries = readdirSync(path.join(contentDir, ...FEDERATION_DATA_DIRECTORY.split('/')), {
-      withFileTypes: true,
-    });
-  } catch {
-    // No directory is a site nobody has federated with yet.
-    return [];
-  }
-
-  return entries
+  const directory = path.join(contentDir, ...FEDERATION_DATA_DIRECTORY.split('/'));
+  return ifPresent(() => readdirSync(directory, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .filter((name) => name !== RESERVED_USERNAME || inboxHoldsUserFiles(contentDir))
     .sort();
+}
+
+function ifPresent<T>(list: () => T[]): T[] {
+  try {
+    return list();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
 }
 
 /** Whether `inbox` is a user's directory too: the log's files are `.jsonl`, a user's `.json`. */
@@ -192,19 +195,15 @@ export function readFollowers(contentDir: string, username: string): Follower[] 
 }
 
 /**
- * Record a follow of one user: append the follower to that user's file, or
- * refresh the profile of one already there, and put the same thing in the
- * index.
+ * Record a follow of one user in that user's file and in the index.
  *
- * Following twice is not two followers. The file is keyed by actor id exactly
- * as the index is, and an actor already in it keeps its place and its original
- * follow time — a repeated or redelivered `Follow` refreshes the name and the
- * avatar and nothing else.
+ * The file has one entry for each actor id. A repeated or redelivered `Follow`
+ * replaces the actor's profile and inboxes. The entry keeps its place and its
+ * original follow time.
  *
  * `stands` is called while the file is locked, with the entry the file has for this
- * actor. When it returns false, nothing is
- * recorded. An `Undo` is logged before it removes the follower, so `stands` sees it
- * or the removal follows.
+ * actor. When it returns false, nothing is recorded. An `Undo` is logged before it
+ * removes the follower, so `stands` sees it or the removal follows.
  */
 export function addFollower(
   records: FederationRecords,
@@ -391,8 +390,8 @@ export function* inboxLines(contentDir: string): Generator<InboxLine, void, unde
  * dropped too. A `Create` that names its note by id alone is kept as a record.
  *
  * A `Create` of a note a moderator deleted is dropped as well, and so is an
- * activity that {@link isWithdrawn} says its sender took back. A `Follow` that
- * {@link replacedByFollow} finds rows for is logged in their place.
+ * activity that {@link isWithdrawn} says its sender took back. A `Follow`, like or
+ * boost that {@link replacedByRepeat} finds rows for is logged in their place.
  *
  * An activity delivered again is not logged again: the line it has stays as it
  * was, and that row comes back with `repeat` set. {@link earlierRow} says what
@@ -429,7 +428,7 @@ export async function appendInboxActivity(
 
   return await withLogLock(contentDir, async () => {
     if (isRefused(row, readRefusedNotes(contentDir))) return undefined;
-    const replaced = replacedByFollow(admin, row);
+    const replaced = replacedByRepeat(admin, row);
     if (replaced.length === 0 && isWithdrawn(admin, row)) return undefined;
     dropActivities(records, replaced);
 
@@ -530,27 +529,41 @@ function isWithdrawn(admin: AdminStore, row: NewInboxActivity): boolean {
 }
 
 /**
- * How long after the last `Follow` with its id a repeated `Follow` still counts as
- * the undone one. Without that row, the time runs from the last `Undo`. Fedify
- * drops a repeated activity id for the same length of time.
+ * Whether the log drops this activity whatever its note says: the activity is not
+ * addressed to the public, its sender took it back, or a moderator deleted the note.
  */
-const FOLLOW_REPEAT_MS = 24 * 60 * 60 * 1000;
+export function isTurnedAway({ admin, contentDir }: FederationRecords, json: string): boolean {
+  const row = inboxRowFrom({ receivedAt: '', recipient: null, fetched: false, review: null, json });
+  return (
+    row === undefined || isRefused(row, readRefusedNotes(contentDir)) || isWithdrawn(admin, row)
+  );
+}
 
 /**
- * The rows a new `Follow` replaces: the logged `Follow` with the same id and every
- * `Undo` of it. Empty for any other activity, for a `Follow` nobody undid and
- * within {@link FOLLOW_REPEAT_MS}. Misskey builds the id from the two accounts, so
- * following again sends the id that was undone.
+ * How long a repeated activity id still means the activity that was undone. The
+ * time runs from the logged activity with that id, or from the last `Undo` when
+ * the log has none. Fedify drops a repeated activity id for the same length of time.
  */
-function replacedByFollow(admin: AdminStore, row: NewInboxActivity): readonly InboxActivity[] {
-  if (row.activityType !== 'Follow' || row.activityId === null) return [];
+const REPEAT_MS = 24 * 60 * 60 * 1000;
+
+const REPEATABLE: ReadonlySet<string> = new Set(['Follow', 'Like', 'Announce']);
+
+/**
+ * The rows a new `Follow`, like or boost replaces: the logged one with the same id
+ * and every `Undo` of it. Empty for any other activity, for one nobody undid and
+ * within {@link REPEAT_MS}. Misskey builds a `Follow` id from the two accounts, so
+ * following again sends the id that was undone. A like or a boost whose server
+ * reuses its id is treated the same way.
+ */
+function replacedByRepeat(admin: AdminStore, row: NewInboxActivity): readonly InboxActivity[] {
+  if (!REPEATABLE.has(row.activityType) || row.activityId === null) return [];
   const undone = admin
     .listActivitiesAbout([row.activityId])
     .filter((one) => one.actorId === row.actorId && WITHDRAWALS.has(one.activityType));
   const last = admin.getActivity(row.activityId, row.actorId) ?? undone.at(-1);
   if (undone.length === 0 || last === undefined) return [];
-  if (admin.now().getTime() - Date.parse(last.receivedAt) < FOLLOW_REPEAT_MS) return [];
-  return last.activityType === 'Follow' ? [last, ...undone] : undone;
+  if (admin.now().getTime() - Date.parse(last.receivedAt) < REPEAT_MS) return [];
+  return WITHDRAWALS.has(last.activityType) ? undone : [last, ...undone];
 }
 
 const WITHDRAWALS: ReadonlySet<string> = new Set(['Undo', 'Delete']);
@@ -586,7 +599,13 @@ function dropActivities(records: FederationRecords, activities: readonly LoggedR
   rewriteLog(filesOf(records.contentDir, activities), (line, row) =>
     gone.has(identityOf(row)) ? undefined : line,
   );
-  records.admin.deleteInboxActivities(activities.map(({ id }) => id));
+  // Found by identity, because a rebuild can renumber the rows after the caller
+  // listed them. Repeated, because an older log can hold several rows for one
+  // activity without an id.
+  const { admin } = records;
+  const rowsLeft = (): number[] =>
+    activities.flatMap((one) => admin.findInboxActivity({ json: '', ...one })?.id ?? []);
+  for (let ids = rowsLeft(); ids.length > 0; ids = rowsLeft()) admin.deleteInboxActivities(ids);
 }
 
 /**
@@ -625,7 +644,7 @@ type Identified = Pick<InboxActivity, 'activityId' | 'activityType' | 'actorId'>
   ({ readonly objectId: string; readonly json?: never } | Pick<InboxActivity, 'objectId' | 'json'>);
 
 /** What it takes to remove a logged activity. */
-type LoggedRow = Identified & Pick<InboxActivity, 'id' | 'receivedAt' | 'fetched' | 'review'>;
+type LoggedRow = Identified & Pick<InboxActivity, 'receivedAt' | 'fetched' | 'review'>;
 
 /**
  * Take a note's `Create` lines out of the log and the index, whatever the ids
@@ -1013,11 +1032,15 @@ export function rebuildFederationIndexes(records: FederationRecords): Federation
  * The table is not dropped, unlike `settings`, `actor_keys` and `users`: it
  * stays as the index the rest of the CMS reads. {@link rebuildFederationIndexes}
  * is what runs next and puts the files back into it.
+ *
+ * A move that stops partway resumes at the next boot. {@link LOG_MOVE_STATE} says
+ * that it started, and only months with no file are written. The table still holds
+ * those months, because the index is not rebuilt until the move is done.
  */
 export function migrateFederationToFiles(records: FederationRecords): void {
   const { admin, contentDir } = records;
 
-  if (inboxFiles(contentDir).length === 0) {
+  if (inboxFiles(contentDir).length === 0 || admin.getState(LOG_MOVE_STATE) === 'started') {
     const byMonth = new Map<string, InboxLine[]>();
     for (const activity of [...admin.listInboxActivities()].reverse()) {
       const line: InboxLine = {
@@ -1034,9 +1057,17 @@ export function migrateFederationToFiles(records: FederationRecords): void {
       lines.push({ ...line, json: row.json });
       byMonth.set(month, lines);
     }
-    for (const [month, lines] of byMonth) writeLinesSync(month, lines.map(inboxJson));
+    if (byMonth.size === 0) return;
+    admin.setState(LOG_MOVE_STATE, 'started');
+    for (const [month, lines] of byMonth) {
+      if (!existsSync(month)) writeLinesSync(month, lines.map(inboxJson));
+    }
+    admin.setState(LOG_MOVE_STATE, 'done');
   }
 }
+
+/** The {@link AdminStore.getState} key of that move: `started`, then `done`. */
+const LOG_MOVE_STATE = 'inbox-log.move';
 
 /**
  * One user's followers as their file spells them: an array, indented, newline
@@ -1114,21 +1145,17 @@ function unreadableId(
   return undefined;
 }
 
-/** Every month log a site has, oldest first. */
+/**
+ * Every month log a site has, oldest first. A missing directory gives an empty
+ * list. A directory that exists and cannot be listed throws, because an empty list
+ * would empty the index.
+ */
 function inboxFiles(contentDir: string): string[] {
   const directory = inboxDirectory(contentDir);
-  let entries: string[];
-  try {
-    entries = readdirSync(directory);
-  } catch {
-    // No directory is no log, which is what a site nobody has interacted with
-    // has. Every other way this can fail fails again on the next boot.
-    return [];
-  }
 
   // The names are `yyyy-mm`, so sorting them as text sorts them by month, and
   // reading them in that order is what makes the row ids the arrival order.
-  return entries
+  return ifPresent(() => readdirSync(directory))
     .filter((name) => name.endsWith('.jsonl'))
     .sort()
     .map((name) => path.join(directory, name));

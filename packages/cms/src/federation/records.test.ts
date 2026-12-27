@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs, { readFileSync, statSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -15,7 +15,7 @@ import type { Cms, Document } from '../index.ts';
 import { DEFAULT_SITE_SETTINGS } from '../site/settings.ts';
 import { writeSiteSettings } from '../__testing__/site-settings.ts';
 import { deliveryTargets } from './delivery.ts';
-import { readFileIfPresentSync } from '../files/atomic.ts';
+import { readFileIfPresentSync, withFileLock } from '../files/atomic.ts';
 import { dropOldestUnplaced, MAX_UNPLACED_REPLIES } from './unplaced-replies.ts';
 import { readFollowerChanges } from './follower-history.ts';
 import { signedInAs } from './__testing__/session.ts';
@@ -25,6 +25,7 @@ import {
   appendInboxActivity,
   federatedUsernames,
   followersFile,
+  inboxDirectory,
   inboxFile,
   migrateFederationToFiles,
   readFollowers,
@@ -899,7 +900,7 @@ describe('a user named inbox, on a site made before the name was refused', () =>
 
     const report = rebuildFederationIndexes(site);
 
-    assert.deepEqual(report, { followers: 1, activities: 1 });
+    assert.deepEqual([report.followers, report.activities], [1, 1]);
     assert.equal(site.admin.countFollowers('inbox'), 1);
   });
 
@@ -951,7 +952,220 @@ describe('a follower whose ids are not URLs', () => {
   });
 });
 
+/** Run `task` while a rename to a path that ends in `ending` fails, as on a full disk. */
+async function withoutRoomFor(ending: string, task: () => unknown): Promise<void> {
+  const { renameSync } = fs;
+  const full = mock.method(fs, 'renameSync', (from: string, to: string) => {
+    if (to.endsWith(ending)) throw new Error('no space left on device');
+    renameSync(from, to);
+  });
+  syncBuiltinESMExports();
+  try {
+    await task();
+  } finally {
+    full.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+const likeId = (n: number): string => `https://remote.example/likes/${String(n)}`;
+
+function likesIn(site: { admin: AdminStore; contentDir: string }): {
+  file: unknown[];
+  index: unknown[];
+} {
+  return {
+    file: readInboxLog(site.contentDir).map(({ json }) => JSON.parse(json).id),
+    index: site.admin
+      .listInboxActivities()
+      .map(({ activityId }) => activityId)
+      .reverse(),
+  };
+}
+
+describe('removing a listed activity', () => {
+  it('removes that one when the index is rebuilt while the removal waits', async () => {
+    const site = await records();
+    for (const n of [1, 2, 3]) {
+      await appendInboxActivity(site, likeJson({ id: likeId(n) }), { receivedAt: SEPTEMBER });
+    }
+    // Without this removal the rebuild would give the rows the numbers they already have.
+    await removeInboxActivities(site, [site.admin.getActivity(likeId(1), ADA)!]);
+
+    const listed = site.admin.getActivity(likeId(2), ADA)!;
+    let removal: Promise<void> | undefined;
+    await withFileLock(inboxDirectory(site.contentDir), () => {
+      removal = removeInboxActivities(site, [listed]);
+      rebuildFederationIndexes(site);
+      assert.notEqual(site.admin.getActivity(likeId(2), ADA)?.id, listed.id);
+    });
+    await removal;
+
+    assert.deepEqual(likesIn(site), { file: [likeId(3)], index: [likeId(3)] });
+  });
+
+  it('removes one with no id from the index, whatever number it has by then', async () => {
+    const site = await records();
+    const nameless = likeJson({ id: undefined });
+    await appendInboxActivity(site, likeJson({ id: likeId(1) }), { receivedAt: SEPTEMBER });
+    await appendInboxActivity(site, nameless, { receivedAt: SEPTEMBER });
+    await appendInboxActivity(site, likeJson({ id: likeId(3) }), { receivedAt: SEPTEMBER });
+    await removeInboxActivities(site, [site.admin.getActivity(likeId(1), ADA)!]);
+
+    const listed = site.admin.listInboxActivities().find((row) => row.activityId === null)!;
+    rebuildFederationIndexes(site);
+    await removeInboxActivities(site, [listed]);
+
+    assert.deepEqual(likesIn(site), { file: [likeId(3)], index: [likeId(3)] });
+  });
+
+  it('is finished by a second try when the first stops between two months', async () => {
+    const site = await records();
+    const october = '2026-10-03T10:00:00.000Z';
+    await writeLog(site.contentDir, [likeLine(1), likeLine(2)]);
+    await writeLog(site.contentDir, [likeLine(3, october), likeLine(4, october)], october);
+    rebuildFederationIndexes(site);
+    const listed = [1, 3].map((n) => site.admin.getActivity(likeId(n), ADA)!);
+
+    await withoutRoomFor('2026-10.jsonl', () =>
+      assert.rejects(removeInboxActivities(site, listed), /no space left/),
+    );
+    rebuildFederationIndexes(site);
+    assert.deepEqual(likesIn(site).file, [2, 3, 4].map(likeId));
+
+    await removeInboxActivities(site, listed);
+    const left = [2, 4].map(likeId);
+    assert.deepEqual(likesIn(site), { file: left, index: left });
+  });
+});
+
+describe('a federation directory that is there and cannot be listed', () => {
+  async function held(): Promise<Awaited<ReturnType<typeof records>>> {
+    const site = await records();
+    await addFollower(site, BLOG, ada());
+    await appendInboxActivity(site, likeJson(), { receivedAt: SEPTEMBER });
+    return site;
+  }
+  const counts = ({ admin }: { admin: AdminStore }) => [
+    admin.listFollowers().length,
+    admin.countInboxActivities(),
+  ];
+  const boots = (site: Awaited<ReturnType<typeof records>>) => () => {
+    migrateFederationToFiles(site);
+    rebuildFederationIndexes(site);
+  };
+  async function withMode(directory: string, mode: number, task: () => unknown): Promise<void> {
+    await chmod(directory, mode);
+    try {
+      await task();
+    } finally {
+      await chmod(directory, 0o755);
+    }
+  }
+
+  for (const [what, directoryOf] of [
+    ['the federation directory', (dir: string) => path.dirname(inboxDirectory(dir))],
+    ['the inbox directory', inboxDirectory],
+  ] as const) {
+    it(`stops the rebuild and keeps the index when ${what} may not be read`, async () => {
+      const site = await held();
+      await withMode(directoryOf(site.contentDir), 0o000, () => {
+        assert.throws(() => rebuildFederationIndexes(site), /EACCES/);
+      });
+      assert.deepEqual(counts(site), [1, 1]);
+    });
+
+    it(`stops the rebuild and keeps the index when ${what} is a file`, async () => {
+      const site = await held();
+      const directory = directoryOf(site.contentDir);
+      await rename(directory, `${directory}.moved`);
+      await writeFile(directory, 'not a directory');
+      assert.throws(() => rebuildFederationIndexes(site), /ENOTDIR/);
+      assert.deepEqual(counts(site), [1, 1]);
+    });
+  }
+
+  it('stops the boot of a new database', async () => {
+    const { contentDir } = await held();
+    const site = { ...(await records()), contentDir };
+    await withMode(path.dirname(inboxDirectory(contentDir)), 0o000, () => {
+      assert.throws(boots(site), /EACCES/);
+    });
+  });
+
+  it('leaves the month’s file as it was when only the listing is refused', async () => {
+    const site = await held();
+    const lines = likeLine(1) + likeLine(2);
+    const file = await writeLog(site.contentDir, [lines]);
+    await withMode(inboxDirectory(site.contentDir), 0o300, () => {
+      assert.throws(boots(site), /EACCES/);
+    });
+    assert.equal(await readFile(file, 'utf8'), lines);
+  });
+});
+
 describe('an older database, whose rows the files do not have yet', () => {
+  const MONTHS = ['2026-08', '2026-09', '2026-10'];
+
+  /** A site with one like for each of {@link MONTHS} in the table, and no files. */
+  async function olderSite(): Promise<Awaited<ReturnType<typeof records>>> {
+    const site = await records();
+    for (const [n, month] of MONTHS.entries()) {
+      site.admin.logInboxActivity({
+        activityId: likeId(n),
+        activityType: 'Like',
+        actorId: ADA,
+        objectId: 'https://blog.example/ap/posts/hello',
+        receivedAt: `${month}-03T10:00:00.000Z`,
+        json: likeJson({ id: likeId(n) }),
+      });
+    }
+    return site;
+  }
+
+  for (const month of MONTHS) {
+    it(`keeps every month when the move stops at ${month} and runs again`, async () => {
+      const site = await olderSite();
+      await withoutRoomFor(`${month}.jsonl`, () => {
+        assert.throws(() => {
+          migrateFederationToFiles(site);
+        }, /no space left/);
+      });
+
+      migrateFederationToFiles(site);
+      rebuildFederationIndexes(site);
+
+      const every = [0, 1, 2].map(likeId);
+      assert.deepEqual(likesIn(site), { file: every, index: every });
+    });
+  }
+
+  it('does not write over a month the move has already written', async () => {
+    const site = await olderSite();
+    await withoutRoomFor('2026-10.jsonl', () => {
+      assert.throws(() => {
+        migrateFederationToFiles(site);
+      }, /no space left/);
+    });
+    const august = await writeLog(site.contentDir, [likeLine(7)], '2026-08-03T10:00:00.000Z');
+
+    migrateFederationToFiles(site);
+
+    assert.equal(await readFile(august, 'utf8'), likeLine(7));
+  });
+
+  it('does not bring back a month removed by hand after the move', async () => {
+    const site = await olderSite();
+    migrateFederationToFiles(site);
+    rebuildFederationIndexes(site);
+    await rm(inboxFile(site.contentDir, SEPTEMBER));
+
+    migrateFederationToFiles(site);
+    rebuildFederationIndexes(site);
+
+    assert.deepEqual(likesIn(site).file, [0, 2].map(likeId));
+  });
+
   it('has its inbox log written out once, and reads back the same', async () => {
     const site = await records();
     site.admin.logInboxActivity({

@@ -79,6 +79,12 @@ before(async () => {
         headers: { 'content-type': ACTIVITY_STREAMS },
       });
     }
+    if (request.url === QUOTE) {
+      const { '@context': context, object } = quoteCreate();
+      return new Response(JSON.stringify({ '@context': context, ...(object as object) }), {
+        headers: { 'content-type': ACTIVITY_STREAMS },
+      });
+    }
     return new Response('Not found.', { status: 404 });
   }) as typeof fetch;
   restoreFetch = () => {

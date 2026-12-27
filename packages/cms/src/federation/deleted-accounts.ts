@@ -1,6 +1,6 @@
 import { deleteComment } from '../comments/records.ts';
 import type { PostComment } from '../store/admin-store.ts';
-import { revokeQuotes } from './quotes.ts';
+import { revokeQuotes, undoneRequests } from './quotes.ts';
 import { removeFollower, removeLinesOfDeleted } from './records.ts';
 import type { FederationRecords } from './records.ts';
 
@@ -67,10 +67,13 @@ export async function finishWithdrawals(
       admin.isTakenBack([note], actor)
     );
   });
+  const isRequestUndone = undoneRequests(admin);
   await revokeQuotes(
     contentDir,
-    ({ actor, authorizedAt, quote, request }) =>
-      isBeforeDelete(actor, authorizedAt) || admin.isTakenBack([quote, request], actor),
+    (record) =>
+      isBeforeDelete(record.actor, record.authorizedAt) ||
+      admin.isTakenBack([record.quote], record.actor) ||
+      isRequestUndone(record),
   );
   await removeLinesOfDeleted(records, deletedWithLines);
 }

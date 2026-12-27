@@ -275,12 +275,12 @@ const QUOTE_CONTEXT = [
   },
 ];
 
-/** Ask to quote the post in note `n`, named by its id or embedded as `instrument`. */
+/** Ask to quote the post in note `n`. The request carries the note unless `instrument` replaces it. */
 export async function requestQuote(
   box: Site,
   from: Peer,
   n: number,
-  instrument: unknown = noteId(from, n),
+  instrument: unknown = note(from, n, 'A quote.', { inReplyTo: undefined, quote: POST }),
 ): Promise<void> {
   await deliver(box, from, {
     '@context': QUOTE_CONTEXT,

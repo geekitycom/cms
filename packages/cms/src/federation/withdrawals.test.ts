@@ -10,12 +10,15 @@ import type { KvKey, KvStoreSetOptions } from '@fedify/fedify';
 import { queuedMessages } from '../__testing__/federation-queue.ts';
 import { nextEvent } from '../__testing__/wait.ts';
 import { writeUsers } from '../admin/__testing__/users.ts';
+import { recordDailyCheck } from '../notifications/digest.ts';
+import { listUsers, setUserNotification } from '../site/users.ts';
 import {
   ACTOR,
   ADA,
   AS,
   BASE,
   EVE,
+  MAL,
   POST,
   USER,
   VERIFYING_READS,
@@ -470,6 +473,127 @@ describe('a like after its Undo', () => {
     assert.deepEqual(types(box), ['Undo']);
     await deliver(box, ADA, activity(ADA, 'Like', POST));
     assert.deepEqual(types(box), ['Undo', 'Like']);
+  });
+});
+
+for (const type of ['Like', 'Announce'] as const) {
+  describe(`an Undo that carries a ${type} without an id`, () => {
+    const carried = { type, actor: ADA.id, object: POST };
+
+    for (const [what, sent] of [
+      ['one with an id', () => activity(ADA, type, POST)],
+      ['one without', () => ({ type, object: POST })],
+    ] as const) {
+      it(`takes back ${what}, and a later one counts`, async () => {
+        const first = await site();
+        await deliver(first, ADA, sent());
+        assert.ok((await page(first)).includes(ADA.id));
+        await deliver(first, ADA, undo(carried));
+        assert.ok(!(await page(first)).includes(ADA.id));
+
+        const box = await restart(first);
+        assert.ok(!(await page(box)).includes(ADA.id));
+        await deliver(box, ADA, sent());
+        assert.ok((await page(box)).includes(ADA.id));
+      });
+    }
+
+    it('takes back nothing for another account, or of another kind', async () => {
+      const box = await site();
+      await deliver(box, ADA, activity(ADA, type, POST));
+      await deliver(box, EVE, undo(carried, EVE));
+      await deliver(box, MAL, undo({ type, object: POST }, MAL));
+      await deliver(box, ADA, undo({ ...carried, type: type === 'Like' ? 'Announce' : 'Like' }));
+      assert.ok((await page(box)).includes(ADA.id));
+    });
+  });
+
+  describe(`a ${type} sent again under the id that was undone`, () => {
+    const again = { ...activity(ADA, type, POST), actor: ADA.id };
+
+    it('counts more than a day later, also after a restart', async () => {
+      const first = await site();
+      await deliver(first, ADA, again);
+      await deliver(first, ADA, undo(again));
+      first.clock.at = new Date(first.clock.at.getTime() + 25 * HOUR_MS);
+      const second = await restart(first);
+      await deliver(second, ADA, again);
+      assert.ok((await page(second)).includes(ADA.id));
+      assert.deepEqual(types(second), [type]);
+      const box = await restart(second);
+      assert.ok((await page(box)).includes(ADA.id));
+    });
+
+    it('is the one that was undone within a day', async () => {
+      const first = await site();
+      await deliver(first, ADA, again);
+      await deliver(first, ADA, undo(again));
+      const box = await restart(first);
+      await deliver(box, ADA, again);
+      assert.ok(!(await page(box)).includes(ADA.id));
+    });
+  });
+}
+
+describe('a notice that waits for the digest', () => {
+  const LIKE_ID = `${ADA.id}/likes/shared-id`;
+
+  async function noticed(): Promise<Site> {
+    const box = await site('show');
+    const [user] = listUsers(box.dataDir);
+    assert.ok(user !== undefined);
+    await setUserNotification({
+      dataDir: box.dataDir,
+      userId: user.id,
+      event: 'reactions',
+      on: true,
+    });
+    return box;
+  }
+
+  async function digest(box: Site): Promise<string> {
+    box.provider.clear();
+    await recordDailyCheck(box.dataDir, new Date(box.clock.at.getTime() - 48 * HOUR_MS));
+    await box.cms.digests.run();
+    await box.cms.mail.settled();
+    return box.provider.sent.map((one) => one.text).join('\n');
+  }
+
+  for (const [what, sent, line] of [
+    ['like', () => activity(ADA, 'Like', POST), /Likes and boosts: 1/],
+    ['follow', () => activity(ADA, 'Follow', ACTOR), /New followers: 1/],
+  ] as const) {
+    it(`about a ${what} stays when another account of the same server undoes it`, async () => {
+      const box = await noticed();
+      const done = sent();
+      await deliver(box, ADA, done);
+      await deliver(box, MAL, undo(done['id'], MAL));
+      assert.match(await digest(box), line);
+    });
+
+    it(`about a ${what} goes when its sender undoes it`, async () => {
+      const box = await noticed();
+      const done = sent();
+      await deliver(box, ADA, done);
+      await deliver(box, ADA, undo(done['id']));
+      assert.equal(await digest(box), '');
+    });
+  }
+
+  it('stays when another account undoes an activity of its own with the same id', async () => {
+    const box = await noticed();
+    const done = { ...activity(ADA, 'Like', POST), id: LIKE_ID };
+    await deliver(box, ADA, done);
+    await deliver(box, MAL, done);
+    await deliver(box, MAL, undo(LIKE_ID, MAL));
+    assert.match(await digest(box), /Likes and boosts: 1/);
+  });
+
+  it('goes when its sender undoes a like that carries no id', async () => {
+    const box = await noticed();
+    await deliver(box, ADA, activity(ADA, 'Like', POST));
+    await deliver(box, ADA, undo({ type: 'Like', actor: ADA.id, object: POST }));
+    assert.equal(await digest(box), '');
   });
 });
 
