@@ -21,7 +21,8 @@
     head              the cards, the icons and the structured data, at the end
                       of <head>. Call `super()` from an override that only
                       adds to it.
-    alternates        <link rel="alternate"> tags, where the feeds go
+    alternates        <link rel="alternate"> tags: the feeds, and the page's
+                      ActivityPub, Markdown and Gemini versions
     header            the site header, with the site menu
     content           the page body
     footer            the site footer
@@ -177,6 +178,9 @@
     {% endif %}
     {% if activityStreams %}
     <link rel="alternate" type="application/activity+json" href="{{ activityStreams }}" title="ActivityPub version">
+    {% endif %}
+    {% if markdownPageUrl %}
+    <link rel="alternate" type="text/markdown" href="{{ markdownPageUrl | url }}" title="Markdown version">
     {% endif %}
     {% if capsuleUrl %}
     <link rel="alternate" type="text/gemini" href="{{ capsuleUrl }}" title="Gemini version">

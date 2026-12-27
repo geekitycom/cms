@@ -48,11 +48,29 @@ points there.
 The link comes from `activityStreams`, which is on the context only for a
 rendered published post. `commentsFeed` is on the context only for a document
 that has a comments feed. A layout that overrides the block without calling
-`super()` must emit both links itself. The values are on the context, not in
-`post.njk`, so a site that overrides that layout, as the demo does, keeps them.
+`super()` must emit every link in it itself. The values are on the context, not
+in `post.njk`, so a site that overrides that layout, as the demo does, keeps
+them.
 
-Inside the block, while the site serves Gemini, the base layout also links
-the page's gemini:// URL from `capsuleUrl`:
+Inside the block, the base layout also links the page's Markdown version, from
+`markdownPageUrl`:
+
+```html
+<link
+  rel="alternate"
+  type="text/markdown"
+  href="/2026/09/hello/index.md"
+  title="Markdown version"
+/>
+```
+
+`markdownPageUrl` is the URL that the page's `Link` header gives for
+`text/markdown`. It keeps the page number of a listing and the query of a
+search. It does not depend on a setting. A status page, such as a 404, has no
+`markdownPageUrl` and no link. Pass it through the `url` filter.
+
+While the site serves Gemini, the base layout also links the page's gemini://
+URL from `capsuleUrl`:
 
 ```html
 <link

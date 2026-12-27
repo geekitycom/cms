@@ -6,6 +6,7 @@ import { authorContext } from '../site/authors.ts';
 import type { User } from '../site/users.ts';
 import { documentContext } from './context.ts';
 import type { DocumentContext } from './context.ts';
+import { markdownPageContext } from './page-context.ts';
 import type { PageContexts } from './page-context.ts';
 import type { Listing, RenderDeps, SearchPage, WikiIndexPage } from './render.ts';
 import { snippetHtml } from './search.ts';
@@ -42,6 +43,7 @@ export function createListingPages(
       title: listing.title,
       url: listing.url,
       page: { ...document?.page, url: listing.url },
+      ...markdownPageContext(listing.url),
       ...contexts.capsuleContext(listing.url),
       // `posts` is the friendly name a theme loops over; `pagination.items`
       // is the same array under the name Eleventy gives it.
@@ -72,6 +74,7 @@ export function createListingPages(
       title: search.query === '' ? 'Search' : `Search results for “${search.query}”`,
       url: search.url,
       page: { url: search.url },
+      ...markdownPageContext(search.url),
       ...contexts.capsuleContext(search.url),
       ...(search.hits.length === 0 ? contexts.archivePageContext() : {}),
       query: search.query,
@@ -86,6 +89,7 @@ export function createListingPages(
       title,
       url,
       page: { url },
+      ...markdownPageContext(url),
       ...contexts.capsuleContext(url),
       wikiGroups: groups.map(({ letter, pages }) => ({
         letter,
@@ -101,6 +105,7 @@ export function createListingPages(
       title: `${comment.author.name} on ${on.label}`,
       url,
       page: { url },
+      ...markdownPageContext(url),
       ...contexts.capsuleContext(url),
       noindex: true,
       comment,

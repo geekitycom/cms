@@ -203,6 +203,10 @@ function citedContext(
   };
 }
 
+export function markdownPageContext(href: string): { markdownPageUrl: string } {
+  return { markdownPageUrl: representationHref(href, 'markdown') };
+}
+
 export function neighbourContext(
   key: 'previous' | 'next',
   document: Document | undefined,
