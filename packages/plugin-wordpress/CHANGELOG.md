@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.18.1](https://github.com/geekitycom/cms/compare/plugin-wordpress-v0.18.0...plugin-wordpress-v0.18.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **cms:** accept a create only when its note belongs to its sender ([f5e82e5](https://github.com/geekitycom/cms/commit/f5e82e54dd99092e8322f7dafdc7c9f829380262))
+* **cms:** bound the fediverse inbox log and append to it ([dac639e](https://github.com/geekitycom/cms/commit/dac639ea4eaac14eb51bbd821c8788cff2522528))
+* **cms:** bound the fediverse inbox log and write it durably ([e19196d](https://github.com/geekitycom/cms/commit/e19196de5e6e9ce558222ae80e17fe3e35fbb255))
+* **cms:** honour fediverse withdrawals and edits in any order ([9571c7d](https://github.com/geekitycom/cms/commit/9571c7d078031cb006f0636064170445bda86683))
+* **cms:** refresh followers and tidy what remote accounts send ([be104bc](https://github.com/geekitycom/cms/commit/be104bc71f9e299b804aba01efa0d859ea6e23b4))
+* **cms:** refresh followers, check quotes and read replies named by id ([50c6e7f](https://github.com/geekitycom/cms/commit/50c6e7f707430b8ad10c811c8b676888f9ee57b2))
+* **plugin-wordpress:** handle an undo each time it arrives ([bb76f0e](https://github.com/geekitycom/cms/commit/bb76f0ed468039b4e0cea3086a907890330a0c8e))
+* **plugin-wordpress:** tell two accounts' activities with one id apart ([c29afdc](https://github.com/geekitycom/cms/commit/c29afdcb5af70c362ffca0601826973f9c1ff091))
+
 ## [0.18.0](https://github.com/geekitycom/cms/compare/plugin-wordpress-v0.17.0...plugin-wordpress-v0.18.0) (2026-12-26)
 
 
