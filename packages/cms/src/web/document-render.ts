@@ -12,11 +12,12 @@ import { iconSetting } from '../images/icons.ts';
 import { authorContext, siteAuthorContext } from '../site/authors.ts';
 import type { SiteSettings } from '../site/settings.ts';
 import { isRecord } from '../util/guards.ts';
+import { encodePath } from '../util/url.ts';
 import { pingbackEndpointFor } from '../webmention/pingback.ts';
 import { webmentionEndpointFor } from '../webmention/endpoint.ts';
 import { backlinkContext, documentContext, locationContext } from './context.ts';
 import { commentsFeedPath } from './feeds.ts';
-import { neighbourContext } from './page-context.ts';
+import { markdownPageContext, neighbourContext } from './page-context.ts';
 import type { PageContexts } from './page-context.ts';
 import type { RenderDeps, RenderedPage, RenderPageOptions } from './render.ts';
 import { requestMailConfigured, requestSite } from './render-scope.ts';
@@ -114,6 +115,7 @@ function documentPageContext(
     ),
     url,
     page: { ...context.page, url },
+    ...markdownPageContext(encodePath(url)),
     ...contexts.capsuleContext(url),
     ...(objectId === undefined ? {} : { activityStreams: objectId }),
     ...(answerable && isServed(document, now)

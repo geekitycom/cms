@@ -709,6 +709,21 @@ It also carries these headers:
 The server honours `If-None-Match` and `If-Modified-Since` and answers with
 `304`.
 
+The default theme's head names the same Markdown version, for a tool that reads
+the HTML and not the headers:
+
+```html
+<link
+  rel="alternate"
+  type="text/markdown"
+  href="/2026/09/hello/index.md"
+  title="Markdown version"
+/>
+```
+
+Listings, search pages and comment pages carry the link too. A theme gets the
+URL as `markdownPageUrl`. See [Feeds](theme/feeds.md).
+
 While `watch` is on, the server sends the HTML representation without
 validators. The hash covers only the document, and a template edit changes the
 page without changing the document. With validators, a development server would
