@@ -57,6 +57,7 @@ import {
 } from './records.ts';
 import type { FederationRecords, LoggedActivity } from './records.ts';
 import { acceptRelay, rejectRelay } from './relays.ts';
+import { siteLoaders } from './site-loaders.ts';
 import { readPublicNote, statusOf } from './remote-notes.ts';
 import { dropOldestUnmatched } from './unmatched-withdrawals.ts';
 import { dropOldestUnplaced } from './unplaced-replies.ts';
@@ -709,28 +710,28 @@ export async function receiveActivity(
   json: unknown,
   recipient: string | null,
 ): Promise<void> {
-  const activity = await Activity.fromJsonLd(json, {
-    documentLoader: context.documentLoader,
-    contextLoader: context.contextLoader,
-  });
+  const loaders = await siteLoaders(context);
+  const activity = await Activity.fromJsonLd(json, loaders);
   const found = INBOX_LISTENERS.find((entry) => activity instanceof entry.type);
   if (found === undefined) return;
-  await found.handle(withRecipient(context, recipient), activity);
+  await found.handle(deliveredContext(context, recipient, loaders.documentLoader), activity);
 }
 
 /**
- * A context wearing one delivery's recipient. A `Proxy` rather than a copy,
- * because Fedify's context is a class with private state its methods need.
+ * The context for one delivery. A `Proxy` rather than a copy, because
+ * Fedify's context is a class with private state its methods need.
  * Forwarding needs the bytes that arrived, which only the receiving inbox
  * holds, so it is refused.
  */
-function withRecipient(
+function deliveredContext(
   context: Context<FederationContextData>,
   recipient: string | null,
+  documentLoader: DocumentLoader,
 ): SiteInboxContext {
   return new Proxy(context as unknown as SiteInboxContext, {
     get(target, property) {
       if (property === 'recipient') return recipient;
+      if (property === 'documentLoader') return documentLoader;
       if (property === 'forwardActivity') {
         return () => {
           throw new Error('An activity handed over by a plugin cannot be forwarded.');

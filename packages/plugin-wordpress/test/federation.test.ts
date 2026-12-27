@@ -209,6 +209,8 @@ interface DeliverOptions {
   inbox?: string;
   /** The private key that signs it. The remote actor's, by default. */
   key?: CryptoKey;
+  /** The key id the signature names. The remote actor's, by default. */
+  keyId?: string;
   /** Skip the signature altogether. */
   unsigned?: boolean;
   /** Headers besides the content type, such as Fetch Metadata. */
@@ -229,15 +231,23 @@ async function deliver(
   const sent =
     options.unsigned === true
       ? request
-      : await signRequest(request, options.key ?? remoteKeys.privateKey, new URL(REMOTE_KEY));
+      : await signRequest(
+          request,
+          options.key ?? remoteKeys.privateKey,
+          new URL(options.keyId ?? REMOTE_KEY),
+        );
   return await instance.app.request(sent);
 }
 
 /** A `Follow` of the person, addressed at the id WordPress published. */
-function follow(id = `${REMOTE_ORIGIN}/follows/1`, object = STORED_ACTOR_ID): Follow {
+function follow(
+  id = `${REMOTE_ORIGIN}/follows/1`,
+  object = STORED_ACTOR_ID,
+  actor = REMOTE_ACTOR,
+): Follow {
   return new Follow({
     id: new URL(id),
-    actor: new URL(REMOTE_ACTOR),
+    actor: new URL(actor),
     object: new URL(object),
   });
 }
@@ -248,6 +258,100 @@ async function get(instance: Cms, url: string): Promise<Response> {
     new Request(url, { headers: { accept: 'application/activity+json' } }),
   );
 }
+
+const PUBLIC_IP_ACTOR = 'https://93.184.216.34/users/ada';
+
+describe('a Follow from a server in authorized fetch mode', () => {
+  for (const [name, inbox] of [
+    ['personal', WP_INBOX],
+    ['shared', WP_SHARED_INBOX],
+  ] as const) {
+    it(`is accepted at the ${name} inbox, every read signed with the published key id`, async (t) => {
+      const instance = await site({ enabled: true, federation: { allowPrivateAddress: false } });
+      const document = JSON.stringify(remoteActorDocument).replaceAll(
+        REMOTE_ACTOR,
+        PUBLIC_IP_ACTOR,
+      );
+      const signedWith = new Set<string | undefined>();
+      const posted: unknown[] = [];
+      t.mock.method(
+        globalThis,
+        'fetch',
+        async (input: string | URL | Request, init?: RequestInit) => {
+          const request = new Request(input, init);
+          if (request.method === 'POST') {
+            posted.push(((await request.json()) as Record<string, unknown>)['type']);
+            return new Response('', { status: 202 });
+          }
+          const { headers } = request;
+          const signature = `${headers.get('signature-input') ?? ''} ${headers.get('signature') ?? ''}`;
+          const keyId = /keyid="([^"]+)"/i.exec(signature)?.[1];
+          signedWith.add(keyId);
+          return keyId === `${STORED_ACTOR_ID}#main-key`
+            ? new Response(document, { headers: { 'content-type': 'application/activity+json' } })
+            : new Response('Public key not found', { status: 401 });
+        },
+      );
+
+      const activity = follow(`${PUBLIC_IP_ACTOR}/follows/1`, STORED_ACTOR_ID, PUBLIC_IP_ACTOR);
+      const keyId = `${PUBLIC_IP_ACTOR}#main-key`;
+      const response = await deliver(instance, activity, { inbox, keyId });
+      await instance.actorProfiles.settled();
+
+      assert.equal(response.status, 202, await response.text());
+      assert.ok(instance.admin.getFollower(LOCAL_USER, PUBLIC_IP_ACTOR) !== undefined);
+      assert.deepEqual(posted, ['Accept']);
+      assert.deepEqual([...signedWith], [`${STORED_ACTOR_ID}#main-key`]);
+    });
+  }
+});
+
+describe('reading a sender', () => {
+  it('asks a server once for the signature format it accepts', async (t) => {
+    const instance = await site({ enabled: true, federation: { allowPrivateAddress: false } });
+    const document = JSON.stringify(remoteActorDocument).replaceAll(REMOTE_ACTOR, PUBLIC_IP_ACTOR);
+    let refused = 0;
+    t.mock.method(
+      globalThis,
+      'fetch',
+      (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+        const request = new Request(input, init);
+        if (request.method === 'GET' && request.headers.has('signature-input')) {
+          refused += 1;
+          return Promise.resolve(new Response('Unknown signature format', { status: 401 }));
+        }
+        return Promise.resolve(
+          new Response(document, { headers: { 'content-type': 'application/activity+json' } }),
+        );
+      },
+    );
+
+    for (const n of ['1', '2', '3']) {
+      const activity = follow(`${PUBLIC_IP_ACTOR}/follows/${n}`, STORED_ACTOR_ID, PUBLIC_IP_ACTOR);
+      const response = await deliver(instance, activity, { keyId: `${PUBLIC_IP_ACTOR}#main-key` });
+      assert.equal(response.status, 202, await response.text());
+      await instance.actorProfiles.settled();
+    }
+
+    assert.equal(refused, 1);
+  });
+
+  it('goes on at the shared inbox when a user’s key file cannot be read', async () => {
+    const instance = await site({ enabled: true });
+    const { dataDir } = instance.config;
+    writeUsers(dataDir, [
+      { username: LOCAL_USER, displayName: 'Andrew Shell', actorId: STORED_ACTOR_ID },
+      { username: 'amy', displayName: 'Amy' },
+    ]);
+    seedActorKeys(dataDir, 'amy');
+    writeFileSync(path.join(dataDir, 'keys', 'amy.rsassa-pkcs1-v1_5.jwk'), 'not a key');
+
+    const response = await deliver(instance, follow(), { inbox: WP_SHARED_INBOX });
+
+    assert.equal(response.status, 202, await response.text());
+    assert.equal(instance.admin.countFollowers(LOCAL_USER), 1);
+  });
+});
 
 describe('with the plugin disabled', () => {
   it('registers no /wp-json/ path at all', async () => {

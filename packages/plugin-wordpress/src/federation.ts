@@ -1,5 +1,11 @@
-import { createFederation } from '@fedify/fedify';
-import type { Context, Federation } from '@fedify/fedify';
+import { createFederation, getAuthenticatedDocumentLoader } from '@fedify/fedify';
+import type {
+  Context,
+  Federation,
+  HttpMessageSignaturesSpec,
+  HttpMessageSignaturesSpecDeterminer,
+  KvStore,
+} from '@fedify/fedify';
 import { Activity, Create, Person, Undo } from '@fedify/vocab';
 import type {
   JsonLdDocument,
@@ -77,6 +83,21 @@ export function wordPressFederation(records: WordPressRecords): PluginFederation
 }
 
 /**
+ * Which signature format each server accepts, kept under the keys Fedify's own
+ * loader uses. Fedify gives a custom loader none, and it would then try the
+ * newest format first on every read.
+ */
+function rememberedSpecs(kv: KvStore): HttpMessageSignaturesSpecDeterminer {
+  const keyOf = (origin: string) => ['_fedify', 'httpMessageSignaturesSpec', origin] as const;
+  return {
+    determineSpec: async (origin) =>
+      (await kv.get<HttpMessageSignaturesSpec>(keyOf(origin))) ?? 'rfc9421',
+    rememberSpec: (origin, spec) =>
+      kv.set(keyOf(origin), spec, { ttl: Temporal.Duration.from({ days: 90 }) }),
+  };
+}
+
+/**
  * The compatibility federation: the plugin's inbox and collections, mapped to
  * users by the number WordPress gave them. Nothing else is registered:
  * WebFinger, NodeInfo and the actor's real endpoints belong to the site.
@@ -85,11 +106,32 @@ function build(
   first: PluginFederationContext,
   records: WordPressRecords,
 ): Federation<PluginFederationContext> {
+  // Fedify names a personal inbox's signing key under the plugin's path, where
+  // no actor document publishes it.
+  const publishedKeyIds = new WeakMap<object, URL>();
   const federation = createFederation<PluginFederationContext>({
     kv: first.kv,
     origin: new URL(first.site.baseUrl).origin,
-    allowPrivateAddress: first.allowPrivateAddress,
+    // Fedify takes no loader of ours together with `allowPrivateAddress`.
+    ...(first.allowPrivateAddress
+      ? { allowPrivateAddress: true }
+      : {
+          authenticatedDocumentLoaderFactory: (identity, options) =>
+            getAuthenticatedDocumentLoader(
+              { ...identity, keyId: publishedKeyIds.get(identity.privateKey) ?? identity.keyId },
+              { ...options, specDeterminer: rememberedSpecs(first.kv) },
+            ),
+        }),
   });
+
+  async function signingKeys(context: PluginFederationContext, username: string) {
+    const [actor, pairs] = await Promise.all([context.actor(username), context.keyPairs(username)]);
+    const id = actor?.['id'];
+    const [rsa] = pairs;
+    if (typeof id !== 'string' || rsa === undefined) return { pairs };
+    const signer = { keyId: new URL(`${id}#main-key`), privateKey: rsa.privateKey };
+    return { pairs, signer };
+  }
 
   /**
    * The username behind the identifier in a path Fedify matched, which on the
@@ -116,7 +158,10 @@ function build(
     })
     .setKeyPairsDispatcher(async (context, identifier) => {
       const username = usernameOfWordPressNumber(context, identifier);
-      return username === undefined ? [] : await context.data.keyPairs(username);
+      if (username === undefined) return [];
+      const { pairs, signer } = await signingKeys(context.data, username);
+      if (signer !== undefined) publishedKeyIds.set(signer.privateKey, signer.keyId);
+      return pairs;
     });
 
   async function outboxOf(context: Context<PluginFederationContext>, identifier: string) {
@@ -194,6 +239,17 @@ function build(
         ? null
         : [origin, activity.id?.href, activity.actorId?.href].join('\n'),
     )
+    // A server in authorized fetch mode refuses an unsigned read of the sender's key.
+    .setSharedKeyDispatcher(async (context) => {
+      const [user] = context.data.site.users();
+      if (user === undefined) return null;
+      try {
+        return (await signingKeys(context.data, user.username)).signer ?? null;
+      } catch {
+        // One user's unreadable key file must not close the inbox to everybody.
+        return null;
+      }
+    })
     .on(Activity, async (context, activity) => {
       const wordpressNumber = context.recipient;
       const recipient =

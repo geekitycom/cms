@@ -312,9 +312,14 @@ activity id, because nothing else in the delivery could be checked.
 
 To verify a signature, the site fetches the sender's key. The fetch is signed:
 by the inbox's owner at a personal inbox, and by the site's first account at
-the shared inbox. A server in authorized fetch mode answers an unsigned fetch
-with a 401, and Fedify remembers a key it could not fetch for 10 minutes, so
-one unsigned fetch would refuse that sender at every inbox.
+the shared inbox. A plugin's shared inbox may sign as another of the site's
+users. A server in authorized fetch mode answers an unsigned fetch with a 401,
+and Fedify remembers a key it could not fetch for 10 minutes, so
+one unsigned fetch would refuse that sender at every inbox. The signature names
+the key id the actor document publishes, which for a user with a
+[stored actor id](#a-users-stored-actor-id) is under that id. With
+`allowPrivateAddress` on, a personal inbox names a key id under its own path
+instead, which such a server refuses for that user.
 
 The reason is one of these:
 

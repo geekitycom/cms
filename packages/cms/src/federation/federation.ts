@@ -26,7 +26,7 @@ import type {
 import { countUsers, listUsers, primaryUser } from '../site/users.ts';
 import type { User } from '../site/users.ts';
 import { authorNames } from '../content/authors.ts';
-import { senderKeyPairs, userActor, userByUsername } from './actor.ts';
+import { actorId, keyIdFor, senderKeyPairs, userActor, userByUsername } from './actor.ts';
 import { articleObjectId, postByObjectId, postCreateActivity } from './article.ts';
 import { isFederatedDocument } from '../content/served.ts';
 import { cursorOffset, followersPage, lastFollowersCursor } from './followers.ts';
@@ -135,6 +135,9 @@ export interface CreateSiteFederationOptions extends FederationOverrides {
 export function createSiteFederation(options: CreateSiteFederationOptions): SiteFederation {
   const kv = options.kv ?? new MemoryKvStore();
   const allowPrivateAddress = options.allowPrivateAddress ?? false;
+  // Fedify names a personal inbox's signing key under the author URL, even for
+  // a user whose stored actor id publishes it elsewhere.
+  const publishedKeyIds = new WeakMap<object, URL>();
   const federation = createFederation<FederationContextData>({
     kv,
     origin: federationOrigin(options.baseUrl),
@@ -142,7 +145,9 @@ export function createSiteFederation(options: CreateSiteFederationOptions): Site
     // inside the request that carried it. Fedify is told that by leaving the
     // key off, which is why this is a spread rather than a value.
     ...(options.queue === null ? {} : { queue: options.queue }),
-    ...(allowPrivateAddress ? { allowPrivateAddress } : publicLoaders(options.hostLookup, kv)),
+    ...(allowPrivateAddress
+      ? { allowPrivateAddress }
+      : publicLoaders(options.hostLookup, kv, (key) => publishedKeyIds.get(key))),
     ...options.federationOptions,
   });
 
@@ -166,11 +171,16 @@ export function createSiteFederation(options: CreateSiteFederationOptions): Site
     // the collection URIs — go through it, even though `web/federation-routes.ts` answers
     // `/.well-known/webfinger` itself.
     .mapHandle((context, username) => (actorFor(context, username) === undefined ? null : username))
-    .setKeyPairsDispatcher(async (context, identifier) =>
-      actorFor(context, identifier) === undefined
-        ? []
-        : await loadActorKeyPairs(context.data.config.dataDir, identifier),
-    );
+    .setKeyPairsDispatcher(async (context, identifier) => {
+      const user = actorFor(context, identifier);
+      if (user === undefined) return [];
+      const pairs = await loadActorKeyPairs(context.data.config.dataDir, identifier);
+      const id = actorId(context, user);
+      pairs.forEach(({ privateKey }, index) => {
+        publishedKeyIds.set(privateKey, keyIdFor(id, index));
+      });
+      return pairs;
+    });
 
   // No object dispatcher for posts. A post's id is its
   // permalink, which Fedify never minted and cannot route: the permalink

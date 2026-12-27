@@ -125,7 +125,7 @@ export interface PluginSite {
    * edit by hand is: by the watcher while the site runs, else at the next boot.
    */
   readonly contentDir: string;
-  /** Every account, in the users file's order. */
+  /** Every account, in username order. */
   users(): readonly PluginUser[];
   /**
    * Set the id a user was published under elsewhere. Returns whether anything
