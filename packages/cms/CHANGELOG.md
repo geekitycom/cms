@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.79.1](https://github.com/geekitycom/cms/compare/v0.79.0...v0.79.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **deps:** patch the packages behind the open security alerts ([979e9cb](https://github.com/geekitycom/cms/commit/979e9cbcfd43f206c2b8b15467e979580d3ed8ba))
+
 ## [0.79.0](https://github.com/geekitycom/cms/compare/v0.78.1...v0.79.0) (2026-12-27)
 
 
