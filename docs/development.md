@@ -475,16 +475,23 @@ tags the release and reports it, and the `publish` job in
   `GITHUB_TOKEN`. QEMU lets the amd64 runner build `linux/arm64` as well as
   `linux/amd64`.
 
-The job checks out the branch `main`, so HEAD is `main` and level with its
-upstream, with every tag fetched. It installs the workspace as the CI jobs do,
+The job checks out the commit that started the run, on the branch `main`, with
+every tag fetched. For a release, that is the merge commit of the release pull
+request, so a pull request merged while the job runs or waits does not affect
+what it publishes. It installs the workspace as the CI jobs do,
 upgrades npm to 11.5.1 or later, which trusted publishing needs, and logs in to
 ghcr.io.
 
-To retry a failed publish, re-run the `publish` job, or run the
-`release-please` workflow from the Actions tab on `main`. A manual run skips
-release-please and goes straight to the `publish` job. `pnpm release` publishes
-only what npm and the registry do not have yet, so a retry carries on where the
-failed run stopped.
+To retry a failed publish, re-run the `publish` job. It publishes the same
+commit again. If the fix is a later commit on `main`, for example to
+`scripts/release.ts`, run the `release-please` workflow from the Actions tab on
+`main` instead. A manual run skips release-please and publishes the current tip
+of `main`, so it refuses a package that has changed since its release tag.
+`pnpm release` publishes only what npm and the registry do not have yet, so a
+retry carries on where the failed run stopped.
+
+Do not re-run the `publish` job of an old release after a newer one has
+published. It would move `latest` back to the old version.
 
 #### One-time setup
 
