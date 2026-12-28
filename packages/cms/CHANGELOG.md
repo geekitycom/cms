@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.79.2](https://github.com/geekitycom/cms/compare/v0.79.1...v0.79.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **deps:** update nodemailer to 11, hono to 5.0.5 and markdown-it to 15.2 ([22c6ef8](https://github.com/geekitycom/cms/commit/22c6ef807aba42a72b74cbe7b8250a118de1b617))
+* **deps:** update nodemailer to 11, hono to 5.0.5 and markdown-it to 15.2 ([c5a8b86](https://github.com/geekitycom/cms/commit/c5a8b86d959fd4dd32cd2fd586a6c039be9c5a13))
+
 ## [0.79.1](https://github.com/geekitycom/cms/compare/v0.79.0...v0.79.1) (2026-12-28)
 
 This version was tagged but never published to npm or as a Docker image. Its changes are in 0.79.2.
