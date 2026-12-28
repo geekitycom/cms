@@ -79,6 +79,7 @@ const pages = new Map<string, Page>();
 let echoTo: Cms | undefined;
 const sent: { source: string; target: string }[] = [];
 const requested: string[] = [];
+const echoes: Promise<void>[] = [];
 const started: Cms[] = [];
 const temporaryDirs: string[] = [];
 
@@ -94,6 +95,7 @@ beforeEach(() => {
   pages.clear();
   sent.length = 0;
   requested.length = 0;
+  echoes.length = 0;
   echoTo = undefined;
 });
 
@@ -109,13 +111,7 @@ function routeTheWeb(): () => void {
       sent.push({ source: body.get('source') ?? '', target: body.get('target') ?? '' });
       const echo = echoTo;
       if (echo !== undefined) {
-        setImmediate(() => {
-          void echo.app.request(WEBMENTION_PATH, {
-            method: 'POST',
-            headers: { 'content-type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({ source: UPSTREAM, target: REPLY_POST_URL }).toString(),
-          });
-        });
+        echoes.push(sendEcho(echo));
       }
       return new Response('', { status: 202 });
     }
@@ -138,6 +134,15 @@ function routeTheWeb(): () => void {
   return () => {
     globalThis.fetch = original;
   };
+}
+
+async function sendEcho(echo: Cms): Promise<void> {
+  await new Promise((resolve) => setImmediate(resolve));
+  await echo.app.request(WEBMENTION_PATH, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ source: UPSTREAM, target: REPLY_POST_URL }).toString(),
+  });
 }
 
 function html(body: string, status = 200): Response {
@@ -737,6 +742,7 @@ function nativeComment(values: Partial<NewComment> = {}): NewComment {
 /** Wait until neither half of the service has anything left to do. */
 async function quiet(cms: Cms): Promise<void> {
   for (let round = 0; round < 20; round += 1) {
+    await Promise.all(echoes);
     await new Promise((resolve) => setImmediate(resolve));
     await cms.webmentions.settled();
   }
