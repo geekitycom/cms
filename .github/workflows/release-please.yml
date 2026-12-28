@@ -72,8 +72,9 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
+        # No `ref`: the default is the commit that started the run, still on the
+        # branch main. `ref: main` would take whatever has merged since.
         with:
-          ref: main
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-workspace
