@@ -1,4 +1,4 @@
-# Weekly dependency updates, grouped so a quiet week is one pull request rather
+# Monthly dependency updates, grouped so a quiet month is one pull request rather
 # than a dozen.
 #
 # The commit prefixes matter: pull requests land as merge commits and
@@ -11,7 +11,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     commit-message:
       prefix: ci(deps)
     groups:
@@ -21,7 +21,7 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     commit-message:
       prefix: chore(deps)
     groups:
