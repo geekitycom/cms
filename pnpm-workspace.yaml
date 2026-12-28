@@ -12,5 +12,24 @@ allowBuilds:
 # @fedify/fedify pins @opentelemetry/sdk-metrics 2.7.1, which pins
 # @opentelemetry/core 2.7.1 (GHSA-8988-4f7v-96qf). Drop this once Fedify
 # depends on a patched sdk-metrics.
+#
+# @fedify/* pins es-toolkit 1.46.1 (GHSA-mc5p-3gj7-h877). Drop this once Fedify
+# depends on es-toolkit 1.53.1 or later.
+#
+# @fedify/cli depends on srvx 0.8 (GHSA-p36q-q72m-gchr) and icojs 0.19, which
+# brings file-type 16 and 19 (GHSA-5v7r-6r5c-r473). Drop each once the CLI takes
+# a patched version. icojs stays on 0.22, the last line with the isICO and
+# parseICO names the CLI imports.
+#
+# @fedify/cli also depends on jimp 1, which wants zod 3 (GHSA-mrhx-c7xc-m3w5).
+# Drop this once the CLI takes jimp 2.
+#
+# microformats-parser depends on parse5 7 (GHSA-wp8c-jm64-5g84). Drop this once
+# it takes parse5 8.1.1 or later.
 overrides:
   '@opentelemetry/core@2.7.1': '^2.8.0'
+  'es-toolkit@1.46.1': '^1.53.1'
+  '@fedify/cli>srvx': '^0.11.13'
+  '@fedify/cli>icojs': '^0.22.1'
+  'zod@3': '^4.6.6'
+  'microformats-parser>parse5': '^8.1.1'
