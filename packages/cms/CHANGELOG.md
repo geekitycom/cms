@@ -2,6 +2,8 @@
 
 ## [0.79.1](https://github.com/geekitycom/cms/compare/v0.79.0...v0.79.1) (2026-12-28)
 
+This version was tagged but never published to npm or as a Docker image. Its changes are in 0.79.2.
+
 
 ### Bug Fixes
 
