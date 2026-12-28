@@ -12,5 +12,9 @@ allowBuilds:
 # @fedify/fedify pins @opentelemetry/sdk-metrics 2.7.1, which pins
 # @opentelemetry/core 2.7.1 (GHSA-8988-4f7v-96qf). Drop this once Fedify
 # depends on a patched sdk-metrics.
+#
+# @fedify/* pins es-toolkit 1.46.1 (GHSA-mc5p-3gj7-h877). Drop this once Fedify
+# depends on es-toolkit 1.53.1 or later.
 overrides:
   '@opentelemetry/core@2.7.1': '^2.8.0'
+  'es-toolkit@1.46.1': '^1.53.1'
