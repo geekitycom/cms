@@ -322,7 +322,7 @@ pnpm docker:smoke some-image:tag   # tests an image that is already built
 On exit, whether it succeeds or fails, the script removes its container, its
 volumes and any image it built.
 
-`.github/dependabot.yml` opens weekly grouped update pull requests for the
+`.github/dependabot.yml` opens monthly grouped update pull requests for the
 GitHub Actions and npm ecosystems. Their commits are `ci(deps): …` and
 `chore(deps): …`, and release-please reads them like any other commit.
 
